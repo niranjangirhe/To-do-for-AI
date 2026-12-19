@@ -145,7 +145,7 @@ function Mark({ className }: { className?: string }) {
 function Header() {
   return (
     <header className="header">
-      <a href="/" className="wordmark" aria-label="to-do for ai, home">
+      <a href={import.meta.env.BASE_URL} className="wordmark" aria-label="to-do for ai, home">
         <Mark className="wordmark-mark" />
         <span>to-do for ai</span>
       </a>
