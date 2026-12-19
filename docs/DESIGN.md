@@ -70,7 +70,7 @@ Every write records who made it: create, context edit, progress entry, status ch
 
 ### Later: attachments (design kept for after V1)
 
-**Rule: never put file contents through the model.** Files are added by **path**, and the tool (CLI or local MCP server) reads the bytes from disk itself. If the only way to attach something is for the model to regenerate its contents as tokens, **skip it**.
+**Rule: never put file contents through the model.** Files are added by **path**, and the CLI or the local server reads the bytes from disk itself. If the only way to attach something is for the model to regenerate its contents as tokens, **skip it**.
 
 | Where the file is | What we do |
 |---|---|
