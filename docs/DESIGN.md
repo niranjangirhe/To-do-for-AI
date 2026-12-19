@@ -87,6 +87,7 @@ Every write records who made it: create, context edit, progress entry, status ch
 
 - Items can belong to an optional **project**, or stand alone.
 - A project can be linked to a **git remote URL**, so an agent working in a repo finds its project automatically.
+- The server can't see which folder an agent is working in, so the **client sends the repo's git remote URL**: the CLI detects it from the current folder, and MCP tools take it as a parameter (the agent instructions tell agents to pass it).
 
 ## 7. Retrieval
 
@@ -98,39 +99,54 @@ Picking an item by its summary is a lightweight **index the agent reads**, not v
 
 ## 8. Handoff
 
-A handoff is an item with `kind: handoff`, used to pass **halfway work from one agent to another**, files included.
+A handoff is an item with `kind: handoff`, used to pass **halfway work from one agent to another**.
 
 - **Template:** what's done, what's left, current state (branch, last commit, `git status`, failing tests, commands to run), gotchas.
-- **Uncommitted work in V1:** since there are no attachments, the agent handing off **commits work in progress to a branch** (e.g. `wip/<item-id>`) and records the branch name in the context. Patch attachments come later (§5).
+- **Uncommitted work in V1:**
+  - **Default:** the handoff records the git state as text: branch, last commit, and which files have uncommitted changes. If the next agent works **in the same folder on the same machine** (the common case), the changes are already on disk, so nothing else is needed.
+  - **If the next agent may work elsewhere** (another copy of the repo, a cloud agent, another machine), the agent handing off **commits the work in progress to a temporary branch** (e.g. `wip/<item-id>`), pushes it, and writes the branch name in the handoff. The agent instructions tell agents to do this; no special feature is needed.
+  - Patch attachments come later (§5).
 - **Lifecycle:** `open → picked_up (by whom) → done`. Pickup is recorded in progress.
 - **Conversion:** a handoff can become a to-do, and a to-do can create a handoff mid-work.
-- V1 handoffs work between agents **on the same machine** (shared local store). Handoffs across machines need sync (deferred).
+- In V1, agents hand off through the **local server**, so handoffs are between agents on the same machine. Because the design is server-based, handoffs across machines will work once a hosted server is supported (deferred).
 
 ## 9. Architecture (V1)
 
-**Local-first.** Agents run on the user's machine and the repo is on disk, so V1 is local:
+**One server that everything talks to.** The user installs one application on macOS, Windows, or Linux. It runs a **server in the background** and installs the **CLI**. Agents connect to the server by **URL**; the CLI talks to the same server.
 
 ```
-            ┌─────────────── user's machine ───────────────┐
- Claude Code ─┐                                             │
- Codex ───────┼─ MCP (stdio) ─┐                             │
- Antigravity ─┘               ├─► core library ─► SQLite DB │
- Terminal / scripts ── CLI ───┘                             │
-            └──────────────────────────────────────────────┘
+                 ┌──────── To-do for AI server (local in V1, hosted later) ────────┐
+ Claude Code ─┐  │  /mcp   MCP over HTTP                                           │
+ Codex ───────┼──┤                             ──► core ──► SQLite database        │
+ Antigravity ─┘  │  /api   REST API                                                │
+ CLI ────────────┘  (the CLI calls the API using the server URL)                   │
+                 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- **Core library:** data model, storage, rules (summary required, append-only progress, versioned context).
-- **Store:** `~/.todo-for-ai/` with a single SQLite database.
-- **MCP server (local, stdio):** the main way agents connect. Includes built-in instructions telling agents *when* to create items and *how* to write good context and summaries.
-- **CLI:** the same operations for people and scripts; also a fallback for agents.
-- **Plugins:** thin per-agent packages (MCP config + instructions + slash commands such as `/save-for-later`, `/pull`, `/handoff`).
+- **Server:** runs in the background on `http://127.0.0.1:<port>` and starts automatically at login. It exposes:
+  - `/mcp`: an **MCP server over HTTP**, the main way agents connect. It includes built-in instructions telling agents *when* to create items and *how* to write good context and summaries.
+  - `/api`: a **REST API** with the same operations, used by the CLI and anything else.
+- **Core:** inside the server. Data model and rules (summary required, append-only progress, versioned context, author on every write).
+- **Database:** **one SQLite database per install** (per server), e.g. in `~/.todo-for-ai/`. Only the server opens it, so there are no conflicts from several processes writing at once.
+- **CLI:** a thin client that calls the REST API. The server URL and access token come from a config file, an environment variable, or `--server <url>`. If the local server isn't running, the CLI starts it. The CLI detects the current project from the git remote.
+- **Same design locally and hosted:** later, pointing the CLI or an agent at `https://your-server` instead of `localhost` is the only change.
+- **Plugins:** thin per-agent packages (server URL + token, instructions, and slash commands such as `/save-for-later`, `/pull`, `/handoff`).
+
+**Security (even without RBAC):**
+- The server only listens on `127.0.0.1`.
+- A **local access token** is generated at install time and required on every request. Any program or web page on the computer can reach `localhost`, so the address alone isn't protection.
+- Requests from browsers on other sites are blocked (Origin/Host checks).
+
+**Fallback for agents that can't connect by URL:** if an agent only supports MCP servers it starts itself, `todo mcp` runs a small bridge that the agent starts and that forwards to the server.
+
+**Storage decision (closed):** one SQLite database per install. We considered Markdown files inside each repo (like Backlog.md). That would make team sharing through git easy, but it doesn't fit a server that agents and the CLI reach by URL, personal items without a repo would need another home, and versions and search are harder. Team sharing will come through a hosted server instead.
 
 ## 10. Deferred (not in V1)
 
 - **Attachments:** images, video, audio, and other files, including patch files for handoffs (design in §5)
 - RBAC / permissions
 - Team collaboration (shared lists, assigning items to teammates)
-- Hosted server, sync between machines, use from claude.ai / ChatGPT / mobile
+- Running the server hosted (TLS, accounts, multi-user auth), handoffs across machines, use from claude.ai / ChatGPT / mobile. The V1 server design already allows this; only the hosting part is deferred.
 - Background / scheduled agents working through the queue
 - Web or mobile UI for people
 - Semantic / vector search
@@ -157,13 +173,3 @@ Added after the use-case brainstorm (see [USE-CASES.md](./USE-CASES.md)). Items 
 5. **Start an agent from an item in one step:** e.g. `claude "$(todo pull td_x)"`. Mostly documentation.
 
 These barely change the data model: one status or field, a `priority` field, and a `template` field.
-
-## 12. Open decision: where items are stored
-
-| Option | Pros | Cons |
-|---|---|---|
-| **One SQLite database** in `~/.todo-for-ai/` (current plan) | One list across all projects; simple queries, versions and search; safe concurrent writes | Sharing with a team needs a server (V2) |
-| **Markdown files inside each repo** (e.g. `.todo/`, like Backlog.md) | Team sharing through git almost for free, even in V1; readable without the tool | Personal items with no repo need another home; versions and search are harder; merge conflicts |
-| **Both:** database for personal items, optional per-repo folder for shared project items | Best of both | More work and two code paths |
-
-Decide before Phase 1, because it shapes the storage layer.
