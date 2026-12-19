@@ -1,1 +1,172 @@
-# To-do-for-AI
+# To-do for AI
+
+> A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later.
+
+**Status:** concept / pre-alpha. This README is the design. No code yet.
+
+---
+
+## The idea
+
+A normal to-do app stores a **title** and maybe a short **note**:
+
+```
+[ ] Book hospital appointment
+    Dr. Rao, City Hospital, around 10am on Tuesday
+```
+
+That note is enough for a person. It isn't enough for an AI agent.
+
+When you're working with an AI coding agent (Claude Code, Codex, Antigravity, …) and get an idea you can't act on yet, such as a feature for next month, the useful part isn't the title. It's the **context** from that moment:
+
+- why you want it
+- what you and the agent already discussed and decided
+- which files, APIs, and constraints are involved
+- the approaches you considered and rejected
+- what "done" looks like
+
+Today that context is lost when the chat ends. **To-do for AI** keeps it.
+
+```
+[ ] Add offline sync to the mobile app            ← title (for humans)
+    Do it after the v2 release.                   ← note (for humans)
+    ┌──────────────────────────────────────────┐
+    │ Context pack (for AI)                    │  ← can be long and structured
+    │ • goal, motivation, constraints          │
+    │ • decisions made + alternatives rejected │
+    │ • relevant files / symbols / endpoints   │
+    │ • acceptance criteria                    │
+    │ • excerpts from the original session     │
+    └──────────────────────────────────────────┘
+```
+
+When you're ready to do the work, you pull the to-do into any agent and it starts with all of that context instead of a blank chat.
+
+## How it works
+
+### 1. Capture: "note this down for later"
+
+You're in a session with your agent:
+
+> "We won't do offline sync until after v2, but save everything we just worked out as a to-do."
+
+The agent calls To-do for AI (through MCP, the CLI, or the API) and creates a to-do with:
+
+- a short **title** and a human-readable **note**
+- a **context pack**: a detailed, structured write-up the agent produces from the conversation and the codebase
+
+You can also create to-dos yourself in the app, like any other to-do, and optionally attach context.
+
+### 2. Park
+
+The to-do sits in your list with due dates, tags, priority, and project like any other task. You can read the note at a glance and open the full context when you want to.
+
+### 3. Pull: "let's do this now"
+
+Weeks later, in any supported agent:
+
+> "Pull the offline sync to-do and let's start."
+
+The agent fetches the to-do with its context pack and picks up where the earlier session stopped. The context can come from a different agent than the one doing the work: capture with Claude Code, carry it out with Codex.
+
+### 4. Update & close
+
+As work proceeds, the agent can append progress notes, record new decisions, split the to-do into sub-tasks, and mark it done, so the to-do stays an accurate record for you and the next agent.
+
+## Core concepts
+
+| Concept | Description |
+|---|---|
+| **To-do** | A task with title, note, status, due date, priority, tags, and project. Shared by people and agents. |
+| **Context pack** | Long-form structured context attached to a to-do: summary, goals, decisions, constraints, references (files, URLs, commits), acceptance criteria, open questions, and raw excerpts. Versioned. |
+| **Project** | Groups to-dos, for example per repository or product. Can be linked to a git remote so agents find the right to-dos automatically. |
+| **Activity log** | Append-only history of who (a person or which agent) created, edited, pulled, or completed a to-do. |
+| **Author** | Every change records whether it came from a person or an agent, and which one. |
+
+### Sketch of a to-do
+
+```jsonc
+{
+  "id": "td_8f2k",
+  "title": "Add offline sync to the mobile app",
+  "note": "Do it after the v2 release.",
+  "status": "open",              // open | in_progress | blocked | done
+  "project": "acme-mobile",
+  "tags": ["feature", "sync"],
+  "due": "2027-02-01",
+  "created_by": { "type": "agent", "name": "claude-code" },
+  "context": {
+    "version": 3,
+    "summary": "Queue writes locally and reconcile on reconnect…",
+    "goals": ["…"],
+    "decisions": [{ "decision": "Use last-write-wins per field", "why": "…" }],
+    "rejected": [{ "option": "CRDTs", "why": "too heavy for v1" }],
+    "references": [
+      { "type": "file", "path": "src/data/store.ts" },
+      { "type": "url",  "href": "https://…" }
+    ],
+    "acceptance_criteria": ["…"],
+    "open_questions": ["…"],
+    "transcript_excerpts": ["…"]
+  }
+}
+```
+
+## Interfaces
+
+To-do for AI should work with whatever agent you use, so it offers several ways in, all backed by the same store:
+
+- **MCP server**: native tools for Claude Code, Codex, Antigravity, Cursor, and other MCP clients (`create_todo`, `list_todos`, `get_todo`, `pull_todo`, `update_context`, `complete_todo`, …).
+- **CLI**: `todo add`, `todo ls`, `todo pull <id>`, `todo done <id>`. Useful for scripts and for agents that work best with shell commands.
+- **HTTP API**: for integrations, other apps, and a sync server.
+- **Human UI**: a clean to-do app (web first, then mobile) where people manage the same list and read or edit the context.
+
+## Design principles
+
+1. **People and agents are both first-class.** It should be pleasant to use as a plain to-do app, and every operation is available to agents.
+2. **Context is the product.** Rich, structured, versioned context that is easy for agents to write and to read later.
+3. **Agent-agnostic.** No lock-in to one vendor. Capture in one agent, carry out in another.
+4. **Beyond one repo.** To-dos can belong to a repository, but they don't have to. Your list spans projects, and personal tasks can live alongside them.
+5. **Local-first, your data.** Works offline with a local store; sync is optional. Export to plain Markdown/JSON at any time.
+6. **Token-aware.** Agents can fetch a short summary first and load the full context only when needed.
+
+## Prior art (and how this differs)
+
+I looked for existing tools as of December 2026. The space is active, and several projects overlap with parts of this idea:
+
+| Project | What it is | Overlap | Difference |
+|---|---|---|---|
+| [Backlog.md](https://github.com/MrLesk/Backlog.md) | Markdown task files + Kanban in a git repo, with CLI, web UI, and MCP for Claude Code / Codex / Gemini / Cursor | Very close: agent-managed tasks with rich descriptions | Repo-scoped project board; not a personal, cross-project to-do app built around saving context |
+| [Beads](https://github.com/steveyegge/beads) | Git-synced, dependency-aware issue graph as "memory" for coding agents | Persistent agent memory between sessions | Built mainly for the agent's own work queue, not people's to-do lists |
+| [Taskmaster AI](https://github.com/eyaltoledano/claude-task-master) | Parses PRDs into task trees via MCP | Agent-created tasks | Focused on planning or splitting a spec now, not saving an idea for later |
+| [Shrimp Task Manager](https://mcpservers.org/servers/cjo4m06/mcp-shrimp-task-manager) | MCP task planner with memory across sessions | Agent task memory | Agent-workflow tool; no human to-do experience |
+| [ai-todo](https://github.com/fxstein/ai-todo) | MCP server that keeps tasks in a `TODO.md` in the repo | Persistent agent tasks | Lightweight; little structured context |
+| [mindpm](https://mcpservers.org/servers/umitkavala/mindpm), [Task Orchestrator](https://mcpservers.org/en/servers/jpicklyk/task-orchestrator) | SQLite / work-item-graph MCP servers for project memory | Persistent context for agents | Developer project-management tools rather than a to-do app |
+| Linear / Jira / Todoist + MCP | Human trackers with MCP connectors | People and agents share one list | Built for people; no structured context for agents |
+
+**The gap To-do for AI aims to fill:** a to-do app for people that agents can use too, where saving a large, structured context now and handing it to any agent later is the main feature, and which isn't limited to a single repository.
+
+## Roadmap (draft)
+
+- [ ] **v0.1 – Core:** data model, local SQLite store, CLI
+- [ ] **v0.2 – MCP server:** create / list / get / pull / update / complete; setup guides for Claude Code, Codex, Antigravity
+- [ ] **v0.3 – Context packs:** schema, versioning, summary-first retrieval, Markdown export
+- [ ] **v0.4 – Human UI:** web app for managing to-dos and reading/editing context
+- [ ] **v0.5 – Sync & API:** optional server, auth, multi-device
+- [ ] **Later:** mobile app, reminders, sharing with teammates, linking to git repos/branches/PRs, importing from Backlog.md / GitHub Issues
+
+## Open questions
+
+- Storage: a single local DB, files in a folder (git-friendly), or both?
+- How should a context pack be structured: fixed schema, free-form Markdown, or a mix?
+- How do we keep context fresh when the codebase changes between capture and pull (staleness checks against referenced files/commits)?
+- Privacy: what may be stored from transcripts, and how are secrets redacted?
+- Tech stack (TypeScript vs. Python vs. Go) for the CLI + MCP server.
+
+## Contributing
+
+Ideas and feedback are welcome. Open an issue to discuss.
+
+## License
+
+TBD.
