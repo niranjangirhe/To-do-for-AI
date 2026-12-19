@@ -1,7 +1,7 @@
 # To-do for AI: Design Decisions
 
 This document records what we decided while brainstorming. It is the source of truth for V1 scope.
-For the step-by-step build plan, see [PLAN.md](./PLAN.md).
+For the step-by-step build plan, see [PLAN.md](./PLAN.md). For use cases and marketing angles, see [USE-CASES.md](./USE-CASES.md).
 
 ---
 
@@ -11,7 +11,7 @@ A to-do list that people use **through their AI apps** and that **AI agents use 
 
 - Connects to Claude Code, Codex, Antigravity (and other MCP-capable agents) through **plugins/connectors**, and also has a **CLI**.
 - People: "save this idea for later", "what's pending in this project?", "let's pick up X".
-- Agents: file out-of-scope findings, save state before a session ends, and **hand off half-done work to another agent, files included**.
+- Agents: file out-of-scope findings, ask the user questions, save state before a session ends, and **hand off half-done work to another agent**.
 
 ## 2. The item
 
@@ -128,8 +128,10 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 ## 10. Deferred (not in V1)
 
 - **Attachments:** images, video, audio, and other files, including patch files for handoffs (design in §5)
-- RBAC / permissions / teams
+- RBAC / permissions
+- Team collaboration (shared lists, assigning items to teammates)
 - Hosted server, sync between machines, use from claude.ai / ChatGPT / mobile
+- Background / scheduled agents working through the queue
 - Web or mobile UI for people
 - Semantic / vector search
 - Staleness check on pull (diff referenced files since capture)
@@ -145,3 +147,23 @@ These came up while brainstorming, and the plan includes them as small steps. Co
 - **Search** across title, notes, summary, and context.
 - **Export** everything to Markdown/JSON.
 - **Context editing:** agents may edit `context.md` directly (every version kept), not just append progress.
+
+Added after the use-case brainstorm (see [USE-CASES.md](./USE-CASES.md)). Items 1 and 2 are recommended first because they support the two strongest use cases:
+
+1. **Questions for the human:** an item can be marked as waiting on the user, with the question in it. `todo ls --needs-me` shows everything waiting on the user. Supports the agent → human use case.
+2. **Duplicate check on create:** before creating an item, search existing summaries and warn "looks similar to td_x". The cheapest protection against agent clutter.
+3. **Priority:** `low`, `normal`, `high`, so "what should I work on next?" has an answer.
+4. **Templates by type:** idea, bug, question, handoff. They lead agents to write better, consistent context.
+5. **Start an agent from an item in one step:** e.g. `claude "$(todo pull td_x)"`. Mostly documentation.
+
+These barely change the data model: one status or field, a `priority` field, and a `template` field.
+
+## 12. Open decision: where items are stored
+
+| Option | Pros | Cons |
+|---|---|---|
+| **One SQLite database** in `~/.todo-for-ai/` (current plan) | One list across all projects; simple queries, versions and search; safe concurrent writes | Sharing with a team needs a server (V2) |
+| **Markdown files inside each repo** (e.g. `.todo/`, like Backlog.md) | Team sharing through git almost for free, even in V1; readable without the tool | Personal items with no repo need another home; versions and search are harder; merge conflicts |
+| **Both:** database for personal items, optional per-repo folder for shared project items | Best of both | More work and two code paths |
+
+Decide before Phase 1, because it shapes the storage layer.

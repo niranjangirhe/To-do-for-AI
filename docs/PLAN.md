@@ -9,8 +9,9 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 ## Phase 0: Foundations
 
 **Decisions**
-- [ ] Choose the tech stack. *Recommendation:* TypeScript on Node.js (best MCP SDK support, easy `npx` install, cross-platform), with SQLite for storage.
-- [ ] Confirm the "Proposed for V1" items in DESIGN.md §11 (inbox, search, export, context editing).
+- [ ] Choose the tech stack. *Recommendation:* TypeScript on Node.js (best MCP SDK support, easy `npx` install, cross-platform), for the CLI and MCP server.
+- [ ] Choose where items are stored (DESIGN §12): one SQLite database, Markdown files in each repo, or both.
+- [ ] Confirm the "Proposed for V1" items in DESIGN.md §11 (inbox, search, export, context editing, questions for the human, duplicate check, priority, templates, one-step start).
 - [ ] Choose a license.
 
 **Research spikes** (write up findings in `docs/research/`)
@@ -24,7 +25,7 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 ## Phase 1: Core library and storage
 
 - [ ] Data model from DESIGN §2: `Item` (`kind`, title, notes, summary, status, project, tags, `for`, audit fields), `Project`, `ContextVersion`, `ProgressEntry`, `Author`.
-- [ ] SQLite schema + migrations; store at `~/.todo-for-ai/` (can be overridden with an environment variable for tests).
+- [ ] Storage as chosen in Phase 0 (current plan: SQLite schema + migrations); store at `~/.todo-for-ai/` (can be overridden with an environment variable for tests).
 - [ ] Rules enforced in the core, not in each interface:
   - summary required for agent writes, with a length limit
   - valid statuses per `kind`
