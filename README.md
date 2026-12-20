@@ -121,6 +121,12 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 - **HTTP API**: for integrations, other apps, and a sync server.
 - **Human UI**: a clean to-do app (web first, then mobile) where people manage the same list and read or edit the context.
 
+### Uninstalling the Mac app
+
+Use **Settings › General › Uninstall…**. It stops the server and takes it out of Login Items, removes To-do for AI from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you tick "Also delete all my items, settings and logs".
+
+Without the app, `todo uninstall` does the same from a terminal (`--delete-data` to delete the items too). If you only drag the app to the Trash, macOS removes the login item, but agents keep an entry pointing at a `todo` that no longer exists. Remove those with `claude mcp remove todo-for-ai`, or by deleting the `todo-for-ai` entry in `~/.codex/config.toml` and `~/.gemini/config/mcp_config.json`, plus `sudo rm /usr/local/bin/todo`.
+
 ## Design principles
 
 1. **People and agents are both first-class.** It should be pleasant to use as a plain to-do app, and every operation is available to agents.

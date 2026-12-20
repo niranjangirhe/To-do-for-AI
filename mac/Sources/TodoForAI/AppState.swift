@@ -225,6 +225,77 @@ final class AppState {
         if let failure { lastError = failure }
     }
 
+    // MARK: Uninstall (B4)
+
+    /// What uninstall() did: the lines `todo uninstall` printed, and the
+    /// problems that kept it from finishing, if any.
+    struct UninstallResult {
+        var done: [String] = []
+        var problems: [String] = []
+    }
+
+    /// Stops the server service, then runs `todo uninstall`: removes the
+    /// agent entries, the CLI links and the ~/.zprofile line it added, and
+    /// with deleteData the items, settings and logs. The app itself is moved
+    /// to the Trash afterwards by the caller (finishUninstall).
+    func uninstall(deleteData: Bool) async -> UninstallResult {
+        busy = true
+        defer { busy = false }
+        timer?.invalidate()
+        var result = UninstallResult()
+
+        // First, so launchd doesn't start the server again while (or after)
+        // `todo uninstall` stops it and maybe deletes its data.
+        do {
+            try await ServerService.unregister()
+        } catch {
+            result.problems.append("Couldn't remove the server from Login Items: \(error.localizedDescription)")
+        }
+
+        // Needs an admin password on most Macs, which `todo` can't ask for.
+        do {
+            if try await TodoCLI.unlinkFromUsrLocalBin() { result.done.append("removed /usr/local/bin/todo") }
+        } catch is TodoCLI.Cancelled {
+            result.problems.append("/usr/local/bin/todo was kept (no admin password). Remove it with: sudo rm /usr/local/bin/todo")
+        } catch {
+            result.problems.append("/usr/local/bin/todo: \(error.localizedDescription)")
+        }
+
+        var args = ["uninstall"]
+        if deleteData { args += ["--delete-data", "--yes"] }
+        do {
+            let out = try await TodoCLI.run(args)
+            result.done += Self.lines(out)
+        } catch {
+            // `todo uninstall` reports each problem on its own line.
+            let lines = error.localizedDescription.split(separator: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.hasPrefix("finished with problems") }
+            result.problems += lines.isEmpty ? [error.localizedDescription] : lines
+        }
+        return result
+    }
+
+    private static func lines(_ data: Data) -> [String] {
+        String(decoding: data, as: UTF8.self).split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "✓  ", with: "")
+        }.filter { !$0.isEmpty }
+    }
+
+    /// Forgets the app's own settings and web data, moves the app to the
+    /// Trash and quits.
+    func finishUninstall() async {
+        await ListWindow.removeWebData()
+        if let id = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: id)
+        }
+        let app = Bundle.main.bundleURL
+        if app.pathExtension == "app" {
+            _ = try? await NSWorkspace.shared.recycle([app])
+        }
+        NSApp.terminate(nil)
+    }
+
     func clearMessage() { message = nil }
 
     func note(_ text: String, appending: Bool = false) {

@@ -485,6 +485,15 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 			fmt.Printf("✓  removed %s\n", l)
 		}
 	}
+	if userHome, err := os.UserHomeDir(); err == nil {
+		removed, err := removeFromZprofile(userHome, filepath.Join(userHome, ".local", "bin"))
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("~/.zprofile: %v", err))
+		case removed:
+			fmt.Println("✓  removed the PATH line it added to ~/.zprofile")
+		}
+	}
 
 	if *deleteData {
 		if err := removeDataFolder(home); err != nil {

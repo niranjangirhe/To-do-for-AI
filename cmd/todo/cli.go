@@ -265,7 +265,7 @@ func addToZprofile(userHome, dir string) (bool, error) {
 	if len(data) > 0 && !bytes.HasSuffix(data, []byte("\n")) {
 		prefix = "\n"
 	}
-	_, err = fmt.Fprintf(f, "%s\n# Added by To-do for AI\nexport PATH=\"%s:$PATH\"\n", prefix, rel)
+	_, err = fmt.Fprintf(f, "%s\n%s\nexport PATH=\"%s:$PATH\"\n", prefix, zprofileMarker, rel)
 	return err == nil, err
 }
 
@@ -291,4 +291,43 @@ func repointAgents(todo string) error {
 		return fmt.Errorf("couldn't update %s", strings.Join(failed, "; "))
 	}
 	return nil
+}
+
+// zprofileMarker starts the block addToZprofile writes.
+const zprofileMarker = "# Added by To-do for AI"
+
+// removeFromZprofile takes out the PATH block addToZprofile wrote, but only
+// while dir is empty or gone: once other programs live there, the user
+// relies on that PATH line too. Anything else in the file stays as it is.
+func removeFromZprofile(userHome, dir string) (bool, error) {
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return false, nil
+	}
+	p := filepath.Join(userHome, ".zprofile")
+	data, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	lines := strings.Split(string(data), "\n")
+	out := make([]string, 0, len(lines))
+	removed := false
+	for i := 0; i < len(lines); i++ {
+		if lines[i] == zprofileMarker && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "export PATH=") {
+			// Also the blank line addToZprofile put before the block.
+			if n := len(out); n > 0 && out[n-1] == "" {
+				out = out[:n-1]
+			}
+			i++
+			removed = true
+			continue
+		}
+		out = append(out, lines[i])
+	}
+	if !removed {
+		return false, nil
+	}
+	return true, os.WriteFile(p, []byte(strings.Join(out, "\n")), 0o644)
 }

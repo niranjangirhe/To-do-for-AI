@@ -23,7 +23,7 @@ struct SettingsView: View {
                 .tag(SettingsTab.connection)
         }
         .padding(20)
-        .frame(width: 560, height: 420)
+        .frame(width: 560, height: 500)
         .onDisappear { state.clearMessage() }
     }
 }
@@ -93,10 +93,19 @@ private struct GeneralSettings: View {
                     }
                 }
             }
+            Section {
+                LabeledContent("Remove To-do for AI from this Mac") {
+                    Button("Uninstall…", role: .destructive) { showUninstall = true }
+                        .disabled(state.busy)
+                }
+            }
             ResultLine()
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showUninstall) { UninstallSheet() }
     }
+
+    @State private var showUninstall = false
 
     private var loginText: String {
         switch state.service {

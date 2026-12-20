@@ -62,3 +62,43 @@ func TestAddToZprofile(t *testing.T) {
 		t.Fatal("added a line although ~/.local/bin is already there")
 	}
 }
+
+func TestRemoveFromZprofile(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".local", "bin")
+	p := filepath.Join(home, ".zprofile")
+	before := "export FOO=1\n"
+	os.WriteFile(p, []byte(before), 0o644)
+	addToZprofile(home, dir)
+	os.WriteFile(p, append(must(os.ReadFile(p)), []byte("export BAR=2\n")...), 0o644)
+
+	// Something else lives in ~/.local/bin: the PATH line stays.
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "other"), nil, 0o755)
+	if removed, err := removeFromZprofile(home, dir); err != nil || removed {
+		t.Fatalf("removed=%v err=%v, want kept while ~/.local/bin isn't empty", removed, err)
+	}
+
+	os.Remove(filepath.Join(dir, "other"))
+	if removed, err := removeFromZprofile(home, dir); err != nil || !removed {
+		t.Fatalf("removed=%v err=%v", removed, err)
+	}
+	if got := string(must(os.ReadFile(p))); got != before+"export BAR=2\n" {
+		t.Fatalf("unexpected .zprofile:\n%q", got)
+	}
+	if removed, _ := removeFromZprofile(home, dir); removed {
+		t.Fatal("removed twice")
+	}
+
+	// No .zprofile at all: nothing to do.
+	if removed, err := removeFromZprofile(t.TempDir(), dir); err != nil || removed {
+		t.Fatalf("missing file: removed=%v err=%v", removed, err)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}

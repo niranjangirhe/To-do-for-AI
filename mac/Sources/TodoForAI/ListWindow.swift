@@ -34,6 +34,14 @@ struct ListWindow: View {
         .task { await load() }
     }
 
+    /// Deletes the web view's cookies and caches (the viewer's sign-in
+    /// session), used by Uninstall.
+    @MainActor
+    static func removeWebData() async {
+        let store = WKWebsiteDataStore.default()
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     private func load() async {
         error = nil
         do {

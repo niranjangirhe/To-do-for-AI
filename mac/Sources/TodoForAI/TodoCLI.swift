@@ -97,6 +97,29 @@ enum TodoCLI {
         }
     }
 
+    /// Removes /usr/local/bin/todo if it is a link into an app bundle (what
+    /// linkInUsrLocalBin made), asking for an admin password only if the
+    /// folder isn't writable. Returns false if there was nothing to remove.
+    /// Throws Cancelled if the user declines the prompt.
+    @discardableResult
+    static func unlinkFromUsrLocalBin() async throws -> Bool {
+        let link = "/usr/local/bin/todo"
+        let fm = FileManager.default
+        guard let target = try? fm.destinationOfSymbolicLink(atPath: link),
+              target.contains(".app/Contents/") else { return false }
+        if (try? fm.removeItem(atPath: link)) != nil { return true }
+        let shell = "if [ -L \(link) ]; then /bin/rm \(link); fi"
+        let script = "do shell script \(appleScriptString(shell)) with prompt " +
+            "\(appleScriptString("To-do for AI wants to remove the todo command from /usr/local/bin.")) " +
+            "with administrator privileges"
+        do {
+            _ = try await exec(URL(fileURLWithPath: "/usr/bin/osascript"), ["-e", script])
+        } catch let f as Failure where f.message.contains("-128") {
+            throw Cancelled()
+        }
+        return true
+    }
+
     private static func shellQuote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
