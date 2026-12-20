@@ -16,6 +16,7 @@ import (
 type Service struct {
 	db  *store.DB
 	now func() time.Time
+	ls  listeners
 }
 
 // New returns a Service backed by db.

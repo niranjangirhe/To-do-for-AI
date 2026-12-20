@@ -119,6 +119,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemCreated, id, in.Author)
 
 	item, err := s.Get(ctx, id, GetOptions{})
 	if err != nil {
@@ -494,6 +495,7 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), in.Author)
 	return s.Get(ctx, id, GetOptions{})
 }
 
@@ -502,15 +504,20 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 	if err := validateAuthor(a); err != nil {
 		return err
 	}
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, id)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return notFound("item", id)
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM items_fts WHERE item_id = ?`, strings.TrimSpace(id))
+		_, err = tx.ExecContext(ctx, `DELETE FROM items_fts WHERE item_id = ?`, id)
 		return err
 	})
+	if err == nil {
+		s.emit(EventItemDeleted, id, a)
+	}
+	return err
 }

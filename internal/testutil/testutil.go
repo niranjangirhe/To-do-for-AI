@@ -35,11 +35,16 @@ func StartServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	svc := core.New(db)
-	h, err := server.Handler(svc, server.Options{Token: Token, Version: "test"})
+	hs := httptest.NewUnstartedServer(nil)
+	h, err := server.Handler(svc, server.Options{
+		Token: Token, Version: "test", UserName: "tester",
+		BaseURL: "http://" + hs.Listener.Addr().String(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	hs := httptest.NewServer(h)
+	hs.Config.Handler = h
+	hs.Start()
 	t.Cleanup(func() { hs.Close(); db.Close() })
 	return &Server{URL: hs.URL, Svc: svc, HTTP: hs}
 }

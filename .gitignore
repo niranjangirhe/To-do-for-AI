@@ -2,3 +2,7 @@
 /todo
 /todo.exe
 /dist/
+
+# Web viewer build output (embedded into the binary)
+/internal/webui/static/app/
+/web/node_modules/

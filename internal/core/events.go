@@ -1,0 +1,138 @@
+package core
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"sync"
+	"time"
+)
+
+// EventType says what changed.
+type EventType string
+
+const (
+	EventItemCreated    EventType = "item.created"
+	EventItemUpdated    EventType = "item.updated"
+	EventItemDeleted    EventType = "item.deleted"
+	EventProjectCreated EventType = "project.created"
+)
+
+// Event is published after every committed write, so live views can refresh.
+// It says what changed, not the new data: listeners fetch what they need.
+type Event struct {
+	Type   EventType `json:"type"`
+	ItemID string    `json:"item_id,omitempty"`
+	Author Author    `json:"author"`
+	At     time.Time `json:"at"`
+}
+
+type listeners struct {
+	mu   sync.RWMutex
+	next int
+	fns  map[int]func(Event)
+}
+
+// OnChange registers fn to be called after every committed write. fn must
+// not block (hand off to a channel). The returned func unregisters it.
+func (s *Service) OnChange(fn func(Event)) (unsubscribe func()) {
+	s.ls.mu.Lock()
+	defer s.ls.mu.Unlock()
+	if s.ls.fns == nil {
+		s.ls.fns = map[int]func(Event){}
+	}
+	id := s.ls.next
+	s.ls.next++
+	s.ls.fns[id] = fn
+	return func() {
+		s.ls.mu.Lock()
+		delete(s.ls.fns, id)
+		s.ls.mu.Unlock()
+	}
+}
+
+func (s *Service) emit(t EventType, itemID string, a Author) {
+	e := Event{Type: t, ItemID: itemID, Author: a, At: s.now().UTC()}
+	s.ls.mu.RLock()
+	defer s.ls.mu.RUnlock()
+	for _, fn := range s.ls.fns {
+		fn(e)
+	}
+}
+
+// ActivityEntry is one thing that happened to an item: a progress step
+// (created, status change, pulled, agent steps, done) or a context edit.
+type ActivityEntry struct {
+	At        time.Time `json:"at"`
+	Author    Author    `json:"author"`
+	ItemID    string    `json:"item_id"`
+	ItemTitle string    `json:"item_title"`
+	ItemKind  Kind      `json:"item_kind"`
+	Type      string    `json:"type"` // "progress" or "context"
+	Step      string    `json:"step,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	Version   int       `json:"version,omitempty"` // context version
+}
+
+// ActivityFilter narrows the feed.
+type ActivityFilter struct {
+	ItemID    string
+	ProjectID string
+	Before    time.Time // only entries strictly older (for paging)
+	Limit     int
+}
+
+// Activity returns recent activity across items, newest first.
+func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEntry, error) {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	where := []string{"1=1"}
+	args := []any{}
+	if f.ItemID != "" {
+		where = append(where, "a.item_id = ?")
+		args = append(args, f.ItemID)
+	}
+	if f.ProjectID != "" {
+		where = append(where, "i.project_id = ?")
+		args = append(args, f.ProjectID)
+	}
+	if !f.Before.IsZero() {
+		where = append(where, "a.at < ?")
+		args = append(args, formatTime(f.Before))
+	}
+	args = append(args, limit)
+	rows, err := s.db.Reader().QueryContext(ctx, `
+		SELECT a.at, a.author, a.item_id, i.title, i.kind, a.type, a.step, a.note, a.version
+		FROM (
+			SELECT at, author, item_id, 'progress' AS type, step, note, 0 AS version, id AS seq FROM progress
+			UNION ALL
+			-- version 1 on create is already shown by the "created" step
+			SELECT created_at, author, item_id, 'context', '', '', version, 0 FROM context_versions WHERE version > 1
+		) a
+		JOIN items i ON i.id = a.item_id
+		WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY a.at DESC, a.seq DESC
+		LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ActivityEntry{}
+	for rows.Next() {
+		var e ActivityEntry
+		var at, author string
+		var step, note sql.NullString
+		if err := rows.Scan(&at, &author, &e.ItemID, &e.ItemTitle, &e.ItemKind, &e.Type, &step, &note, &e.Version); err != nil {
+			return nil, err
+		}
+		e.At, e.Author = parseTime(at), parseAuthor(author)
+		e.Step, e.Note = step.String, note.String
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

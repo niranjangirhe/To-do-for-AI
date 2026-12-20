@@ -497,3 +497,57 @@ func TestConcurrentWriters(t *testing.T) {
 		t.Errorf("expected %d items with more pages, got %d", writers*each, len(res.Items))
 	}
 }
+
+func TestEventsAndActivity(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService(t)
+	var got []string
+	unsub := s.OnChange(func(e Event) { got = append(got, string(e.Type)+":"+e.Author.Name) })
+
+	it := mustCreate(t, s, CreateInput{Title: "Watch me", Summary: "events test", Context: "v1", Author: claude})
+	if _, err := s.Pull(ctx, it.ID, codex); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateContext(ctx, it.ID, "more", ContextAppend, nil, codex); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Complete(ctx, it.ID, "shipped", codex); err != nil {
+		t.Fatal(err)
+	}
+	// Failed writes publish nothing.
+	if _, err := s.Complete(ctx, it.ID, "again", codex); err == nil {
+		t.Fatal("expected error completing twice")
+	}
+	unsub()
+	if _, err := s.AddProgress(ctx, it.ID, "after", "", codex); err != nil {
+		t.Fatal(err)
+	}
+	want := "item.created:claude-code|item.updated:codex|item.updated:codex|item.updated:codex"
+	if strings.Join(got, "|") != want {
+		t.Errorf("events = %v\nwant     %s", got, want)
+	}
+
+	acts, err := s.Activity(ctx, ActivityFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seq []string
+	for _, a := range acts {
+		label := a.Step
+		if a.Type == "context" {
+			label = "context v" + string(rune('0'+a.Version))
+		}
+		seq = append(seq, label+"/"+a.Author.Name)
+	}
+	if strings.Join(seq, "|") != "after/codex|done/codex|context v2/codex|pulled/codex|created/claude-code" {
+		t.Errorf("activity = %v", seq)
+	}
+	if acts[0].ItemTitle != "Watch me" {
+		t.Errorf("title = %q", acts[0].ItemTitle)
+	}
+
+	page, _ := s.Activity(ctx, ActivityFilter{Before: acts[1].At, Limit: 2})
+	if len(page) != 2 || page[0].Type != "context" {
+		t.Errorf("paged activity = %+v", page)
+	}
+}

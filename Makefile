@@ -1,0 +1,31 @@
+# Builds the web viewer, then the single `todo` binary that embeds it.
+# Uncommitted builds get a timestamp, so each one replaces the running server.
+GIT_SHA := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+GIT_DIRTY := $(shell git diff --quiet HEAD 2>/dev/null || echo .dirty.$$(date +%s))
+VERSION ?= 0.1.0-dev+$(GIT_SHA)$(GIT_DIRTY)
+LDFLAGS := -X main.version=$(VERSION)
+
+.PHONY: build web test install dev-web clean
+
+build: web
+	go build -ldflags "$(LDFLAGS)" -o todo ./cmd/todo
+
+web:
+	cd web && npm ci --no-audit --no-fund && npm run build
+
+test:
+	go test ./...
+
+# Installs to ~/.local/bin. A running local server of another version is
+# replaced automatically the next time an agent or `todo open` connects.
+install: build
+	mkdir -p $(HOME)/.local/bin
+	# Copy then rename: overwriting a binary in place makes macOS kill it.
+	cp todo $(HOME)/.local/bin/.todo.new && mv -f $(HOME)/.local/bin/.todo.new $(HOME)/.local/bin/todo
+
+# UI development with instant reload; proxies /api to the local server.
+dev-web:
+	cd web && npm run dev
+
+clean:
+	rm -rf todo internal/webui/static/app

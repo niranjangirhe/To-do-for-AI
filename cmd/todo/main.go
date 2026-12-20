@@ -4,21 +4,27 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -31,6 +37,7 @@ const usage = `To-do for AI
 Usage:
   todo serve [--addr host:port] [--quiet]   run the server (MCP at /mcp)
   todo mcp [--agent name]                   MCP over stdio for agents; forwards to the server
+  todo open [item-id] [--print]             open the web viewer (signs the browser in)
   todo version
 
 Data folder: %s (override with TODO_FOR_AI_HOME)
@@ -55,6 +62,8 @@ func main() {
 		err = serve(ctx, home, args)
 	case "mcp":
 		err = runBridge(ctx, home, args)
+	case "open":
+		err = openViewer(ctx, home, args)
 	case "help", "--help", "-h":
 		fmt.Printf(usage, home)
 	default:
@@ -96,7 +105,12 @@ func serve(ctx context.Context, home string, args []string) error {
 	}
 	defer db.Close()
 
-	h, err := server.Handler(core.New(db), server.Options{Token: cfg.Token, Version: version, Logger: log})
+	ctx, shutdown := context.WithCancel(ctx)
+	defer shutdown()
+	h, err := server.Handler(core.New(db), server.Options{
+		Token: cfg.Token, Version: version, UserName: cfg.UserName,
+		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log,
+	})
 	if err != nil {
 		return err
 	}
@@ -157,4 +171,69 @@ func startServerInBackground(home string) error {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// openViewer makes sure the server is running, gets a one-time sign-in
+// link for the browser, and opens it.
+func openViewer(ctx context.Context, home string, args []string) error {
+	fs := flag.NewFlagSet("open", flag.ExitOnError)
+	printOnly := fs.Bool("print", false, "print the link instead of opening a browser")
+	fs.Parse(args)
+	next := "/"
+	if id := strings.TrimSpace(fs.Arg(0)); id != "" {
+		next = "/items/" + url.PathEscape(id)
+	}
+
+	cfg, err := config.Load(home)
+	if err != nil {
+		return err
+	}
+	base, token := cfg.Endpoint()
+	if cfg.Mode == config.ModeLocal {
+		if err := localserver.Ensure(ctx, localserver.Options{
+			BaseURL: base, Token: token, Version: version,
+			Start: func() error { return startServerInBackground(home) },
+		}); err != nil {
+			return err
+		}
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/auth/link?next="+url.QueryEscape(next), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("can't reach the server at %s: %w", base, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("server at %s refused to create a sign-in link (%s); check the token in %s", base, resp.Status, config.Path(home))
+	}
+	var link struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&link); err != nil {
+		return err
+	}
+	if *printOnly {
+		fmt.Println(link.URL)
+		return nil
+	}
+	if err := openBrowser(link.URL); err != nil {
+		fmt.Println("Open this link within a minute:", link.URL)
+	}
+	return nil
+}
+
+func openBrowser(u string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", u).Start()
+	case "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+	default:
+		return exec.Command("xdg-open", u).Start()
+	}
 }

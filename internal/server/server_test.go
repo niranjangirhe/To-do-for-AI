@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/server"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
 )
 
@@ -42,12 +42,12 @@ func TestHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var h server.Health
+	var h localserver.Health
 	json.NewDecoder(resp.Body).Decode(&h)
-	if !h.OK || h.App != server.AppName || h.Schema < 1 {
+	if !h.OK || h.App != localserver.AppName || h.Schema < 1 {
 		t.Errorf("health = %+v", h)
 	}
-	if err := server.Probe(context.Background(), s.URL); err != nil {
+	if _, err := localserver.Probe(context.Background(), s.URL); err != nil {
 		t.Errorf("probe: %v", err)
 	}
 }

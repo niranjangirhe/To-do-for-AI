@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,6 +37,10 @@ type Config struct {
 	// Local mode.
 	Port  int    `toml:"port"`
 	Token string `toml:"token"` // generated on first run; required on every request
+
+	// UserName is recorded as the author of changes made by a person (the
+	// viewer, the CLI). Defaults to the computer's user name.
+	UserName string `toml:"user_name"`
 
 	// Remote mode.
 	ServerURL   string `toml:"server_url,omitempty"`
@@ -90,6 +95,10 @@ func Load(home string) (*Config, error) {
 	}
 	if c.Token == "" {
 		c.Token = NewToken()
+		changed = true
+	}
+	if c.UserName == "" {
+		c.UserName = defaultUserName()
 		changed = true
 	}
 	if err := c.Validate(); err != nil {
@@ -147,6 +156,17 @@ func (c *Config) Endpoint() (baseURL, token string) {
 		return strings.TrimRight(c.ServerURL, "/"), c.RemoteToken
 	}
 	return c.LocalURL(), c.Token
+}
+
+func defaultUserName() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		// Windows gives DOMAIN\name.
+		if i := strings.LastIndex(u.Username, `\`); i >= 0 {
+			return u.Username[i+1:]
+		}
+		return u.Username
+	}
+	return "me"
 }
 
 // NewToken returns a random 256-bit token as hex.

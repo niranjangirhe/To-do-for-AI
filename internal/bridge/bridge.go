@@ -24,8 +24,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/mcpserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 )
 
 // Options configure the bridge.
@@ -141,7 +141,9 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 	}
 	base, token := b.cfg.Endpoint()
 	if b.cfg.Mode == config.ModeLocal {
-		if err := b.ensureLocalServer(ctx, base); err != nil {
+		if err := localserver.Ensure(ctx, localserver.Options{
+			BaseURL: base, Token: token, Version: b.opt.Version, Start: b.opt.StartServer, Logger: b.log,
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -180,32 +182,6 @@ func (b *bridge) unreachable(base string, err error) error {
 		return fmt.Errorf("can't reach the To-do for AI server at %s (%v). Ask the user to check the server URL in the To-do for AI app, or their network", base, err)
 	}
 	return fmt.Errorf("can't reach the local To-do for AI server at %s (%v). Ask the user to open the To-do for AI app", base, err)
-}
-
-// ensureLocalServer starts `todo serve` if nothing answers, and waits for it.
-func (b *bridge) ensureLocalServer(ctx context.Context, base string) error {
-	if server.Probe(ctx, base) == nil {
-		return nil
-	}
-	if b.opt.StartServer == nil {
-		return fmt.Errorf("local server is not running at %s", base)
-	}
-	b.log.Info("starting local server", "url", base)
-	if err := b.opt.StartServer(); err != nil {
-		return fmt.Errorf("start local server: %w", err)
-	}
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
-		if server.Probe(ctx, base) == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	return fmt.Errorf("started the local server but it didn't answer at %s within 8s; see the logs folder in the To-do for AI data folder", base)
 }
 
 func (b *bridge) noteAgent(ci *mcp.Implementation) {

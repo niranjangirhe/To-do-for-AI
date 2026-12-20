@@ -78,6 +78,7 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), a)
 	return s.Get(ctx, id, GetOptions{})
 }
 
@@ -153,6 +154,7 @@ func (s *Service) AddProgress(ctx context.Context, id, step, note string, a Auth
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), a)
 	return s.Get(ctx, id, GetOptions{Progress: true})
 }
 
@@ -195,6 +197,7 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), a)
 	item, err := s.Get(ctx, id, GetOptions{Context: true, Progress: true})
 	if err != nil {
 		return nil, err
@@ -234,6 +237,7 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), a)
 	return s.Get(ctx, id, GetOptions{Progress: true})
 }
 
@@ -271,6 +275,7 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 	if err != nil {
 		return nil, err
 	}
+	s.emit(EventItemUpdated, strings.TrimSpace(id), a)
 	return s.Get(ctx, id, GetOptions{})
 }
 

@@ -1,16 +1,21 @@
-// Package server is the HTTP server: /health, and /mcp (MCP over Streamable
-// HTTP). The REST API (/api) is added here next.
+// Package server is the HTTP server:
+//
+//	/health    is it running, which version (no auth)
+//	/mcp       MCP over Streamable HTTP, for agents (token)
+//	/api/v1/…  REST API, for the viewer, CLI and apps (token or browser session)
+//	/auth      swaps a one-time link for a browser session
+//	/          the web viewer
 //
 // Security, even on localhost (any program or web page on the computer can
 // reach 127.0.0.1):
-//   - every request except /health needs the access token;
+//   - every API and MCP request needs the access token (or, for the API, a
+//     browser session from a one-time link);
 //   - requests whose Host isn't this server are rejected (DNS rebinding);
 //   - cross-origin browser requests are rejected.
 package server
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,28 +27,23 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/niranjangirhe/To-do-for-AI/internal/api"
+	"github.com/niranjangirhe/To-do-for-AI/internal/auth"
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/mcpserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/To-do-for-AI/internal/webui"
 )
-
-// AppName identifies this server in /health, so clients can tell it apart
-// from some other program that happens to use the port.
-const AppName = "todo-for-ai"
 
 // Options configure the handler.
 type Options struct {
-	Token   string
-	Version string
-	Logger  *slog.Logger
-}
-
-// Health is the /health response.
-type Health struct {
-	App     string `json:"app"`
-	OK      bool   `json:"ok"`
-	Version string `json:"version"`
-	Schema  int    `json:"schema"`
+	Token    string
+	Version  string
+	UserName string // author for changes made by a person
+	BaseURL  string // how browsers reach this server (for sign-in links)
+	Shutdown func() // stops the server; lets a newer binary replace it
+	Logger   *slog.Logger
 }
 
 // Handler builds the HTTP handler.
@@ -71,28 +71,22 @@ func Handler(svc *core.Service, opt Options) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(Health{App: AppName, OK: true, Version: opt.Version, Schema: store.LatestVersion()})
+		_ = json.NewEncoder(w).Encode(localserver.Health{App: localserver.AppName, OK: true, Version: opt.Version, Schema: store.LatestVersion()})
 	})
-	mux.Handle("/mcp", requireToken(opt.Token, mcpHandler))
+	authm := auth.New(opt.Token)
+	mux.Handle("/mcp", authm.Require(false, mcpHandler))
+	apiHandler := api.Handler(svc, api.Options{
+		Auth: authm, UserName: opt.UserName, BaseURL: opt.BaseURL, Shutdown: opt.Shutdown, Logger: log,
+	})
+	mux.Handle("/api/", apiHandler)
+	mux.Handle("GET /auth", apiHandler)
+	mux.Handle("/", webui.Handler())
 
 	var h http.Handler = mux
 	h = http.NewCrossOriginProtection().Handler(h)
 	h = checkHost(h)
 	h = logRequests(log, h)
 	return h, nil
-}
-
-func requireToken(token string, next http.Handler) http.Handler {
-	want := []byte("Bearer " + token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := []byte(r.Header.Get("Authorization"))
-		if subtle.ConstantTimeCompare(got, want) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="todo-for-ai"`)
-			http.Error(w, "missing or wrong access token. Run `todo setup <agent>` or check the token in config.toml", http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // checkHost rejects requests that reached a loopback address but name some
@@ -173,16 +167,22 @@ var ErrAlreadyRunning = errors.New("To-do for AI server is already running")
 func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		if Probe(ctx, "http://"+addr) == nil {
+		if _, perr := localserver.Probe(ctx, "http://"+addr); perr == nil {
 			return ErrAlreadyRunning
 		}
 		return fmt.Errorf("can't listen on %s (another program may be using the port; change `port` in config.toml): %w", addr, err)
 	}
+	// Cancelling this context on shutdown ends long-lived requests (live
+	// event streams), so shutdown doesn't wait for them.
+	baseCtx, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 	}
+	srv.RegisterOnShutdown(cancelBase)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	if log != nil {
@@ -196,24 +196,4 @@ func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) e
 		defer cancel()
 		return srv.Shutdown(shutCtx)
 	}
-}
-
-// Probe checks that a To-do for AI server answers at baseURL.
-func Probe(ctx context.Context, baseURL string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/health", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	var h Health
-	if err := json.NewDecoder(resp.Body).Decode(&h); err != nil || h.App != AppName || !h.OK {
-		return fmt.Errorf("%s is not a To-do for AI server", baseURL)
-	}
-	return nil
 }

@@ -36,6 +36,9 @@ func (s *Service) CreateProject(ctx context.Context, name, remote string) (*Proj
 		p, err = s.insertProject(ctx, tx, name, norm)
 		return err
 	})
+	if err == nil {
+		s.emit(EventProjectCreated, "", Author{})
+	}
 	return p, err
 }
 
