@@ -8,7 +8,7 @@ const server = process.env.TODO_SERVER ?? 'http://127.0.0.1:47821'
 export default defineConfig({
   plugins: [react()],
   build: {
-    outDir: '../internal/webui/static/app',
+    outDir: '../../internal/webui/static/app',
     emptyOutDir: true,
   },
   server: {

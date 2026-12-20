@@ -43,7 +43,7 @@ Item page: title, status, project, tags; summary and notes; **context rendered a
 
 ### D1. Frontend stack: **React 19 + Vite + TypeScript** (same as the marketing site)
 
-- Lives in `web/`. `vite build` output is **embedded in the Go binary** (`go:embed`), so it's still **one file to ship** and the Mac app needs nothing extra.
+- Lives in `apps/viewer/`. `vite build` output is **embedded in the Go binary** (`go:embed`), so it's still **one file to ship** and the Mac app needs nothing extra.
 - **Styling:** plain CSS reusing the marketing site's colours and type (paper / ink / green), so the product and site look like one thing. No component library.
 - **Small dependencies only:** a tiny router (`wouter`, ~2 KB) for real URLs (`/items/td_8f2k3x`, so `todo open td_8f2k3x` can deep-link), a Markdown renderer (`marked`) with a sanitizer (`DOMPurify`), and a small text-diff library for context versions. No state-management library: a small fetch hook plus live events is enough.
 - **Dev loop:** `vite dev` on port 5173 proxies `/api` to the local server, so UI changes reload instantly.
@@ -95,8 +95,8 @@ A browser can't send the access token by itself, and the server must not accept 
 ## 3. Bottlenecks, and how we handle them
 
 ### B1. The Go build now depends on a Node build
-`go build` embeds `web/dist`, which only exists after `npm run build`.
-**Solution:** a placeholder page is embedded when `web/dist` is missing, so plain `go build` and `go test` always work. `make build` (and CI) runs the web build first, then the Go build. Built files are **not** committed.
+`go build` embeds `internal/webui/static/app`, which only exists after `npm run build`.
+**Solution:** a placeholder page is embedded when `internal/webui/static/app` is missing, so plain `go build` and `go test` always work. `make build` (and CI) runs the web build first, then the Go build. Built files are **not** committed.
 
 ### B2. Agent-written context is untrusted text
 Context can contain HTML or scripts copied from web pages or issues. Rendering it as-is in the viewer would be an XSS hole on a page that can change your data.
@@ -129,7 +129,7 @@ Each step ends with something that runs and is tested.
 2. ✅ **REST API v1**: all routes in §2-D2, JSON errors, author header. HTTP tests for the full lifecycle (same scenarios as the MCP tests).
 3. ✅ **Browser sign-in**: one-time codes, session cookies, `/auth`, `todo open [id]`. Tests for expiry, single use, cookie flags, cross-site rejection.
 4. ✅ **Live events**: `/api/v1/events` SSE. Test: a write shows up on a connected stream.
-5. ✅ **Web scaffold**: `web/` (React + Vite + TS), shared styles, embed + placeholder, `Makefile`, CI builds web then Go.
+5. ✅ **Web scaffold**: `apps/viewer/` (React + Vite + TS), shared styles, embed + placeholder, `Makefile`, CI builds web then Go.
 6. ✅ **Pages**: list with filters and search, item page (safe Markdown, version history with diff, progress timeline), activity feed, live updates.
 7. ✅ **Try it with real data**: install the new `todo`, use To-do for AI from your Claude Code, and watch the viewer.
 
@@ -139,7 +139,7 @@ Each step ends with something that runs and is tested.
 
 ## 5. Questions for you
 
-- **Q1. Stack:** React 19 + Vite + TypeScript in `web/`, embedded in the binary, styled like the marketing site. OK?
+- **Q1. Stack:** React 19 + Vite + TypeScript in `apps/viewer/`, embedded in the binary, styled like the marketing site. OK?
 - **Q2. First version scope:** read-only + live updates, with editing as the very next step (recommended), or include editing from the start?
 - **Q3. Sign-in:** `todo open` one-time link → session cookie. OK?
 - **Q4. Live updates:** Server-Sent Events (recommended), or simple polling?

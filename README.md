@@ -2,7 +2,7 @@
 
 > A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later.
 
-**Status:** concept / pre-alpha. This README is the design. No code yet.
+**Status:** pre-alpha. The server, MCP bridge, web viewer and Mac app are being built. See [Repository layout](#repository-layout) to find your way around the code.
 
 ---
 
@@ -126,6 +126,47 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 Use **Settings › General › Uninstall…**. It stops the server and takes it out of Login Items, removes To-do for AI from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you tick "Also delete all my items, settings and logs".
 
 Without the app, `todo uninstall` does the same from a terminal (`--delete-data` to delete the items too). If you only drag the app to the Trash, macOS removes the login item, but agents keep an entry pointing at a `todo` that no longer exists. Remove those with `claude mcp remove todo-for-ai`, or by deleting the `todo-for-ai` entry in `~/.codex/config.toml` and `~/.gemini/config/mcp_config.json`, plus `sudo rm /usr/local/bin/todo`.
+
+## Repository layout
+
+Everything ships as **one Go program, `todo`**: it runs the local server, the MCP bridge agents launch, and the CLI. The apps sit on top of it.
+
+```
+cmd/todo/            The `todo` program's entry point and commands (serve, mcp, setup, open, …)
+internal/            The Go code behind it (only this repo can import it)
+  core/                Business rules: items, projects, handoffs, search
+  store/               SQLite database and migrations
+  server/              HTTP server that wires everything together
+  api/                 REST API at /api/v1 (viewer, CLI, Mac app)
+  mcpserver/           MCP tools and instructions for agents
+  bridge/              `todo mcp`: stdio bridge that forwards to the server
+  localserver/         Starts the local server and keeps it on the right version
+  auth/                Access tokens and browser sign-in links
+  config/              config.toml (local or remote mode)
+  agents/              Adds To-do for AI to Claude Code, Codex and Antigravity
+  webui/               Serves the built viewer from inside the binary
+  testutil/            Test helpers
+apps/
+  viewer/            Web viewer (React + Vite). Built into internal/webui/static/app and embedded in `todo`
+  mac/               Mac menu-bar app (Swift). Bundles `todo` and runs it as a launchd service
+marketing-website/   Public website (React + Vite), deployed to GitHub Pages on its own
+docs/                Design docs and plans
+scripts/             Build scripts (build-mac-app.sh)
+```
+
+Build outputs are not committed: `todo` (the binary) and `dist/` (the Mac app) in the root, and `internal/webui/static/app/`.
+
+### Building
+
+| Command | What it does |
+|---|---|
+| `make build` | Builds the viewer, then `./todo` with the viewer embedded |
+| `make test` | Runs the Go tests |
+| `make install` | Builds and installs `todo` to `~/.local/bin` |
+| `make dev-web` | Runs the viewer with live reload, using the local server's API |
+| `make mac-app` | Builds `dist/To-do for AI.app` |
+
+Plain `go build ./cmd/todo` also works without Node: it embeds a placeholder page instead of the viewer.
 
 ## Design principles
 

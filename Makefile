@@ -11,7 +11,7 @@ build: web
 	go build -ldflags "$(LDFLAGS)" -o todo ./cmd/todo
 
 web:
-	cd web && npm ci --no-audit --no-fund && npm run build
+	cd apps/viewer && npm ci --no-audit --no-fund && npm run build
 
 test:
 	go test ./...
@@ -29,7 +29,7 @@ mac-app:
 
 # UI development with instant reload; proxies /api to the local server.
 dev-web:
-	cd web && npm run dev
+	cd apps/viewer && npm run dev
 
 clean:
 	rm -rf todo internal/webui/static/app

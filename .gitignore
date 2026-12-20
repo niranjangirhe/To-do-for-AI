@@ -5,7 +5,7 @@
 
 # Web viewer build output (embedded into the binary)
 /internal/webui/static/app/
-/web/node_modules/
+/apps/viewer/node_modules/
 
 # Vite dependency cache (any web project in the repo)
 .vite/

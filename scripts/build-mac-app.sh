@@ -44,8 +44,8 @@ echo "==> app"
 swift_archs=(arm64 x86_64)
 bins=()
 for arch in "${swift_archs[@]}"; do
-  if swift build -c release --package-path mac --arch "$arch" --scratch-path "$work/swift-$arch" >"$work/swift-$arch.log" 2>&1; then
-    bins+=("$(swift build -c release --package-path mac --arch "$arch" --scratch-path "$work/swift-$arch" --show-bin-path)/TodoForAI")
+  if swift build -c release --package-path apps/mac --arch "$arch" --scratch-path "$work/swift-$arch" >"$work/swift-$arch.log" 2>&1; then
+    bins+=("$(swift build -c release --package-path apps/mac --arch "$arch" --scratch-path "$work/swift-$arch" --show-bin-path)/TodoForAI")
   else
     echo "    skipping $arch (see $work/swift-$arch.log)"
   fi
@@ -58,10 +58,10 @@ lipo -create -output "$app/Contents/MacOS/TodoForAI" "${bins[@]}"
 
 # The launchd agent that runs the server (SMAppService looks here).
 mkdir -p "$app/Contents/Library/LaunchAgents"
-cp mac/LaunchAgents/ai.todo-for-ai.server.plist "$app/Contents/Library/LaunchAgents/"
+cp apps/mac/LaunchAgents/ai.todo-for-ai.server.plist "$app/Contents/Library/LaunchAgents/"
 plutil -lint -s "$app/Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist"
 
-sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" mac/Info.plist >"$app/Contents/Info.plist"
+sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" apps/mac/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 
 echo "==> sign ($identity)"

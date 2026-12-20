@@ -1,6 +1,6 @@
-// Package webui serves the web viewer built from web/ (React + Vite).
+// Package webui serves the web viewer built from apps/viewer/ (React + Vite).
 //
-// `npm run build` in web/ writes into static/app/, which is embedded into
+// `npm run build` in apps/viewer/ writes into static/app/, which is embedded into
 // the binary. When it hasn't been built, a placeholder page is served, so
 // plain `go build` and `go test` always work.
 package webui
