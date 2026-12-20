@@ -1,0 +1,199 @@
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/server"
+	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+)
+
+const initBody = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"x","version":"1"}}}`
+
+func post(t *testing.T, url string, h map[string]string) int {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(initBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range h {
+		if k == "Host" {
+			req.Host = v
+		} else {
+			req.Header.Set(k, v)
+		}
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestHealth(t *testing.T) {
+	s := testutil.StartServer(t)
+	resp, err := http.Get(s.URL + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var h server.Health
+	json.NewDecoder(resp.Body).Decode(&h)
+	if !h.OK || h.App != server.AppName || h.Schema < 1 {
+		t.Errorf("health = %+v", h)
+	}
+	if err := server.Probe(context.Background(), s.URL); err != nil {
+		t.Errorf("probe: %v", err)
+	}
+}
+
+func TestSecurityChecks(t *testing.T) {
+	s := testutil.StartServer(t)
+	auth := "Bearer " + testutil.Token
+	cases := []struct {
+		name string
+		h    map[string]string
+		want int
+	}{
+		{"no token", nil, http.StatusUnauthorized},
+		{"wrong token", map[string]string{"Authorization": "Bearer nope"}, http.StatusUnauthorized},
+		{"token ok", map[string]string{"Authorization": auth}, http.StatusOK},
+		{"localhost host ok", map[string]string{"Authorization": auth, "Host": "localhost:1234"}, http.StatusOK},
+		{"DNS rebinding host", map[string]string{"Authorization": auth, "Host": "evil.example.com"}, http.StatusForbidden},
+		{"cross-site browser request", map[string]string{"Authorization": auth, "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example.com"}, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := post(t, s.URL+"/mcp", c.h); got != c.want {
+				t.Errorf("status = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+var idRe = regexp.MustCompile(`td_[0-9a-z]{6}`)
+
+// The full lifecycle over real HTTP with an MCP client, as an agent would.
+func TestMCPLifecycle(t *testing.T) {
+	s := testutil.StartServer(t)
+	claude := testutil.Connect(t, s.URL, "claude-code", "")
+	codex := testutil.Connect(t, s.URL, "some-client", "codex") // header wins over client name
+	repo := "git@github.com:acme/mobile.git"
+
+	out := testutil.MustCall(t, claude, "create_item", map[string]any{
+		"title":   "Add offline sync",
+		"summary": "Queue writes locally and reconcile on reconnect.",
+		"context": "## Decisions\n- last-write-wins per field",
+		"repo":    repo,
+		"tags":    []string{"sync"},
+	})
+	id := idRe.FindString(out)
+	if id == "" || !strings.Contains(out, "project mobile") {
+		t.Fatalf("create output: %s", out)
+	}
+
+	out = testutil.MustCall(t, codex, "list_items", map[string]any{"repo": "https://github.com/acme/mobile"})
+	if !strings.Contains(out, "1 item") || !strings.Contains(out, id) || !strings.Contains(out, "Queue writes locally") {
+		t.Errorf("list: %s", out)
+	}
+	if strings.Contains(out, "last-write-wins") {
+		t.Error("list leaked context; it must show summaries only")
+	}
+
+	out = testutil.MustCall(t, codex, "pull_item", map[string]any{"id": id})
+	if !strings.Contains(out, "last-write-wins") || !strings.Contains(out, "in_progress") {
+		t.Errorf("pull brief: %s", out)
+	}
+	testutil.MustCall(t, codex, "add_progress", map[string]any{"id": id, "step": "queue done", "note": "IndexedDB"})
+	out = testutil.MustCall(t, codex, "update_context", map[string]any{"id": id, "context": "- Reconcile runs on app start too"})
+	if !strings.Contains(out, "v2") {
+		t.Errorf("update_context: %s", out)
+	}
+	testutil.MustCall(t, codex, "update_item", map[string]any{"id": id, "priority": "high"})
+
+	text, isErr := testutil.Call(t, codex, "complete_item", map[string]any{"id": id, "note": ""})
+	if !isErr || !strings.Contains(text, "final note is required") {
+		t.Errorf("complete without note: isErr=%v %s", isErr, text)
+	}
+	testutil.MustCall(t, codex, "complete_item", map[string]any{"id": id, "note": "Merged in PR #42"})
+
+	out = testutil.MustCall(t, claude, "get_item", map[string]any{"id": id})
+	for _, want := range []string{"done", "high priority", "last-write-wins", "Reconcile runs on app start", "claude-code · created", "codex · pulled", "codex · done: Merged in PR #42"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("get_item missing %q:\n%s", want, out)
+		}
+	}
+	out = testutil.MustCall(t, claude, "get_item", map[string]any{"id": id, "skip_context": true, "skip_progress": true})
+	if strings.Contains(out, "last-write-wins") || strings.Contains(out, "## Progress") {
+		t.Errorf("skip flags ignored:\n%s", out)
+	}
+
+	out = testutil.MustCall(t, claude, "list_projects", nil)
+	if !strings.Contains(out, "github.com/acme/mobile") {
+		t.Errorf("list_projects: %s", out)
+	}
+
+	// Authors were recorded from the client name and the header.
+	it, err := s.Svc.Get(context.Background(), id, core.GetOptions{Progress: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.CreatedBy.Name != "claude-code" || it.CreatedBy.Type != core.AuthorAgent {
+		t.Errorf("created_by = %+v", it.CreatedBy)
+	}
+	if last := it.Progress[len(it.Progress)-1]; last.Author.Name != "codex" {
+		t.Errorf("last progress author = %+v", last.Author)
+	}
+}
+
+func TestMCPErrorsAreActionable(t *testing.T) {
+	s := testutil.StartServer(t)
+	cs := testutil.Connect(t, s.URL, "claude-code", "")
+
+	text, isErr := testutil.Call(t, cs, "create_item", map[string]any{"title": "x", "summary": ""})
+	if !isErr || !strings.Contains(text, "summary") {
+		t.Errorf("empty summary: %v %s", isErr, text)
+	}
+	text, isErr = testutil.Call(t, cs, "get_item", map[string]any{"id": "td_zzzzzz"})
+	if !isErr || !strings.Contains(text, "list_items") {
+		t.Errorf("missing item: %v %s", isErr, text)
+	}
+	text, isErr = testutil.Call(t, cs, "update_item", map[string]any{"id": "td_zzzzzz", "status": "done"})
+	if !isErr {
+		t.Errorf("update missing item: %s", text)
+	}
+}
+
+func TestDuplicateWarningOverMCP(t *testing.T) {
+	s := testutil.StartServer(t)
+	cs := testutil.Connect(t, s.URL, "claude-code", "")
+	testutil.MustCall(t, cs, "create_item", map[string]any{
+		"title": "Add offline sync to the mobile app", "summary": "Queue writes locally and reconcile on reconnect.",
+	})
+	out := testutil.MustCall(t, cs, "create_item", map[string]any{
+		"title": "Offline sync for mobile", "summary": "Reconcile queued writes when the app reconnects.",
+	})
+	if !strings.Contains(out, "Similar open items") {
+		t.Errorf("no duplicate warning: %s", out)
+	}
+}
+
+func TestPrompts(t *testing.T) {
+	s := testutil.StartServer(t)
+	cs := testutil.Connect(t, s.URL, "claude-code", "")
+	var names []string
+	for p, err := range cs.Prompts(context.Background(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, p.Name)
+	}
+	if strings.Join(names, ",") != "handoff,pull,save-for-later" {
+		t.Errorf("prompts = %v", names)
+	}
+}

@@ -181,9 +181,9 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 		if cur.Kind == KindHandoff {
 			target, step = StatusPickedUp, "picked up"
 		}
-		note := "by " + a.Name
+		note := ""
 		if cur.Status == target {
-			note += " (was already " + string(target) + ")"
+			note = "was already " + string(target)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE items SET status = ?, updated_at = ?, updated_by = ? WHERE id = ?`,

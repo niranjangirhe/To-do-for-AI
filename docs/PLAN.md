@@ -2,7 +2,7 @@
 
 This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with something that works and can be tested.
 
-**V1 goal:** one installable application for macOS, Windows, and Linux. It runs a **local server** (MCP over HTTP + REST API, one SQLite database) and installs a **CLI**. Claude Code, Codex, and Antigravity connect to the server by URL and can create, list, pull, update, and complete **to-dos** and **handoffs**, with titles, notes, summaries, versioned **text** context (Markdown; no file uploads in V1), and append-only progress.
+**V1 goal:** a **macOS app** (Windows app and the web/server version come in V2; see DESIGN §9). The app runs a **local server** (MCP over HTTP + REST API, one SQLite database) or connects to a server URL, sets up MCP for agents, and installs a **CLI**. Claude Code, Codex, and Antigravity connect to the server by URL and can create, list, pull, update, and complete **to-dos** and **handoffs**, with titles, notes, summaries, versioned **text** context (Markdown; no file uploads in V1), and append-only progress.
 
 ---
 
@@ -18,7 +18,7 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 **Research spikes** (write up findings in `docs/research/`)
 - [ ] **MCP over HTTP support in each agent:** can Claude Code, Codex, and Antigravity connect to an MCP server by URL, and how is a token passed (header)? Antigravity especially. Agents that can't will use the `todo mcp` bridge.
 - [ ] **Plugin/connector format for each agent:** how MCP servers are configured, and how slash commands / instructions are packaged.
-- [ ] **Installer and background service per OS:** how to install the app and CLI, and start the server at login (macOS launchd, Windows Task Scheduler or service, Linux systemd user service).
+- [ ] **Mac app packaging:** app shell technology, how the app runs the server in the background and at login (`SMAppService` / launchd), putting `todo` on the PATH, signing and notarization. (Windows in V2.)
 
 **Repo setup**
 - [ ] Project skeleton, linting/formatting, test runner, CI (lint + test on macOS/Windows/Linux).
@@ -120,8 +120,10 @@ todo setup <agent>             # configure an agent (see Phase 6)
 
 ## Phase 5: Installer and background service
 
-- [ ] Installers for macOS, Windows, and Linux that install the server and put the `todo` CLI on the PATH.
-- [ ] Start the server at login (launchd / Windows / systemd user service), plus clean uninstall.
+- [ ] **macOS app** that bundles the `todo` binary, puts the CLI on the PATH, and sets up MCP for agents.
+- [ ] Connection mode setting: **local** (the app runs the server, also at login via launchd) or **remote** (server URL + token).
+- [ ] Signed and notarized `.dmg`, plus clean uninstall.
+- [ ] *(V2: Windows app.)*
 - [ ] First run: create the data folder, database, config file, and access token.
 - [ ] Upgrades keep data and run database migrations safely.
 - [ ] Manual test on each OS: install → server running after reboot → CLI works → uninstall.
@@ -153,7 +155,7 @@ For each agent: server URL + token, instructions, slash commands where supported
 
 ## V1 definition of done
 
-- [ ] One install on macOS, Windows, or Linux gives a **background server** and the **CLI**.
+- [ ] Installing the **macOS app** gives the **CLI**, MCP for agents, and either a **local background server** or a connection to a **server URL**.
 - [ ] Agents connect **by URL (MCP over HTTP)**; the CLI uses the **REST API**; both go through the same server and database.
 - [ ] To-dos and handoffs work end to end.
 - [ ] Lists show **title + summary**; full context only on request.

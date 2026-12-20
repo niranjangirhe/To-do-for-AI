@@ -112,7 +112,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 
 ## 9. Architecture (V1)
 
-**One server that everything talks to.** The user installs one application on macOS, Windows, or Linux. It runs a **server in the background** and installs the **CLI**. Agents connect to the server by **URL**; the CLI talks to the same server.
+**One server that everything talks to.** The user installs a **desktop app** (macOS in V1; Windows in V2). The app sets up the **MCP connection** for agents and installs the **CLI**. Agents and the CLI all talk to one server, either the one the app runs on this computer or one at a URL (see *Apps and connection modes* below).
 
 ```
                  ┌──────── To-do for AI server (local in V1, hosted later) ────────┐
@@ -132,6 +132,20 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 - **Same design locally and hosted:** later, pointing the CLI or an agent at `https://your-server` instead of `localhost` is the only change.
 - **Plugins:** thin per-agent packages (server URL + token, instructions, and slash commands such as `/save-for-later`, `/pull`, `/handoff`).
 
+### Apps and connection modes
+
+| Release | What ships |
+|---|---|
+| **V1** | **macOS app** |
+| **V2** | **Windows app**, and a separate **web app / hosted server** version |
+
+- **The desktop apps include the server and MCP built in.** Installing the app is all a user does: it adds the MCP connection to their agents and puts the `todo` CLI on the PATH.
+- **Two connection modes, chosen in the app:**
+  - **Local (default):** the app runs its own server on this computer (`127.0.0.1`), with its own database.
+  - **Remote:** the app runs no server; the CLI and agents use a server at a URL the user enters (a self-hosted or the hosted web/server version), with a token.
+- **Switching modes must not mean reconfiguring every agent.** Agents are set up once to use the app's built-in MCP (the `todo mcp` bridge), which forwards to whichever server is current. Connecting an agent straight to the server's URL stays available as an option.
+- **The web/server version (V2) is the same server** in a hosted, multi-user setup (accounts, TLS). That is why the server is built to work the same way locally and hosted.
+
 **Security (even without RBAC):**
 - The server only listens on `127.0.0.1`.
 - A **local access token** is generated at install time and required on every request. Any program or web page on the computer can reach `localhost`, so the address alone isn't protection.
@@ -146,7 +160,8 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 - **Attachments:** images, video, audio, and other files, including patch files for handoffs (design in §5)
 - RBAC / permissions
 - Team collaboration (shared lists, assigning items to teammates)
-- Running the server hosted (TLS, accounts, multi-user auth), handoffs across machines, use from claude.ai / ChatGPT / mobile. The V1 server design already allows this; only the hosting part is deferred.
+- **Windows app (V2).**
+- **Web app / hosted server version (V2):** TLS, accounts, multi-user auth, handoffs across machines, use from claude.ai / ChatGPT / mobile. The V1 server design already allows this; only the hosting part is deferred.
 - Background / scheduled agents working through the queue
 - Web or mobile UI for people
 - Semantic / vector search
