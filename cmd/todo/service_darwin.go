@@ -27,3 +27,8 @@ func (s launchdService) Registered() bool {
 func (s launchdService) Kick() error {
 	return exec.Command("launchctl", "kickstart", s.target).Run()
 }
+
+// Restart ends the agent's server, if running, and starts it again.
+func (s launchdService) Restart() error {
+	return exec.Command("launchctl", "kickstart", "-k", s.target).Run()
+}

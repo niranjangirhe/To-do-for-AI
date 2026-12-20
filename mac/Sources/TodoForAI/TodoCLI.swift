@@ -25,20 +25,30 @@ enum TodoCLI {
     }
 
     /// Runs `todo args…` off the main thread and returns stdout. A non-zero
-    /// exit throws with the command's error message.
-    static func run(_ args: [String]) async throws -> Data {
+    /// exit throws with the command's error message. `input` goes to
+    /// standard input (secrets go there, not in the arguments).
+    static func run(_ args: [String], input: String? = nil) async throws -> Data {
         guard let bin = binary else {
             throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
         }
-        return try await Task.detached(priority: .userInitiated) {
+        return try await exec(bin, args, input: input)
+    }
+
+    static func exec(_ program: URL, _ args: [String], input: String? = nil) async throws -> Data {
+        try await Task.detached(priority: .userInitiated) {
             let p = Process()
-            p.executableURL = bin
+            p.executableURL = program
             p.arguments = args
             let out = Pipe(), err = Pipe()
             p.standardOutput = out
             p.standardError = err
-            p.standardInput = FileHandle.nullDevice
+            let inPipe = input.map { _ in Pipe() }
+            p.standardInput = inPipe ?? FileHandle.nullDevice
             try p.run()
+            if let inPipe, let input {
+                inPipe.fileHandleForWriting.write(Data((input + "\n").utf8))
+                try? inPipe.fileHandleForWriting.close()
+            }
             // Outputs are small, so reading one pipe after the other is fine.
             let data = out.fileHandleForReading.readDataToEndOfFile()
             let errData = err.fileHandleForReading.readDataToEndOfFile()
@@ -47,10 +57,52 @@ enum TodoCLI {
                 let msg = String(decoding: errData.isEmpty ? data : errData, as: UTF8.self)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .replacingOccurrences(of: "todo: ", with: "")
-                throw Failure(message: msg.isEmpty ? "todo \(args.first ?? "") failed" : msg)
+                throw Failure(message: msg.isEmpty ? "\(program.lastPathComponent) \(args.first ?? "") failed" : msg)
             }
             return data
         }.value
+    }
+
+    /// Adds a to-do (`todo add --json`) and returns its id.
+    static func add(title: String, summary: String, priority: String) async throws -> String {
+        var args = ["add", "--json", "--priority", priority]
+        if !summary.isEmpty { args += ["--summary", summary] }
+        args += ["--", title]
+        let data = try await run(args)
+        struct Created: Decodable { struct Item: Decodable { let id: String }; let item: Item }
+        return try JSONDecoder().decode(Created.self, from: data).item.id
+    }
+
+    struct Cancelled: Error {}
+
+    /// Links /usr/local/bin/todo to the bundled binary, asking for an admin
+    /// password with the standard macOS prompt (MAC-APP-PLAN D4). Throws
+    /// Cancelled if the user declines.
+    static func linkInUsrLocalBin() async throws {
+        guard let bin = binary?.resolvingSymlinksInPath() else {
+            throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
+        }
+        let link = "/usr/local/bin/todo"
+        // Never replace a real file someone else put there.
+        let shell = "/bin/mkdir -p /usr/local/bin && " +
+            "if [ -e \(link) ] && [ ! -L \(link) ]; then echo '\(link) is another program; not replacing it' >&2; exit 1; fi && " +
+            "/bin/ln -sfn \(shellQuote(bin.path)) \(link)"
+        let script = "do shell script \(appleScriptString(shell)) with prompt " +
+            "\(appleScriptString("To-do for AI wants to add the todo command to /usr/local/bin.")) " +
+            "with administrator privileges"
+        do {
+            _ = try await exec(URL(fileURLWithPath: "/usr/bin/osascript"), ["-e", script])
+        } catch let f as Failure where f.message.contains("-128") {
+            throw Cancelled()
+        }
+    }
+
+    private static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func appleScriptString(_ s: String) -> String {
+        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     static func status() async throws -> InstallStatus {

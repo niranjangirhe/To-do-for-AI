@@ -128,8 +128,10 @@ func ensureManaged(ctx context.Context, o Options, log *slog.Logger) error {
 	if err := o.Service.Kick(); err != nil {
 		log.Warn("service start failed", "err", err)
 	}
-	if !waitFor(ctx, 8*time.Second, func() bool { _, err := Probe(ctx, o.BaseURL); return err == nil }) {
-		return fmt.Errorf("the local server, run by the To-do for AI app, didn't answer at %s within 8s; open the app to see what's wrong", o.BaseURL)
+	// 15s: launchd holds a start back up to ThrottleInterval (10s) after a
+	// run that ended quickly.
+	if !waitFor(ctx, 15*time.Second, func() bool { _, err := Probe(ctx, o.BaseURL); return err == nil }) {
+		return fmt.Errorf("the local server, run by the To-do for AI app, didn't answer at %s within 15s; open the app to see what's wrong", o.BaseURL)
 	}
 	return nil
 }

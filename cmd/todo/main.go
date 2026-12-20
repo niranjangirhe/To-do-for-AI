@@ -24,7 +24,6 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -36,11 +35,14 @@ const usage = `To-do for AI
 
 Usage:
   todo serve [--addr host:port] [--quiet]   run the server (MCP at /mcp)
+  todo server start | stop | restart        control the local server
   todo mcp [--agent name]                   MCP over stdio for agents; forwards to the server
   todo open [item-id] [--print]             open the web viewer (signs the browser in)
+  todo add <title> [--summary …] [--json]   add a to-do
   todo setup <agent|all>                    add the MCP bridge to Claude Code, Codex, Antigravity
   todo status [--json]                      server, connection mode and agents
-  todo config show | set …                  connection mode (local / remote), user name
+  todo config show | set | test …           connection mode (local / remote), user name
+  todo cli install [--user]                 put the todo command on the PATH
   todo uninstall [--delete-data]            remove agent entries and the CLI link
   todo version
 
@@ -64,10 +66,16 @@ func main() {
 		fmt.Printf("todo %s (schema v%d)\n", version, store.LatestVersion())
 	case "serve":
 		err = serve(ctx, home, args)
+	case "server":
+		err = serverCmd(ctx, home, args)
 	case "mcp":
 		err = runBridge(ctx, home, args)
 	case "open":
 		err = openViewer(ctx, home, args)
+	case "add":
+		err = addCmd(ctx, home, args)
+	case "cli":
+		err = cliCmd(args)
 	case "setup":
 		err = setupCmd(args)
 	case "status":
@@ -96,17 +104,34 @@ func serve(ctx context.Context, home string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "", "listen address (default 127.0.0.1:<port from config.toml>)")
 	quiet := fs.Bool("quiet", false, "log warnings and errors only")
+	service := fs.Bool("service", false, "run by the desktop app's system service: log to the logs folder, and exit cleanly in remote mode")
 	fs.Parse(args)
 
 	level := slog.LevelInfo
 	if *quiet {
 		level = slog.LevelWarn
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	var logOut io.Writer = os.Stderr
+	if *service {
+		// launchd discards stderr unless the plist names an absolute path,
+		// which a bundled plist can't know.
+		if f, err := openServerLog(home); err == nil {
+			defer f.Close()
+			logOut = f
+		}
+	}
+	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
 
 	cfg, err := config.Load(home)
 	if err != nil {
 		return err
+	}
+	if *service && cfg.Mode == config.ModeRemote {
+		// The app unregisters the service in remote mode; this covers a
+		// login before the app has run. A clean exit isn't restarted
+		// (KeepAlive SuccessfulExit=false).
+		log.Info("remote mode; the local server isn't needed", "server", cfg.ServerURL)
+		return nil
 	}
 	if *addr == "" {
 		*addr = "127.0.0.1:" + strconv.Itoa(cfg.Port)
@@ -168,10 +193,7 @@ func startServerInBackground(home string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(config.LogDir(home), 0o700); err != nil {
-		return err
-	}
-	logf, err := os.OpenFile(filepath.Join(config.LogDir(home), "server.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	logf, err := openServerLog(home)
 	if err != nil {
 		return err
 	}
@@ -186,6 +208,14 @@ func startServerInBackground(home string) error {
 	return cmd.Process.Release()
 }
 
+// openServerLog opens logs/server.log in the data folder for appending.
+func openServerLog(home string) (*os.File, error) {
+	if err := os.MkdirAll(config.LogDir(home), 0o700); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(filepath.Join(config.LogDir(home), "server.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+}
+
 // openViewer makes sure the server is running, gets a one-time sign-in
 // link for the browser, and opens it.
 func openViewer(ctx context.Context, home string, args []string) error {
@@ -197,19 +227,9 @@ func openViewer(ctx context.Context, home string, args []string) error {
 		next = "/items/" + url.PathEscape(id)
 	}
 
-	cfg, err := config.Load(home)
+	base, token, err := endpoint(ctx, home)
 	if err != nil {
 		return err
-	}
-	base, token := cfg.Endpoint()
-	if cfg.Mode == config.ModeLocal {
-		if err := localserver.Ensure(ctx, localserver.Options{
-			BaseURL: base, Token: token, Version: version,
-			Start:   func() error { return startServerInBackground(home) },
-			Service: appService(),
-		}); err != nil {
-			return err
-		}
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/auth/link?next="+url.QueryEscape(next), nil)

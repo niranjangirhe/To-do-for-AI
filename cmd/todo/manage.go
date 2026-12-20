@@ -269,6 +269,10 @@ const configUsage = `Usage:
   todo config set mode local
   todo config set mode remote --url https://server --token TOKEN [--no-check]
   todo config set user-name NAME
+  todo config test --url https://server --token TOKEN
+
+Instead of --token, --token-stdin reads the token from standard input
+(keeps it out of the process list).
 `
 
 func configCmd(ctx context.Context, home string, args []string) error {
@@ -302,6 +306,29 @@ func configCmd(ctx context.Context, home string, args []string) error {
 		if len(args) < 3 {
 			return usage()
 		}
+	case "test":
+		fs := flag.NewFlagSet("config test", flag.ExitOnError)
+		u := fs.String("url", cfg.ServerURL, "server URL")
+		tok := fs.String("token", "", "access token (default: the saved one)")
+		tokStdin := fs.Bool("token-stdin", false, "read the token from standard input")
+		fs.Parse(args[1:])
+		token, err := readToken(*tok, *tokStdin, cfg.RemoteToken)
+		if err != nil {
+			return err
+		}
+		next := *cfg
+		next.Mode, next.ServerURL, next.RemoteToken = config.ModeRemote, strings.TrimRight(strings.TrimSpace(*u), "/"), token
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		if token == "" {
+			return errors.New("--token or --token-stdin is required")
+		}
+		if err := checkRemote(ctx, next.ServerURL, token); err != nil {
+			return err
+		}
+		fmt.Printf("OK: %s answers and accepts the token.\n", next.ServerURL)
+		return nil
 	default:
 		return usage()
 	}
@@ -319,11 +346,16 @@ func configCmd(ctx context.Context, home string, args []string) error {
 		case config.ModeRemote:
 			fs := flag.NewFlagSet("config set mode remote", flag.ExitOnError)
 			u := fs.String("url", cfg.ServerURL, "server URL, e.g. https://todo.example.com")
-			tok := fs.String("token", cfg.RemoteToken, "access token for that server")
+			tok := fs.String("token", "", "access token for that server (default: the saved one)")
+			tokStdin := fs.Bool("token-stdin", false, "read the token from standard input")
 			noCheck := fs.Bool("no-check", false, "don't check the server answers first")
 			fs.Parse(rest)
+			token, err := readToken(*tok, *tokStdin, cfg.RemoteToken)
+			if err != nil {
+				return err
+			}
 			next := *cfg
-			next.Mode, next.ServerURL, next.RemoteToken = config.ModeRemote, strings.TrimRight(strings.TrimSpace(*u), "/"), strings.TrimSpace(*tok)
+			next.Mode, next.ServerURL, next.RemoteToken = config.ModeRemote, strings.TrimRight(strings.TrimSpace(*u), "/"), token
 			if err := next.Validate(); err != nil {
 				return err
 			}
@@ -332,7 +364,7 @@ func configCmd(ctx context.Context, home string, args []string) error {
 			}
 			if !*noCheck {
 				if err := checkRemote(ctx, next.ServerURL, next.RemoteToken); err != nil {
-					return err
+					return fmt.Errorf("%w; pass --no-check to save it anyway", err)
 				}
 			}
 			was := cfg.Mode
@@ -357,10 +389,25 @@ func configCmd(ctx context.Context, home string, args []string) error {
 	return nil
 }
 
+// readToken picks the token from standard input, --token, or the saved one.
+func readToken(flagVal string, fromStdin bool, saved string) (string, error) {
+	if fromStdin {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", errors.New("--token-stdin: no token on standard input")
+		}
+		return strings.TrimSpace(line), nil
+	}
+	if t := strings.TrimSpace(flagVal); t != "" {
+		return t, nil
+	}
+	return saved, nil
+}
+
 // checkRemote makes sure a To-do for AI server answers at base and accepts token.
 func checkRemote(ctx context.Context, base, token string) error {
 	if _, err := localserver.Probe(ctx, base); err != nil {
-		return fmt.Errorf("no To-do for AI server answers at %s (%v); pass --no-check to save it anyway", base, err)
+		return fmt.Errorf("no To-do for AI server answers at %s (%v)", base, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

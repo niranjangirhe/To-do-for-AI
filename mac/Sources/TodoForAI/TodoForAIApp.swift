@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct TodoForAIApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var state = AppState()
+    @State private var state = AppState.shared
 
     var body: some Scene {
         MenuBarExtra {
@@ -17,16 +17,24 @@ struct TodoForAIApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// `open -a "To-do for AI" --args --show-list` opens the list at launch.
+    /// `open -a "To-do for AI" --args --show-list` opens the list at launch
+    /// (also --show-settings, --show-setup, --quick-add). The first launch
+    /// shows the setup screen.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if CommandLine.arguments.contains("--show-list") {
-            MainActor.assumeIsolated { ListWindowController.shared.show() }
+        let args = CommandLine.arguments
+        MainActor.assumeIsolated {
+            if args.contains("--show-setup") || !UserDefaults.standard.bool(forKey: SetupView.shownKey) {
+                Windows.shared.showSetup()
+            }
+            if args.contains("--show-list") { Windows.shared.showList() }
+            if args.contains("--show-settings") { Windows.shared.showSettings() }
+            if args.contains("--quick-add") { Windows.shared.showQuickAdd() }
         }
     }
 
     /// Opening the app again (Finder, Spotlight) while it runs shows the list.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        MainActor.assumeIsolated { ListWindowController.shared.show() }
+        MainActor.assumeIsolated { Windows.shared.showList() }
         return false
     }
 }

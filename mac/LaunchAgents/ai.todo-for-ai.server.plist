@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The local server, run by launchd for the logged-in user
+  (docs/MAC-APP-PLAN.md D2). The app copies this into
+  Contents/Library/LaunchAgents/ and registers it with
+  SMAppService.agent(plistName:). The label must match launchdLabel in
+  cmd/todo/service_darwin.go.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ai.todo-for-ai.server</string>
+	<!-- Relative to the app bundle, so it follows the app when moved or updated. -->
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/todo</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>todo</string>
+		<string>serve</string>
+		<string>--quiet</string>
+		<string>--service</string>
+	</array>
+	<!-- Shows the app's name and icon in System Settings > Login Items. -->
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>ai.todo-for-ai.app</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<!--
+	  Restart after a crash, not after a clean exit: `todo server stop`,
+	  remote mode, and "another server already holds the port" all exit 0.
+	-->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+</dict>
+</plist>

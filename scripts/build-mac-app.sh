@@ -56,6 +56,11 @@ if [[ ${#bins[@]} -eq 0 ]]; then
 fi
 lipo -create -output "$app/Contents/MacOS/TodoForAI" "${bins[@]}"
 
+# The launchd agent that runs the server (SMAppService looks here).
+mkdir -p "$app/Contents/Library/LaunchAgents"
+cp mac/LaunchAgents/ai.todo-for-ai.server.plist "$app/Contents/Library/LaunchAgents/"
+plutil -lint -s "$app/Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist"
+
 sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" mac/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 

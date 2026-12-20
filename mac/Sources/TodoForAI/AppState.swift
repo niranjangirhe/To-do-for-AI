@@ -6,13 +6,25 @@ import Observation
 @MainActor
 @Observable
 final class AppState {
+    static let shared = AppState()
+
     private(set) var status: InstallStatus?
+    /// The last action's result, shown in the window that started it.
+    private(set) var message: String?
+    var settingsTab: SettingsTab = .general
     private(set) var lastError: String?
     private(set) var busy = false
+    private(set) var service: ServerService.State = .unavailable
 
     @ObservationIgnored private var timer: Timer?
+    /// The connection mode the launchd service was last matched to.
+    @ObservationIgnored private var serviceMode: String?
+    /// Server versions this launch already tried to replace, so a server
+    /// that keeps coming back as another version isn't restarted in a loop.
+    @ObservationIgnored private var replacedVersions: Set<String> = []
+    @ObservationIgnored private var lastStartAttempt: Date?
 
-    init() {
+    private init() {
         Task { await refresh() }
         // Cheap (one short process), and keeps the menu-bar icon honest if
         // the server stops while the menu is closed.
@@ -21,7 +33,11 @@ final class AppState {
         }
     }
 
-    var problem: String? { lastError ?? status?.problem }
+    var problem: String? {
+        if let lastError { return lastError }
+        if service == .needsApproval { return "The server is turned off in Login Items" }
+        return status?.problem
+    }
 
     var statusLine: String {
         guard let s = status else { return lastError == nil ? "Checking…" : "Not available" }
@@ -31,12 +47,103 @@ final class AppState {
     }
 
     func refresh() async {
+        service = ServerService.state
         do {
             status = try await TodoCLI.status()
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            return
         }
+        if let s = status, s.mode != serviceMode {
+            await matchService(to: s.mode)
+        } else if let s = status, s.mode == "local" {
+            await keepServerCurrent(s)
+        }
+    }
+
+    /// Local mode: the launchd service runs the server. Remote mode: no
+    /// local server, so the service is unregistered. Runs at launch and
+    /// whenever the mode changes (here or with `todo config set mode`).
+    private func matchService(to mode: String) async {
+        serviceMode = mode
+        guard ServerService.state != .unavailable else { return }
+        do {
+            if mode == "local" {
+                if ServerService.isStale {
+                    // Registered by another build: launchd won't start it.
+                    try await ServerService.unregister()
+                }
+                if ServerService.state == .off {
+                    // Free the port first: if another server (say, from an
+                    // older `todo` on the PATH) holds it, launchd's first run
+                    // exits at once and launchd holds the next start back.
+                    _ = try? await TodoCLI.run(["server", "stop"])
+                    try ServerService.register()
+                }
+            } else {
+                try await ServerService.unregister()
+            }
+        } catch {
+            lastError = "Couldn't \(mode == "local" ? "start" : "stop") the server service: \(error.localizedDescription)"
+        }
+        service = ServerService.state
+        if let s = try? await TodoCLI.status() { status = s }
+        if mode == "local", let s = status { await keepServerCurrent(s) }
+    }
+
+    /// After an app update the old server keeps running until replaced; a
+    /// server started outside the service (an older `todo` on the PATH) can
+    /// also hold the port. `todo server restart` stops whichever it is and
+    /// starts the bundled version through launchd.
+    private func keepServerCurrent(_ s: InstallStatus) async {
+        guard service == .on else { return }
+        let args: [String]
+        if s.running, let running = s.serverVersion, running != s.version,
+           !replacedVersions.contains(running) {
+            replacedVersions.insert(running)
+            args = ["server", "restart"]
+        } else if !s.running, lastStartAttempt.map({ -$0.timeIntervalSinceNow > 60 }) ?? true {
+            // launchd restarts crashes by itself; this covers a clean stop.
+            lastStartAttempt = Date()
+            args = ["server", "start"]
+        } else {
+            return
+        }
+        // Not perform(): it calls refresh(), which would come back here.
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await TodoCLI.run(args)
+            status = try await TodoCLI.status()
+        } catch {
+            lastError = error.localizedDescription
+            await reregisterOnce()
+        }
+    }
+
+    @ObservationIgnored private var reregistered = false
+
+    /// The service looks enabled but launchd can't start it (say, the app
+    /// was replaced while running): register it again, once per launch.
+    private func reregisterOnce() async {
+        guard !reregistered, service == .on else { return }
+        reregistered = true
+        do {
+            try await ServerService.unregister()
+            _ = try? await TodoCLI.run(["server", "stop"])
+            try ServerService.register()
+            _ = try await TodoCLI.run(["server", "start"])
+            status = try await TodoCLI.status()
+            lastError = nil
+        } catch {
+            lastError = "Couldn't restart the server service: \(error.localizedDescription)"
+        }
+        service = ServerService.state
+    }
+
+    func allowInLoginItems() {
+        ServerService.openLoginItemsSettings()
     }
 
     /// Adds or removes the To-do for AI bridge in an agent's config.
@@ -44,16 +151,99 @@ final class AppState {
         await perform(enabled ? ["setup", agent.agent] : ["setup", "--remove", agent.agent])
     }
 
-    private func perform(_ args: [String]) async {
+    /// Sets up every installed agent that isn't yet.
+    func setUpAllAgents() async {
+        await perform(["setup", "all"])
+        if lastError == nil { message = "Agents set up." }
+    }
+
+    // MARK: Server (Q4: Quit leaves it running; stopping is separate)
+
+    var isLocal: Bool { status?.mode != "remote" }
+
+    func stopServer() async { await perform(["server", "stop"]) }
+
+    func startServer() async {
+        lastStartAttempt = Date()
+        await perform(["server", "start"])
+    }
+
+    func restartServer() async { await perform(["server", "restart"]) }
+
+    // MARK: Connection
+
+    func useLocal() async {
+        await perform(["config", "set", "mode", "local"])
+        if lastError == nil { message = "Using the local server." }
+    }
+
+    /// Checks a remote server without saving anything.
+    func testRemote(url: String, token: String) async -> Result<String, Error> {
+        var args = ["config", "test", "--url", url]
+        if !token.isEmpty { args.append("--token-stdin") }
+        do {
+            let out = try await TodoCLI.run(args, input: token.isEmpty ? nil : token)
+            return .success(String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Switches to a remote server (checked first by `todo config set`).
+    /// An empty token keeps the saved one.
+    func useRemote(url: String, token: String) async -> Bool {
+        var args = ["config", "set", "mode", "remote", "--url", url]
+        if !token.isEmpty { args.append("--token-stdin") }
+        await perform(args, input: token.isEmpty ? nil : token)
+        if lastError == nil { message = "Using \(url). Agents follow on their next request." }
+        return lastError == nil
+    }
+
+    // MARK: Command-line tool (D4)
+
+    /// Links `todo` into /usr/local/bin (admin prompt), or into ~/.local/bin
+    /// if the user declines, then points set-up agents at the link.
+    func installCommandLineTool() async {
         busy = true
         defer { busy = false }
+        message = nil
+        var failure: String?
         do {
-            _ = try await TodoCLI.run(args)
-            lastError = nil
+            do {
+                try await TodoCLI.linkInUsrLocalBin()
+                _ = try await TodoCLI.run(["cli", "install"])
+                message = "Installed: run todo in any new terminal."
+            } catch is TodoCLI.Cancelled {
+                _ = try await TodoCLI.run(["cli", "install", "--user"])
+                message = "No admin password, so todo went into ~/.local/bin and ~/.zprofile adds it to the PATH. Open a new terminal to use it."
+            }
         } catch {
-            lastError = error.localizedDescription
+            failure = error.localizedDescription
             NSSound.beep()
         }
         await refresh()
+        if let failure { lastError = failure }
+    }
+
+    func clearMessage() { message = nil }
+
+    func note(_ text: String, appending: Bool = false) {
+        if appending, let m = message, !m.contains(text) { message = m + " " + text } else { message = text }
+    }
+
+    private func perform(_ args: [String], input: String? = nil) async {
+        busy = true
+        defer { busy = false }
+        message = nil
+        var failure: String?
+        do {
+            _ = try await TodoCLI.run(args, input: input)
+        } catch {
+            failure = error.localizedDescription
+            NSSound.beep()
+        }
+        await refresh()
+        // After refresh(), which clears errors when status works.
+        if let failure { lastError = failure }
     }
 }

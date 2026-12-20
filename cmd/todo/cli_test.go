@@ -1,0 +1,64 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLinkTo(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "app", "todo")
+	os.MkdirAll(filepath.Dir(target), 0o755)
+	os.WriteFile(target, []byte("#!/bin/sh\necho 'todo test'\n"), 0o755)
+	link := filepath.Join(dir, "bin", "todo")
+
+	if changed, err := linkTo(link, target); err != nil || !changed {
+		t.Fatalf("first link: changed=%v err=%v", changed, err)
+	}
+	if !pointsTo(link, target) {
+		t.Fatal("link doesn't point at target")
+	}
+	if changed, err := linkTo(link, target); err != nil || changed {
+		t.Fatalf("second link: changed=%v err=%v, want no change", changed, err)
+	}
+
+	// A `make install` copy (a todo binary) is replaced...
+	os.Remove(link)
+	os.WriteFile(link, []byte("#!/bin/sh\necho 'todo dev'\n"), 0o755)
+	if changed, err := linkTo(link, target); err != nil || !changed || !pointsTo(link, target) {
+		t.Fatalf("replace copy: changed=%v err=%v", changed, err)
+	}
+	// ...some other program isn't.
+	os.Remove(link)
+	os.WriteFile(link, []byte("#!/bin/sh\necho other\n"), 0o755)
+	if _, err := linkTo(link, target); err == nil {
+		t.Fatal("replaced a program that isn't todo")
+	}
+}
+
+func TestAddToZprofile(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".local", "bin")
+	p := filepath.Join(home, ".zprofile")
+	os.WriteFile(p, []byte("export FOO=1"), 0o644)
+
+	if added, err := addToZprofile(home, dir); err != nil || !added {
+		t.Fatalf("added=%v err=%v", added, err)
+	}
+	if added, _ := addToZprofile(home, dir); added {
+		t.Fatal("added the PATH line twice")
+	}
+	data, _ := os.ReadFile(p)
+	if !strings.HasPrefix(string(data), "export FOO=1\n") || !strings.Contains(string(data), `export PATH="$HOME/.local/bin:$PATH"`) {
+		t.Fatalf("unexpected .zprofile:\n%s", data)
+	}
+
+	// Already on the PATH some other way: left alone.
+	home2 := t.TempDir()
+	os.WriteFile(filepath.Join(home2, ".zprofile"), []byte("path+=(~/.local/bin)\n"), 0o644)
+	if added, _ := addToZprofile(home2, filepath.Join(home2, ".local", "bin")); added {
+		t.Fatal("added a line although ~/.local/bin is already there")
+	}
+}
