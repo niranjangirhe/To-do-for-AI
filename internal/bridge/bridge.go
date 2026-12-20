@@ -38,9 +38,12 @@ type Options struct {
 	// StartServer starts the local server in the background. Required for
 	// local mode; cmd/todo passes a function that runs `todo serve`.
 	StartServer func() error
-	In          io.Reader
-	Out         io.Writer
-	Logger      *slog.Logger
+	// Service, if registered, runs the local server instead (the Mac app's
+	// launchd agent); the bridge then never starts or replaces one itself.
+	Service localserver.Service
+	In      io.Reader
+	Out     io.Writer
+	Logger  *slog.Logger
 }
 
 // Run serves MCP on In/Out until the agent disconnects or ctx ends.
@@ -142,7 +145,7 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 	base, token := b.cfg.Endpoint()
 	if b.cfg.Mode == config.ModeLocal {
 		if err := localserver.Ensure(ctx, localserver.Options{
-			BaseURL: base, Token: token, Version: b.opt.Version, Start: b.opt.StartServer, Logger: b.log,
+			BaseURL: base, Token: token, Version: b.opt.Version, Start: b.opt.StartServer, Service: b.opt.Service, Logger: b.log,
 		}); err != nil {
 			return nil, err
 		}

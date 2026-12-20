@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Builds "To-do for AI.app" into dist/: the Swift menu-bar app plus a
+# universal `todo` binary (arm64 + x86_64) inside the bundle.
+# Needs Go, Node (for the web viewer) and the Xcode Command Line Tools.
+#
+#   scripts/build-mac-app.sh            # ad-hoc signed, runs on this Mac
+#   SIGN_IDENTITY="Developer ID Application: …" scripts/build-mac-app.sh
+#   SKIP_WEB=1 scripts/build-mac-app.sh # reuse the last web viewer build
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+dirty="$(git diff --quiet HEAD 2>/dev/null || echo ".dirty.$(date +%s)")"
+version="${VERSION:-0.1.0-dev+${sha}${dirty}}"
+short_version="${version%%[-+]*}"           # CFBundleShortVersionString: digits only
+build_number="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+identity="${SIGN_IDENTITY:--}"              # "-" = ad-hoc
+timestamp="--timestamp"                     # notarization needs a secure timestamp
+[[ "$identity" == "-" ]] && timestamp="--timestamp=none"
+
+dist="$root/dist"
+app="$dist/To-do for AI.app"
+work="$dist/.build"
+rm -rf "$app" "$work"
+mkdir -p "$work" "$app/Contents/MacOS" "$app/Contents/Resources"
+
+echo "==> web viewer"
+if [[ -z "${SKIP_WEB:-}" ]]; then
+  make -s web
+fi
+
+echo "==> todo $version (universal)"
+for arch in arm64 amd64; do
+  CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" \
+    go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/todo-$arch" ./cmd/todo
+done
+lipo -create -output "$app/Contents/MacOS/todo" "$work/todo-arm64" "$work/todo-amd64"
+
+echo "==> app"
+# A universal Swift build needs full Xcode; with only the Command Line
+# Tools, build each architecture and join them.
+swift_archs=(arm64 x86_64)
+bins=()
+for arch in "${swift_archs[@]}"; do
+  if swift build -c release --package-path mac --arch "$arch" --scratch-path "$work/swift-$arch" >"$work/swift-$arch.log" 2>&1; then
+    bins+=("$(swift build -c release --package-path mac --arch "$arch" --scratch-path "$work/swift-$arch" --show-bin-path)/TodoForAI")
+  else
+    echo "    skipping $arch (see $work/swift-$arch.log)"
+  fi
+done
+if [[ ${#bins[@]} -eq 0 ]]; then
+  echo "Swift build failed; see $work/swift-*.log" >&2
+  exit 1
+fi
+lipo -create -output "$app/Contents/MacOS/TodoForAI" "${bins[@]}"
+
+sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" mac/Info.plist >"$app/Contents/Info.plist"
+plutil -lint -s "$app/Contents/Info.plist"
+
+echo "==> sign ($identity)"
+# Inside out: the nested binary first, then the bundle. Hardened runtime is
+# required for notarization; the app isn't sandboxed (it runs `todo` and
+# edits agent configs).
+codesign --force --options runtime "$timestamp" --sign "$identity" "$app/Contents/MacOS/todo"
+codesign --force --options runtime "$timestamp" --sign "$identity" "$app"
+codesign --verify --strict "$app"
+
+rm -rf "$work"
+echo "==> $app"
+lipo -archs "$app/Contents/MacOS/TodoForAI" | sed 's/^/    app:  /'
+lipo -archs "$app/Contents/MacOS/todo" | sed 's/^/    todo: /'
+du -sh "$app" | awk '{print "    size: " $1}'

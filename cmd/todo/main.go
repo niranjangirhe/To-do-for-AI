@@ -38,6 +38,10 @@ Usage:
   todo serve [--addr host:port] [--quiet]   run the server (MCP at /mcp)
   todo mcp [--agent name]                   MCP over stdio for agents; forwards to the server
   todo open [item-id] [--print]             open the web viewer (signs the browser in)
+  todo setup <agent|all>                    add the MCP bridge to Claude Code, Codex, Antigravity
+  todo status [--json]                      server, connection mode and agents
+  todo config show | set …                  connection mode (local / remote), user name
+  todo uninstall [--delete-data]            remove agent entries and the CLI link
   todo version
 
 Data folder: %s (override with TODO_FOR_AI_HOME)
@@ -64,6 +68,14 @@ func main() {
 		err = runBridge(ctx, home, args)
 	case "open":
 		err = openViewer(ctx, home, args)
+	case "setup":
+		err = setupCmd(args)
+	case "status":
+		err = statusCmd(ctx, home, args)
+	case "config":
+		err = configCmd(ctx, home, args)
+	case "uninstall":
+		err = uninstallCmd(ctx, home, args)
 	case "help", "--help", "-h":
 		fmt.Printf(usage, home)
 	default:
@@ -142,6 +154,7 @@ func runBridge(ctx context.Context, home string, args []string) error {
 		Version:     version,
 		Agent:       *agent,
 		StartServer: func() error { return startServerInBackground(home) },
+		Service:     appService(),
 		In:          os.Stdin,
 		Out:         os.Stdout,
 		Logger:      log,
@@ -192,7 +205,8 @@ func openViewer(ctx context.Context, home string, args []string) error {
 	if cfg.Mode == config.ModeLocal {
 		if err := localserver.Ensure(ctx, localserver.Options{
 			BaseURL: base, Token: token, Version: version,
-			Start: func() error { return startServerInBackground(home) },
+			Start:   func() error { return startServerInBackground(home) },
+			Service: appService(),
 		}); err != nil {
 			return err
 		}

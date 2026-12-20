@@ -5,7 +5,7 @@ GIT_DIRTY := $(shell git diff --quiet HEAD 2>/dev/null || echo .dirty.$$(date +%
 VERSION ?= 0.1.0-dev+$(GIT_SHA)$(GIT_DIRTY)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: build web test install dev-web clean
+.PHONY: build web test install dev-web clean mac-app
 
 build: web
 	go build -ldflags "$(LDFLAGS)" -o todo ./cmd/todo
@@ -22,6 +22,10 @@ install: build
 	mkdir -p $(HOME)/.local/bin
 	# Copy then rename: overwriting a binary in place makes macOS kill it.
 	cp todo $(HOME)/.local/bin/.todo.new && mv -f $(HOME)/.local/bin/.todo.new $(HOME)/.local/bin/todo
+
+# The Mac app, ad-hoc signed, in dist/. See scripts/build-mac-app.sh.
+mac-app:
+	scripts/build-mac-app.sh
 
 # UI development with instant reload; proxies /api to the local server.
 dev-web:

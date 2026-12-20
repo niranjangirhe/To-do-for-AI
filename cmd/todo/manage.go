@@ -1,0 +1,489 @@
+package main
+
+// Commands that set up and manage an install: `todo setup`, `todo status`,
+// `todo config`, `todo uninstall`. The desktop apps call these, so the logic
+// lives here once (docs/MAC-APP-PLAN.md D1).
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
+	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+)
+
+func printJSON(v any) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// cliLinks are where the app puts the `todo` command (MAC-APP-PLAN D4).
+func cliLinks() []string {
+	links := []string{"/usr/local/bin/todo"}
+	if h, err := os.UserHomeDir(); err == nil {
+		links = append(links, filepath.Join(h, ".local", "bin", "todo"))
+	}
+	return links
+}
+
+// stableTodoPath is the path agent configs should run: a CLI link that
+// points at this binary if there is one (so updating or moving the app
+// doesn't break agent configs), else this binary itself.
+func stableTodoPath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range cliLinks() {
+		if t, err := filepath.EvalSymlinks(l); err == nil && t == real {
+			return l, nil
+		}
+	}
+	return real, nil
+}
+
+// --- todo setup ---
+
+const setupUsage = `Usage:
+  todo setup <agent>... [--command path] [--force]   add the To-do for AI MCP bridge to agents
+  todo setup --remove <agent>...                     remove it
+  todo setup --status [--json]                       show each agent
+
+Agents: %s, or "all" (the installed ones).
+`
+
+func setupCmd(args []string) error {
+	fs := flag.NewFlagSet("setup", flag.ExitOnError)
+	fs.Usage = func() { fmt.Fprintf(os.Stderr, setupUsage, strings.Join(agents.IDs, ", ")) }
+	remove := fs.Bool("remove", false, "remove our entry instead of adding it")
+	status := fs.Bool("status", false, "show each agent's status")
+	asJSON := fs.Bool("json", false, "with --status: print JSON")
+	command := fs.String("command", "", "todo path the agents should run (default: the `todo` link on the PATH, else this binary)")
+	force := fs.Bool("force", false, "write the config even if the agent doesn't look installed")
+	fs.Parse(reorderFlags(args, map[string]bool{"command": true}))
+
+	env, err := agents.Default()
+	if err != nil {
+		return err
+	}
+	if *status {
+		all := env.StatusAll()
+		if *asJSON {
+			return printJSON(all)
+		}
+		for _, st := range all {
+			fmt.Println(agentLine(st))
+		}
+		return nil
+	}
+
+	ids := fs.Args()
+	if len(ids) == 0 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	explicit := true
+	if len(ids) == 1 && ids[0] == "all" {
+		ids, explicit = agents.IDs, false
+	}
+
+	todo := *command
+	if todo == "" {
+		if todo, err = stableTodoPath(); err != nil {
+			return err
+		}
+		if strings.Contains(todo, "go-build") {
+			return errors.New("this is a `go run` build in a temp folder; pass --command with the path of an installed todo")
+		}
+	}
+
+	var failed []string
+	for _, id := range ids {
+		name := agents.DisplayName(id)
+		var changed bool
+		if *remove {
+			changed, err = env.Remove(id)
+		} else {
+			changed, err = env.Setup(id, todo, *force)
+		}
+		switch {
+		case errors.Is(err, agents.ErrNotInstalled) && !explicit:
+			fmt.Printf("–  %s: not installed, skipped\n", name)
+		case err != nil:
+			fmt.Printf("✗  %s: %v\n", name, err)
+			failed = append(failed, id)
+		case *remove && changed:
+			fmt.Printf("✓  %s: removed\n", name)
+		case *remove:
+			fmt.Printf("–  %s: wasn't set up\n", name)
+		case changed:
+			fmt.Printf("✓  %s: set up (restart it to load To-do for AI)\n", name)
+		default:
+			fmt.Printf("✓  %s: already set up\n", name)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("couldn't change %s", strings.Join(failed, ", "))
+	}
+	return nil
+}
+
+func agentLine(st agents.Status) string {
+	switch {
+	case st.Problem != "":
+		return fmt.Sprintf("!  %-12s %s", st.Name, st.Problem)
+	case st.Configured:
+		return fmt.Sprintf("✓  %-12s %s %s  (%s)", st.Name, st.Command, strings.Join(st.Args, " "), st.ConfigPath)
+	case st.Installed:
+		return fmt.Sprintf("○  %-12s not set up: todo setup %s", st.Name, st.Agent)
+	default:
+		return fmt.Sprintf("–  %-12s not installed", st.Name)
+	}
+}
+
+// reorderFlags moves flags before positional arguments, so
+// `todo setup codex --force` works like `todo setup --force codex`.
+// valued lists the flags that take a value.
+func reorderFlags(args []string, valued map[string]bool) []string {
+	var flags, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			flags = append(flags, a)
+			name := strings.TrimLeft(a, "-")
+			if valued[name] && !strings.Contains(name, "=") && i+1 < len(args) {
+				i++
+				flags = append(flags, args[i])
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	return append(flags, pos...)
+}
+
+// --- todo status ---
+
+type statusReport struct {
+	Version       string          `json:"version"`
+	Schema        int             `json:"schema"`
+	DataFolder    string          `json:"data_folder"`
+	Mode          string          `json:"mode"`
+	ServerURL     string          `json:"server_url"`
+	Running       bool            `json:"running"`
+	ServerVersion string          `json:"server_version,omitempty"`
+	ServerSchema  int             `json:"server_schema,omitempty"`
+	Managed       bool            `json:"managed"` // the desktop app's service runs the local server
+	Problem       string          `json:"problem,omitempty"`
+	CLI           string          `json:"cli,omitempty"` // the `todo` link agents run, if installed
+	Agents        []agents.Status `json:"agents"`
+}
+
+func statusCmd(ctx context.Context, home string, args []string) error {
+	fs := flag.NewFlagSet("status", flag.ExitOnError)
+	asJSON := fs.Bool("json", false, "print JSON (for the desktop app)")
+	fs.Parse(args)
+
+	cfg, err := config.Load(home)
+	if err != nil {
+		return err
+	}
+	base, _ := cfg.Endpoint()
+	r := statusReport{
+		Version: version, Schema: store.LatestVersion(), DataFolder: home,
+		Mode: cfg.Mode, ServerURL: base,
+	}
+	if svc := appService(); svc != nil && cfg.Mode == config.ModeLocal {
+		r.Managed = svc.Registered()
+	}
+	if h, err := localserver.Probe(ctx, base); err == nil {
+		r.Running, r.ServerVersion, r.ServerSchema = true, h.Version, h.Schema
+		if localserver.NeedsRestart(h.Version, version) {
+			r.Problem = fmt.Sprintf("the server is version %s, this todo is %s", h.Version, version)
+		}
+	} else if cfg.Mode == config.ModeRemote {
+		r.Problem = fmt.Sprintf("can't reach %s", base)
+	}
+	if p, err := stableTodoPath(); err == nil && p != "" {
+		for _, l := range cliLinks() {
+			if p == l {
+				r.CLI = l
+			}
+		}
+	}
+	if env, err := agents.Default(); err == nil {
+		r.Agents = env.StatusAll()
+	}
+
+	if *asJSON {
+		return printJSON(r)
+	}
+	fmt.Printf("todo %s (schema v%d)\n", r.Version, r.Schema)
+	fmt.Printf("Data folder: %s\n", r.DataFolder)
+	state := "not running (starts when an agent or `todo open` needs it)"
+	if r.Running {
+		state = "running, version " + r.ServerVersion
+	}
+	if r.Managed {
+		state += ", run by the To-do for AI app"
+	}
+	fmt.Printf("Server: %s · %s · %s\n", r.Mode, r.ServerURL, state)
+	if r.Problem != "" {
+		fmt.Printf("Problem: %s\n", r.Problem)
+	}
+	if r.CLI != "" {
+		fmt.Printf("Command: %s\n", r.CLI)
+	}
+	fmt.Println("Agents:")
+	for _, st := range r.Agents {
+		fmt.Println("  " + agentLine(st))
+	}
+	return nil
+}
+
+// --- todo config ---
+
+const configUsage = `Usage:
+  todo config show [--json]
+  todo config set mode local
+  todo config set mode remote --url https://server --token TOKEN [--no-check]
+  todo config set user-name NAME
+`
+
+func configCmd(ctx context.Context, home string, args []string) error {
+	usage := func() error { fmt.Fprint(os.Stderr, configUsage); os.Exit(2); return nil }
+	if len(args) == 0 {
+		return usage()
+	}
+	cfg, err := config.Load(home)
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "show":
+		fs := flag.NewFlagSet("config show", flag.ExitOnError)
+		asJSON := fs.Bool("json", false, "print JSON (tokens left out)")
+		fs.Parse(args[1:])
+		base, _ := cfg.Endpoint()
+		out := struct {
+			Mode      string `json:"mode"`
+			ServerURL string `json:"server_url"`
+			Port      int    `json:"port"`
+			UserName  string `json:"user_name"`
+			File      string `json:"file"`
+		}{cfg.Mode, base, cfg.Port, cfg.UserName, config.Path(home)}
+		if *asJSON {
+			return printJSON(out)
+		}
+		fmt.Printf("mode       %s\nserver     %s\nport       %d\nuser name  %s\nfile       %s\n", out.Mode, out.ServerURL, out.Port, out.UserName, out.File)
+		return nil
+	case "set":
+		if len(args) < 3 {
+			return usage()
+		}
+	default:
+		return usage()
+	}
+
+	switch key, val, rest := args[1], args[2], args[3:]; key {
+	case "user-name", "user_name":
+		cfg.UserName = strings.TrimSpace(val)
+		if cfg.UserName == "" {
+			return errors.New("user name can't be empty")
+		}
+	case "mode":
+		switch val {
+		case config.ModeLocal:
+			cfg.Mode = config.ModeLocal
+		case config.ModeRemote:
+			fs := flag.NewFlagSet("config set mode remote", flag.ExitOnError)
+			u := fs.String("url", cfg.ServerURL, "server URL, e.g. https://todo.example.com")
+			tok := fs.String("token", cfg.RemoteToken, "access token for that server")
+			noCheck := fs.Bool("no-check", false, "don't check the server answers first")
+			fs.Parse(rest)
+			next := *cfg
+			next.Mode, next.ServerURL, next.RemoteToken = config.ModeRemote, strings.TrimRight(strings.TrimSpace(*u), "/"), strings.TrimSpace(*tok)
+			if err := next.Validate(); err != nil {
+				return err
+			}
+			if next.RemoteToken == "" {
+				return errors.New("--token is required for remote mode")
+			}
+			if !*noCheck {
+				if err := checkRemote(ctx, next.ServerURL, next.RemoteToken); err != nil {
+					return err
+				}
+			}
+			was := cfg.Mode
+			*cfg = next
+			if was == config.ModeLocal {
+				stopLocalServer(ctx, cfg)
+			}
+		default:
+			return fmt.Errorf("mode must be %q or %q", config.ModeLocal, config.ModeRemote)
+		}
+	default:
+		return fmt.Errorf("unknown setting %q\n\n%s", key, configUsage)
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if err := cfg.Save(home); err != nil {
+		return err
+	}
+	base, _ := cfg.Endpoint()
+	fmt.Printf("Saved. Mode: %s · %s. Agents follow on their next request; no agent config changes needed.\n", cfg.Mode, base)
+	return nil
+}
+
+// checkRemote makes sure a To-do for AI server answers at base and accepts token.
+func checkRemote(ctx context.Context, base, token string) error {
+	if _, err := localserver.Probe(ctx, base); err != nil {
+		return fmt.Errorf("no To-do for AI server answers at %s (%v); pass --no-check to save it anyway", base, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/v1/projects", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("can't reach %s: %w", base, err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("the server at %s rejected the token", base)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server at %s answered %s", base, resp.Status)
+	}
+	return nil
+}
+
+// stopLocalServer stops the local server if one is running, e.g. after
+// switching to remote mode. Errors are only reported.
+func stopLocalServer(ctx context.Context, cfg *config.Config) {
+	if _, err := localserver.Probe(ctx, cfg.LocalURL()); err != nil {
+		return
+	}
+	if err := localserver.Stop(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+		fmt.Fprintf(os.Stderr, "note: couldn't stop the local server: %v\n", err)
+	}
+}
+
+// --- todo uninstall ---
+
+func uninstallCmd(ctx context.Context, home string, args []string) error {
+	flags := flag.NewFlagSet("uninstall", flag.ExitOnError)
+	deleteData := flags.Bool("delete-data", false, "also delete all items, settings and logs")
+	yes := flags.Bool("yes", false, "with --delete-data: don't ask to confirm")
+	flags.Parse(args)
+
+	if *deleteData && !*yes {
+		fmt.Printf("This deletes every item, setting and log in %s. It can't be undone.\nType \"delete\" to confirm: ", home)
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if strings.TrimSpace(line) != "delete" {
+			return errors.New("cancelled; nothing was changed")
+		}
+	}
+
+	var problems []string
+	if env, err := agents.Default(); err == nil {
+		for _, id := range agents.IDs {
+			changed, err := env.Remove(id)
+			switch {
+			case err != nil:
+				problems = append(problems, fmt.Sprintf("%s: %v", agents.DisplayName(id), err))
+			case changed:
+				fmt.Printf("✓  removed from %s\n", agents.DisplayName(id))
+			}
+		}
+	}
+
+	if cfg, err := config.Load(home); err == nil {
+		stopLocalServer(ctx, cfg)
+	}
+
+	for _, l := range cliLinks() {
+		removed, err := removeAppLink(l)
+		switch {
+		case errors.Is(err, fs.ErrPermission):
+			problems = append(problems, fmt.Sprintf("no permission to remove %s; run: sudo rm %s", l, l))
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("%s: %v", l, err))
+		case removed:
+			fmt.Printf("✓  removed %s\n", l)
+		}
+	}
+
+	if *deleteData {
+		if err := removeDataFolder(home); err != nil {
+			problems = append(problems, err.Error())
+		} else {
+			fmt.Printf("✓  deleted %s\n", home)
+		}
+	} else {
+		fmt.Printf("Your items are kept in %s (use --delete-data to delete them).\n", home)
+	}
+
+	if len(problems) > 0 {
+		return fmt.Errorf("finished with problems:\n  %s", strings.Join(problems, "\n  "))
+	}
+	return nil
+}
+
+// removeAppLink removes path only if it is a symlink into an app bundle
+// (what the desktop app creates). Plain files, such as a `make install`
+// copy, are left alone.
+func removeAppLink(path string) (bool, error) {
+	st, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil || st.Mode()&fs.ModeSymlink == 0 {
+		return false, err
+	}
+	target, err := os.Readlink(path)
+	if err != nil || !strings.Contains(target, ".app/Contents/") {
+		return false, err
+	}
+	return true, os.Remove(path)
+}
+
+// removeDataFolder deletes home after checking it really is our data folder.
+func removeDataFolder(home string) error {
+	abs, err := filepath.Abs(home)
+	if err != nil {
+		return err
+	}
+	userHome, _ := os.UserHomeDir()
+	_, cfgErr := os.Stat(config.Path(abs))
+	_, dbErr := os.Stat(config.DBPath(abs))
+	if abs == "/" || abs == userHome || (cfgErr != nil && dbErr != nil) {
+		return fmt.Errorf("%s doesn't look like a To-do for AI data folder; not deleting it", abs)
+	}
+	return os.RemoveAll(abs)
+}

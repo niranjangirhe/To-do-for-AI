@@ -87,14 +87,16 @@ todo pull <id>                 # prints the brief and sets status
 todo context <id> [--file | --stdin] [--append]
 todo progress <id> <step> [note]
 todo done <id> --note "<what was done and where>"
-todo status <id> <status>
+todo update <id> --status <status>   # `todo status` (no id) shows the install: server, mode, agents
 todo convert <id> --to todo|handoff
 todo handoff [--for <agent>]   # create a handoff from the current repo state (see Phase 4)
 todo projects
 todo export [--format md|json]
 todo server start|stop|status  # manage the local server
 todo mcp                       # stdio bridge for agents that can't connect by URL
-todo setup <agent>             # configure an agent (see Phase 6)
+todo setup <agent|all>         # configure agents (built; see Phase 6)
+todo config show | set mode …  # connection mode (built)
+todo uninstall [--delete-data] # remove agent entries and CLI link (built)
 ```
 
 - [ ] Server URL and token from the config file, `TODO_FOR_AI_URL` / `TODO_FOR_AI_TOKEN`, or `--server <url>`.
@@ -137,7 +139,7 @@ For each agent: server URL + token, instructions, slash commands where supported
 - [ ] **Claude Code** plugin: MCP server by URL, `/save-for-later`, `/pull`, `/handoff`.
 - [ ] **Codex**: MCP config entry + `AGENTS.md` snippet.
 - [ ] **Antigravity**: MCP config + instructions (or the `todo mcp` bridge, depending on Phase 0 research).
-- [ ] `todo setup <agent>`: writes or prints the config for that agent, including URL and token.
+- [x] `todo setup <agent>`: adds the `todo mcp` bridge to Claude Code, Codex or Antigravity (`--remove`, `--status`). Formats in `docs/research/agents.md`.
 - [ ] Manual test in each agent: capture → pull in another agent → handoff back.
 
 **Done when:** a new user can connect each of the three agents in under five minutes using the docs.

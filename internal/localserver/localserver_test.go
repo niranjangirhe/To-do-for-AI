@@ -99,3 +99,60 @@ func TestProbeRejectsOtherPrograms(t *testing.T) {
 		t.Error("probe accepted a server that isn't To-do for AI")
 	}
 }
+
+type fakeService struct {
+	registered bool
+	kicks      int
+	onKick     func()
+}
+
+func (s *fakeService) Registered() bool { return s.registered }
+func (s *fakeService) Kick() error {
+	s.kicks++
+	if s.onKick != nil {
+		s.onKick()
+	}
+	return nil
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().String()
+}
+
+// A server run by the app's service is never replaced, even when the
+// versions differ, and the bridge never starts its own copy.
+func TestEnsureLeavesManagedServerAlone(t *testing.T) {
+	addr := freeAddr(t)
+	base := "http://" + addr
+	startOn(t, addr, "0.1.0")
+	svc := &fakeService{registered: true}
+	err := localserver.Ensure(context.Background(), localserver.Options{
+		BaseURL: base, Token: token, Version: "0.2.0", Service: svc,
+		Start: func() error { t.Fatal("must not start a server"); return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := localserver.Probe(context.Background(), base); err != nil || h.Version != "0.1.0" || svc.kicks != 0 {
+		t.Fatalf("after ensure: %+v %v kicks=%d", h, err, svc.kicks)
+	}
+}
+
+func TestEnsureKicksManagedService(t *testing.T) {
+	addr := freeAddr(t)
+	svc := &fakeService{registered: true}
+	svc.onKick = func() { startOn(t, addr, "0.2.0") }
+	err := localserver.Ensure(context.Background(), localserver.Options{
+		BaseURL: "http://" + addr, Token: token, Version: "0.2.0", Service: svc,
+		Start: func() error { t.Fatal("must not start a server"); return nil },
+	})
+	if err != nil || svc.kicks != 1 {
+		t.Fatalf("err=%v kicks=%d", err, svc.kicks)
+	}
+}
