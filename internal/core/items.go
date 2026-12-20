@@ -1,0 +1,516 @@
+package core
+
+import (
+	"context"
+	"database/sql"
+	"strconv"
+	"strings"
+)
+
+// CreateInput is everything needed to create an item.
+type CreateInput struct {
+	Kind      Kind // default todo
+	Title     string
+	Notes     string
+	Summary   string // required when Author is an agent
+	Context   string // optional Markdown; becomes version 1
+	Priority  Priority
+	Tags      []string
+	For       string // intended recipient of a handoff, e.g. "codex"
+	ProjectID string // or Repo
+	Repo      string // git remote URL; finds or creates the project
+	Author    Author
+}
+
+// CreateResult is the new item plus open items that look like it.
+type CreateResult struct {
+	Item    *Item         `json:"item"`
+	Similar []ItemSummary `json:"similar,omitempty"`
+}
+
+// Create adds a new item. The first progress entry ("created") is added
+// automatically. Similar open items are returned but never block creation.
+func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, error) {
+	if in.Kind == "" {
+		in.Kind = KindTodo
+	}
+	if in.Kind != KindTodo && in.Kind != KindHandoff {
+		return nil, invalid("kind", "must be \"todo\" or \"handoff\"")
+	}
+	in.Title = strings.TrimSpace(in.Title)
+	in.Summary = strings.TrimSpace(in.Summary)
+	if in.Priority == "" {
+		in.Priority = PriorityNormal
+	}
+	if err := validateAuthor(in.Author); err != nil {
+		return nil, err
+	}
+	if in.Title == "" {
+		return nil, invalid("title", "is required")
+	}
+	if in.Author.Type == AuthorAgent && in.Summary == "" {
+		return nil, invalid("summary", "is required for agent writes: 1–3 sentences (max %d characters) saying what this is and why, so it can be picked from a list without opening it", MaxSummaryLen)
+	}
+	for _, c := range []struct {
+		f, v string
+		max  int
+	}{
+		{"title", in.Title, MaxTitleLen},
+		{"summary", in.Summary, MaxSummaryLen},
+		{"notes", in.Notes, MaxNotesLen},
+		{"context", in.Context, MaxContextLen},
+		{"for", in.For, MaxTagLen},
+	} {
+		if err := checkLen(c.f, c.v, c.max); err != nil {
+			return nil, err
+		}
+	}
+	if err := validPriority(in.Priority); err != nil {
+		return nil, err
+	}
+	tags, err := normalizeTags(in.Tags)
+	if err != nil {
+		return nil, err
+	}
+
+	var id, projectID string
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
+		projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
+		if err != nil {
+			return err
+		}
+		id, err = uniqueItemID(ctx, tx)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		ver := 0
+		if strings.TrimSpace(in.Context) != "" {
+			ver = 1
+		}
+		var proj any
+		if projectID != "" {
+			proj = projectID
+		}
+		aj := authorJSON(in.Author)
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO items (id, kind, title, notes, summary, status, priority, project_id, for_agent,
+			                   created_by, updated_by, created_at, updated_at, context_version)
+			VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, in.Kind, in.Title, in.Notes, in.Summary, in.Priority, proj, strings.TrimSpace(in.For),
+			aj, aj, formatTime(now), formatTime(now), ver); err != nil {
+			return err
+		}
+		if ver == 1 {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO context_versions (item_id, version, body, author, created_at) VALUES (?, 1, ?, ?, ?)`,
+				id, in.Context, aj, formatTime(now)); err != nil {
+				return err
+			}
+		}
+		if err := setTags(ctx, tx, id, tags); err != nil {
+			return err
+		}
+		if err := s.addProgressTx(ctx, tx, id, now, in.Author, "created", ""); err != nil {
+			return err
+		}
+		return syncFTS(ctx, tx, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	item, err := s.Get(ctx, id, GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	similar, err := s.findSimilar(ctx, in.Title+" "+in.Summary, projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	return &CreateResult{Item: item, Similar: similar}, nil
+}
+
+func uniqueItemID(ctx context.Context, tx *sql.Tx) (string, error) {
+	for range 5 {
+		id := newID("td", 6)
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE id = ?`, id).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return id, nil
+		}
+	}
+	return "", invalid("", "could not generate a unique item id; retry")
+}
+
+// GetOptions chooses which heavy parts of an item to load.
+type GetOptions struct {
+	Context  bool
+	Progress bool
+}
+
+const itemColumns = `
+	i.id, i.kind, i.title, i.notes, i.summary, i.status, i.priority, i.for_agent,
+	i.created_by, i.updated_by, i.created_at, i.updated_at, i.completed_at, i.context_version,
+	p.id, p.name, p.git_remote, p.created_at`
+
+// Get returns one item.
+func (s *Service) Get(ctx context.Context, id string, opt GetOptions) (*Item, error) {
+	return s.getItem(ctx, s.db.Reader(), id, opt)
+}
+
+func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOptions) (*Item, error) {
+	row := q.QueryRowContext(ctx, `SELECT `+itemColumns+`
+		FROM items i LEFT JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, strings.TrimSpace(id))
+	var it Item
+	var createdBy, updatedBy, createdAt, updatedAt string
+	var completedAt, pID, pName, pRemote, pCreated sql.NullString
+	err := row.Scan(&it.ID, &it.Kind, &it.Title, &it.Notes, &it.Summary, &it.Status, &it.Priority, &it.For,
+		&createdBy, &updatedBy, &createdAt, &updatedAt, &completedAt, &it.ContextVersion,
+		&pID, &pName, &pRemote, &pCreated)
+	if isNoRows(err) {
+		return nil, notFound("item", id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	it.CreatedBy, it.UpdatedBy = parseAuthor(createdBy), parseAuthor(updatedBy)
+	it.CreatedAt, it.UpdatedAt = parseTime(createdAt), parseTime(updatedAt)
+	if completedAt.Valid {
+		t := parseTime(completedAt.String)
+		it.CompletedAt = &t
+	}
+	if pID.Valid {
+		it.Project = &Project{ID: pID.String, Name: pName.String, GitRemote: pRemote.String, CreatedAt: parseTime(pCreated.String)}
+	}
+
+	rows, err := q.QueryContext(ctx, `SELECT tag FROM tags WHERE item_id = ? ORDER BY tag`, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		it.Tags = append(it.Tags, t)
+	}
+	rows.Close()
+
+	if opt.Context {
+		body := ""
+		if it.ContextVersion > 0 {
+			if err := q.QueryRowContext(ctx,
+				`SELECT body FROM context_versions WHERE item_id = ? AND version = ?`,
+				it.ID, it.ContextVersion).Scan(&body); err != nil {
+				return nil, err
+			}
+		}
+		it.Context = &body
+	}
+	if opt.Progress {
+		it.Progress, err = progressFor(ctx, q, it.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &it, nil
+}
+
+func progressFor(ctx context.Context, q querier, id string) ([]ProgressEntry, error) {
+	rows, err := q.QueryContext(ctx, `SELECT at, author, step, note FROM progress WHERE item_id = ? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ProgressEntry{}
+	for rows.Next() {
+		var e ProgressEntry
+		var at, author string
+		if err := rows.Scan(&at, &author, &e.Step, &e.Note); err != nil {
+			return nil, err
+		}
+		e.At, e.Author = parseTime(at), parseAuthor(author)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// ListFilter narrows a list. By default, finished (done/cancelled) items are left out.
+type ListFilter struct {
+	ProjectID     string
+	Repo          string // git remote; resolves to a project (no match → empty list)
+	Kind          Kind
+	Statuses      []Status
+	IncludeClosed bool
+	Tag           string
+	For           string
+	Query         string // full-text search
+	Limit         int
+	Cursor        string
+}
+
+// ListResult is one page of summaries.
+type ListResult struct {
+	Items      []ItemSummary `json:"items"`
+	NextCursor string        `json:"next_cursor,omitempty"`
+	Project    *Project      `json:"project,omitempty"` // set when filtered by project or repo
+}
+
+// List returns item summaries, newest change first.
+func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
+	res := &ListResult{Items: []ItemSummary{}}
+	r := s.db.Reader()
+
+	where := []string{"1=1"}
+	args := []any{}
+
+	switch {
+	case f.ProjectID != "":
+		p, err := projectByID(ctx, r, f.ProjectID)
+		if isNoRows(err) {
+			return nil, invalid("project_id", "project %q doesn't exist; use list_projects", f.ProjectID)
+		} else if err != nil {
+			return nil, err
+		}
+		res.Project = p
+	case strings.TrimSpace(f.Repo) != "":
+		norm := NormalizeRemote(f.Repo)
+		if norm == "" {
+			return nil, invalid("repo", "%q doesn't look like a git remote URL", f.Repo)
+		}
+		p, err := projectByRemote(ctx, r, norm)
+		if isNoRows(err) {
+			return res, nil // no project yet means no items yet
+		} else if err != nil {
+			return nil, err
+		}
+		res.Project = p
+	}
+	if res.Project != nil {
+		where = append(where, "i.project_id = ?")
+		args = append(args, res.Project.ID)
+	}
+	if f.Kind != "" {
+		where = append(where, "i.kind = ?")
+		args = append(args, f.Kind)
+	}
+	if len(f.Statuses) > 0 {
+		ph := make([]string, len(f.Statuses))
+		for i, st := range f.Statuses {
+			ph[i] = "?"
+			args = append(args, st)
+		}
+		where = append(where, "i.status IN ("+strings.Join(ph, ",")+")")
+	} else if !f.IncludeClosed {
+		where = append(where, "i.status NOT IN ('done', 'cancelled')")
+	}
+	if f.Tag != "" {
+		where = append(where, "EXISTS (SELECT 1 FROM tags t WHERE t.item_id = i.id AND t.tag = ?)")
+		args = append(args, strings.ToLower(strings.TrimSpace(f.Tag)))
+	}
+	if f.For != "" {
+		where = append(where, "i.for_agent = ?")
+		args = append(args, f.For)
+	}
+	if q := ftsQuery(f.Query, " "); q != "" {
+		where = append(where, "i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)")
+		args = append(args, q)
+	}
+
+	limit := f.Limit
+	if limit <= 0 {
+		limit = DefaultListLimit
+	}
+	if limit > MaxListLimit {
+		limit = MaxListLimit
+	}
+	offset := 0
+	if f.Cursor != "" {
+		n, err := strconv.Atoi(f.Cursor)
+		if err != nil || n < 0 {
+			return nil, invalid("cursor", "is not valid; pass the next_cursor from the previous page")
+		}
+		offset = n
+	}
+	args = append(args, limit+1, offset)
+
+	rows, err := r.QueryContext(ctx, `
+		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at
+		FROM items i LEFT JOIN projects p ON p.id = i.project_id
+		WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY i.updated_at DESC, i.id DESC
+		LIMIT ? OFFSET ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it ItemSummary
+		var updated string
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &updated); err != nil {
+			return nil, err
+		}
+		it.UpdatedAt = parseTime(updated)
+		res.Items = append(res.Items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(res.Items) > limit {
+		res.Items = res.Items[:limit]
+		res.NextCursor = strconv.Itoa(offset + limit)
+	}
+	return res, nil
+}
+
+// UpdateInput changes item fields. Nil means "leave as is".
+type UpdateInput struct {
+	Title     *string
+	Notes     *string
+	Summary   *string
+	Priority  *Priority
+	Status    *Status
+	Tags      *[]string
+	For       *string
+	ProjectID *string // "" removes the project
+	Repo      *string // sets the project from a git remote
+	Author    Author
+}
+
+// Update changes fields. Status changes are logged in progress. Setting
+// status to done is refused: use Complete, which requires a final note.
+func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item, error) {
+	if err := validateAuthor(in.Author); err != nil {
+		return nil, err
+	}
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		sets := []string{}
+		args := []any{}
+		set := func(col string, v any) {
+			sets = append(sets, col+" = ?")
+			args = append(args, v)
+		}
+
+		if in.Title != nil {
+			t := strings.TrimSpace(*in.Title)
+			if t == "" {
+				return invalid("title", "can't be empty")
+			}
+			if err := checkLen("title", t, MaxTitleLen); err != nil {
+				return err
+			}
+			set("title", t)
+		}
+		if in.Notes != nil {
+			if err := checkLen("notes", *in.Notes, MaxNotesLen); err != nil {
+				return err
+			}
+			set("notes", *in.Notes)
+		}
+		if in.Summary != nil {
+			sm := strings.TrimSpace(*in.Summary)
+			if sm == "" && in.Author.Type == AuthorAgent {
+				return invalid("summary", "agents can't clear the summary; write a new 1–3 sentence summary instead")
+			}
+			if err := checkLen("summary", sm, MaxSummaryLen); err != nil {
+				return err
+			}
+			set("summary", sm)
+		}
+		if in.Priority != nil {
+			if err := validPriority(*in.Priority); err != nil {
+				return err
+			}
+			set("priority", *in.Priority)
+		}
+		if in.For != nil {
+			if err := checkLen("for", *in.For, MaxTagLen); err != nil {
+				return err
+			}
+			set("for_agent", strings.TrimSpace(*in.For))
+		}
+		if in.ProjectID != nil || in.Repo != nil {
+			pid, repo := "", ""
+			if in.ProjectID != nil {
+				pid = *in.ProjectID
+			}
+			if in.Repo != nil {
+				repo = *in.Repo
+			}
+			resolved, err := s.resolveProject(ctx, tx, pid, repo)
+			if err != nil {
+				return err
+			}
+			if resolved == "" {
+				set("project_id", nil)
+			} else {
+				set("project_id", resolved)
+			}
+		}
+		if in.Status != nil && *in.Status != cur.Status {
+			st := *in.Status
+			if err := validStatus(cur.Kind, st); err != nil {
+				return err
+			}
+			if st == StatusDone {
+				return invalid("status", "use complete_item to mark an item done; it needs a final note saying what was done and where")
+			}
+			set("status", st)
+			if cur.Status.Closed() && !st.Closed() {
+				set("completed_at", nil)
+			}
+			if err := s.addProgressTx(ctx, tx, cur.ID, now, in.Author, "status",
+				string(cur.Status)+" → "+string(st)); err != nil {
+				return err
+			}
+		}
+		if in.Tags != nil {
+			tags, err := normalizeTags(*in.Tags)
+			if err != nil {
+				return err
+			}
+			if err := setTags(ctx, tx, cur.ID, tags); err != nil {
+				return err
+			}
+		}
+
+		set("updated_at", formatTime(now))
+		set("updated_by", authorJSON(in.Author))
+		args = append(args, cur.ID)
+		if _, err := tx.ExecContext(ctx, `UPDATE items SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
+			return err
+		}
+		return syncFTS(ctx, tx, cur.ID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, id, GetOptions{})
+}
+
+// Delete removes an item and its history.
+func (s *Service) Delete(ctx context.Context, id string, a Author) error {
+	if err := validateAuthor(a); err != nil {
+		return err
+	}
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, strings.TrimSpace(id))
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return notFound("item", id)
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM items_fts WHERE item_id = ?`, strings.TrimSpace(id))
+		return err
+	})
+}

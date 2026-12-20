@@ -10,7 +10,7 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 
 **Decisions**
 - [x] Storage: **one SQLite database per install**, opened only by the server (DESIGN §9).
-- [ ] Choose the tech stack. *Recommendation:* TypeScript on Node.js (best MCP SDK support, one language for server and CLI, cross-platform).
+- [x] Tech stack: **Go**, official MCP Go SDK, SQLite via `modernc.org/sqlite` (see [MCP-SERVER-PLAN.md](./MCP-SERVER-PLAN.md) §1).
 - [ ] Default port, config file location and format (server URL + token), data folder location per OS.
 - [ ] Confirm the "Proposed for V1" items in DESIGN.md §11 (inbox, search, export, context editing, questions for the human, duplicate check, priority, templates, one-step start).
 - [ ] Choose a license.
