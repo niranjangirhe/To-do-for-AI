@@ -30,7 +30,7 @@ export function Anatomy() {
     const measure = () => {
       const box = el.getBoundingClientRect()
       // keep in sync with .callout widths in index.css
-      const gap = (window.innerWidth >= 940 ? 210 : 160) + 8
+      const gap = (window.innerWidth >= 1100 ? 260 : 200) + 8
       setSize({ w: box.width, h: box.height, gap })
       setPlaced(
         CALLOUTS.flatMap((c) => {
