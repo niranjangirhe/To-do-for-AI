@@ -63,6 +63,9 @@ struct MenuContent: View {
 
         Button("Settings…") { Windows.shared.showSettings() }
             .keyboardShortcut(",")
+        if Updater.shared.isAvailable {
+            Button("Check for Updates…") { Updater.shared.checkForUpdates() }
+        }
         Button("Quit To-do for AI") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }

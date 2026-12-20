@@ -1,0 +1,35 @@
+import Sparkle
+
+/// Sparkle updates (docs/MAC-APP-PLAN.md D8). The feed is appcast.xml on the
+/// project's GitHub Pages site (SUFeedURL in Info.plist); each update is
+/// signed with the EdDSA key whose public half is SUPublicEDKey.
+///
+/// After an update the app relaunches with a new code signature, and
+/// ServerService registers the server again (see its fingerprint).
+@MainActor
+final class Updater {
+    static let shared = Updater()
+
+    /// Nil when not running from a built .app (e.g. `swift run`), which has
+    /// no feed URL or key.
+    private let controller: SPUStandardUpdaterController?
+
+    private init() {
+        if Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
+            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        } else {
+            controller = nil
+        }
+    }
+
+    var isAvailable: Bool { controller != nil }
+
+    func checkForUpdates() { controller?.checkForUpdates(nil) }
+
+    /// Daily background checks; Sparkle asks the user once on the second
+    /// launch, and this setting follows their answer.
+    var checksAutomatically: Bool {
+        get { controller?.updater.automaticallyChecksForUpdates ?? false }
+        set { controller?.updater.automaticallyChecksForUpdates = newValue }
+    }
+}

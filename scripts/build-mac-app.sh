@@ -18,7 +18,14 @@ short_version="${version%%[-+]*}"           # CFBundleShortVersionString: digits
 build_number="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 identity="${SIGN_IDENTITY:--}"              # "-" = ad-hoc
 timestamp="--timestamp"                     # notarization needs a secure timestamp
-[[ "$identity" == "-" ]] && timestamp="--timestamp=none"
+harden=1                                    # hardened runtime, also for notarization
+if [[ "$identity" == "-" ]]; then
+  timestamp="--timestamp=none"
+  # Ad-hoc signatures have no team, so the hardened runtime's library
+  # validation would refuse to load Sparkle.framework. Notarized builds
+  # (Developer ID) keep it.
+  harden=0
+fi
 
 dist="$root/dist"
 app="$dist/To-do for AI.app"
@@ -43,9 +50,12 @@ echo "==> app"
 # Tools, build each architecture and join them.
 swift_archs=(arm64 x86_64)
 bins=()
+bin_dirs=()
 for arch in "${swift_archs[@]}"; do
   if swift build -c release --package-path apps/mac --arch "$arch" --scratch-path "$work/swift-$arch" >"$work/swift-$arch.log" 2>&1; then
-    bins+=("$(swift build -c release --package-path apps/mac --arch "$arch" --scratch-path "$work/swift-$arch" --show-bin-path)/TodoForAI")
+    bin_dir="$(swift build -c release --package-path apps/mac --arch "$arch" --scratch-path "$work/swift-$arch" --show-bin-path)"
+    bins+=("$bin_dir/TodoForAI")
+    bin_dirs+=("$bin_dir")
   else
     echo "    skipping $arch (see $work/swift-$arch.log)"
   fi
@@ -56,20 +66,43 @@ if [[ ${#bins[@]} -eq 0 ]]; then
 fi
 lipo -create -output "$app/Contents/MacOS/TodoForAI" "${bins[@]}"
 
+# Sparkle (updates). Its framework is already universal; the app finds it
+# through the @executable_path/../Frameworks rpath set in Package.swift.
+mkdir -p "$app/Contents/Frameworks"
+ditto "${bin_dirs[0]}/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+
 # The launchd agent that runs the server (SMAppService looks here).
 mkdir -p "$app/Contents/Library/LaunchAgents"
 cp apps/mac/LaunchAgents/ai.todo-for-ai.server.plist "$app/Contents/Library/LaunchAgents/"
 plutil -lint -s "$app/Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist"
 
+cp apps/mac/Icon/AppIcon.icns "$app/Contents/Resources/"
+
 sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" apps/mac/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 
 echo "==> sign ($identity)"
+sign() {
+  if [[ "$harden" == 1 ]]; then
+    codesign --force --options runtime "$timestamp" --sign "$identity" "$1"
+  else
+    codesign --force "$timestamp" --sign "$identity" "$1"
+  fi
+}
 # Inside out: the nested binary first, then the bundle. Hardened runtime is
 # required for notarization; the app isn't sandboxed (it runs `todo` and
 # edits agent configs).
-codesign --force --options runtime "$timestamp" --sign "$identity" "$app/Contents/MacOS/todo"
-codesign --force --options runtime "$timestamp" --sign "$identity" "$app"
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+for part in \
+  "$sparkle/Versions/B/XPCServices/Installer.xpc" \
+  "$sparkle/Versions/B/XPCServices/Downloader.xpc" \
+  "$sparkle/Versions/B/Autoupdate" \
+  "$sparkle/Versions/B/Updater.app" \
+  "$sparkle"; do
+  sign "$part"
+done
+sign "$app/Contents/MacOS/todo"
+sign "$app"
 codesign --verify --strict "$app"
 
 rm -rf "$work"

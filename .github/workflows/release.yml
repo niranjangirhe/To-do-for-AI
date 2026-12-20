@@ -1,0 +1,85 @@
+name: Release
+
+# Push a version tag to release the Mac app:
+#   git tag v0.2.0 && git push origin v0.2.0
+# Builds the app, the .dmg and the update zip, creates the GitHub release,
+# and publishes the Sparkle update feed (appcast.xml) on GitHub Pages.
+# Release notes come from docs/releases/<tag>.md if it exists.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # create the release, commit appcast.xml
+  actions: write    # start the website deploy
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SPARKLE_VERSION: 2.11.0
+  SPARKLE_SHA256: 34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # the build number is the commit count
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/viewer/package-lock.json
+
+      - name: Sparkle tools
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/sparkle"
+          tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          echo "SPARKLE_BIN=$RUNNER_TEMP/sparkle/bin" >>"$GITHUB_ENV"
+
+      - name: Build
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "::error::The SPARKLE_PRIVATE_KEY secret is missing (see docs/RELEASING.md)."
+            exit 1
+          fi
+          scripts/release.sh "$GITHUB_REF_NAME"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=(--generate-notes)
+          if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then
+            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "To-do for AI ${GITHUB_REF_NAME#v}" "${notes[@]}" dist/release/*
+
+      # Last, so the feed never points at a release that doesn't exist yet.
+      - name: Publish the update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp marketing-website/public/appcast.xml "$RUNNER_TEMP/appcast.xml"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp "$RUNNER_TEMP/appcast.xml" marketing-website/public/appcast.xml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add marketing-website/public/appcast.xml
+          git commit -m "Update feed for $GITHUB_REF_NAME"
+          git push origin main
+          # Pushes made with the workflow token don't start other workflows.
+          gh workflow run deploy-website.yml --ref main

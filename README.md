@@ -168,6 +168,8 @@ Build outputs are not committed: `todo` (the binary) and `dist/` (the Mac app) i
 
 Plain `go build ./cmd/todo` also works without Node: it embeds a placeholder page instead of the viewer.
 
+Releases are made by pushing a version tag (`git tag v0.2.0 && git push origin v0.2.0`); see [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Design principles
 
 1. **People and agents are both first-class.** It should be pleasant to use as a plain to-do app, and every operation is available to agents.

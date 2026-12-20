@@ -1,0 +1,54 @@
+# Releasing the Mac app
+
+A release is one tag push. The **Release** workflow (`.github/workflows/release.yml`) then:
+
+1. builds `To-do for AI.app` (universal) with the tag's version,
+2. makes `To-do-for-AI-<version>.dmg` (drag to Applications), `To-do-for-AI-<version>-mac.zip` (what Sparkle installs) and `SHA256SUMS.txt`,
+3. signs the zip for Sparkle and creates the GitHub release with those files,
+4. writes the update feed, `marketing-website/public/appcast.xml`, commits it to `main`, and redeploys the website so the feed is live at <https://niranjangirhe.github.io/To-do-for-AI/appcast.xml>.
+
+Installed apps check that feed once a day and on **Check for Updates…** in the menu.
+
+## Make a release
+
+```bash
+# optional: release notes (otherwise GitHub writes them from the commits)
+$EDITOR docs/releases/v0.2.0.md && git add docs/releases && git commit -m "Notes for 0.2.0" && git push
+
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Versions are `MAJOR.MINOR.PATCH`. The build number (`CFBundleVersion`, which Sparkle compares) is the commit count, so it always goes up.
+
+## One-time setup: the update-signing key
+
+Sparkle accepts an update only if it is signed with the private key matching `SUPublicEDKey` in `apps/mac/Info.plist`. The key was made with Sparkle's `generate_keys --account todo-for-ai` and lives in the login Keychain of the Mac that made it.
+
+The workflow needs a copy as the repository secret `SPARKLE_PRIVATE_KEY`. With the Sparkle release's `bin/` folder at hand:
+
+```bash
+./generate_keys --account todo-for-ai -x /tmp/sparkle-key.txt
+gh secret set SPARKLE_PRIVATE_KEY < /tmp/sparkle-key.txt
+rm /tmp/sparkle-key.txt
+```
+
+Keep the Keychain item (or a backup of it in a password manager). If the key is lost, installed apps can't take signed updates any more: they would need a manual reinstall of a build with a new public key.
+
+## Releasing from a Mac instead
+
+```bash
+SPARKLE_BIN=/path/to/Sparkle-2.11.0/bin scripts/release.sh 0.2.0
+```
+
+This signs with the Keychain key (macOS asks once to let `sign_update` use it) and leaves everything in `dist/release/` plus the new `appcast.xml`; create the release and push the feed by hand.
+
+## Signing and notarization
+
+Builds are **ad-hoc signed** until there is an Apple Developer ID (Developer Program, $99/year). Ad-hoc apps from the internet need **Open Anyway** in System Settings › Privacy & Security on first launch. Ad-hoc builds are also signed without the hardened runtime: its library validation refuses to load Sparkle.framework when nothing has a team ID.
+
+With a Developer ID: build with `SIGN_IDENTITY="Developer ID Application: …"` (hardened runtime comes back on), then notarize and staple the `.dmg` with `xcrun notarytool submit --wait` and `xcrun stapler staple`. In CI that means importing the certificate from secrets into a temporary keychain first.
+
+## The app icon
+
+`apps/mac/Icon/draw-icon.swift` draws it; `scripts/make-icon.sh` renders `AppIcon.icns` and `AppIcon.png` (both committed). Rerun it after changing the drawing.

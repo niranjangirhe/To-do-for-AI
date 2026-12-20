@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
         MainActor.assumeIsolated {
+            _ = Updater.shared  // starts the scheduled update checks
             if args.contains("--show-setup") || !UserDefaults.standard.bool(forKey: SetupView.shownKey) {
                 Windows.shared.showSetup()
             }
