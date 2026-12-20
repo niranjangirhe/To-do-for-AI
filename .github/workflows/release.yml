@@ -5,9 +5,12 @@ name: Release
 # Builds the app, the .dmg and the update zip, creates the GitHub release,
 # and publishes the Sparkle update feed (appcast.xml) on GitHub Pages.
 # Release notes come from docs/releases/<tag>.md if it exists.
+# Running it by hand (Actions > Release > Run workflow) only builds, as a
+# check: no release, no feed.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write   # create the release, commit appcast.xml
@@ -37,6 +40,15 @@ jobs:
           cache: npm
           cache-dependency-path: apps/viewer/package-lock.json
 
+      # The image's default Xcode can be older than the Swift the app is
+      # developed with; use the newest stable one installed.
+      - name: Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -n 1)"
+          sudo xcode-select -s "$xcode"
+          echo "Using $xcode"
+          swift --version
+
       - name: Sparkle tools
         run: |
           curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
@@ -54,9 +66,12 @@ jobs:
             echo "::error::The SPARKLE_PRIVATE_KEY secret is missing (see docs/RELEASING.md)."
             exit 1
           fi
-          scripts/release.sh "$GITHUB_REF_NAME"
+          version=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; fi
+          scripts/release.sh "$version"
 
       - name: GitHub release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,6 +84,7 @@ jobs:
 
       # Last, so the feed never points at a release that doesn't exist yet.
       - name: Publish the update feed
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

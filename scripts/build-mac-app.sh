@@ -61,6 +61,10 @@ for arch in "${swift_archs[@]}"; do
   fi
 done
 if [[ ${#bins[@]} -eq 0 ]]; then
+  for log in "$work"/swift-*.log; do
+    echo "--- $log (last 40 lines)" >&2
+    tail -n 40 "$log" >&2
+  done
   echo "Swift build failed; see $work/swift-*.log" >&2
   exit 1
 fi
