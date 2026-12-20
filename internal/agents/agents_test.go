@@ -6,12 +6,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 )
 
-const todoBin = "/usr/local/bin/todo"
+// todoBin is an absolute path on the OS running the tests (Setup refuses
+// relative ones, and "/usr/local/bin/todo" isn't absolute on Windows).
+var todoBin = func() string {
+	if runtime.GOOS == "windows" {
+		return `C:\tools\todo.exe`
+	}
+	return "/usr/local/bin/todo"
+}()
 
 // testEnv is a temp home with no agent commands on PATH.
 func testEnv(t *testing.T) (Env, string) {
@@ -89,7 +97,7 @@ func TestCodexSetupKeepsTheRestOfTheFile(t *testing.T) {
 		t.Fatalf("setup: %v, changed=%v", err, changed)
 	}
 	got := read(t, path)
-	want := codexConfig + "\n[mcp_servers.todo-for-ai]\ncommand = \"/usr/local/bin/todo\"\nargs = [\"mcp\", \"--agent\", \"codex\"]\n"
+	want := codexConfig + "\n[mcp_servers.todo-for-ai]\ncommand = " + tomlQuote(todoBin) + "\nargs = [\"mcp\", \"--agent\", \"codex\"]\n"
 	if got != want {
 		t.Fatalf("config.toml:\n%s\nwant:\n%s", got, want)
 	}
@@ -236,7 +244,7 @@ func TestClaudeCodeUsesItsCLI(t *testing.T) {
 	}
 	want := []string{
 		"/opt/homebrew/bin/claude mcp remove --scope user todo-for-ai",
-		"/opt/homebrew/bin/claude mcp add --scope user todo-for-ai -- /usr/local/bin/todo mcp --agent claude-code",
+		"/opt/homebrew/bin/claude mcp add --scope user todo-for-ai -- " + todoBin + " mcp --agent claude-code",
 	}
 	if !slices.Equal(ran, want) {
 		t.Fatalf("ran:\n%s", strings.Join(ran, "\n"))
