@@ -3,11 +3,13 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestLinkTo(t *testing.T) {
+	unixOnly(t)
 	dir := t.TempDir()
 	target := filepath.Join(dir, "app", "todo")
 	os.MkdirAll(filepath.Dir(target), 0o755)
@@ -39,6 +41,7 @@ func TestLinkTo(t *testing.T) {
 }
 
 func TestAddToZprofile(t *testing.T) {
+	unixOnly(t)
 	home := t.TempDir()
 	dir := filepath.Join(home, ".local", "bin")
 	p := filepath.Join(home, ".zprofile")
@@ -64,6 +67,7 @@ func TestAddToZprofile(t *testing.T) {
 }
 
 func TestRemoveFromZprofile(t *testing.T) {
+	unixOnly(t)
 	home := t.TempDir()
 	dir := filepath.Join(home, ".local", "bin")
 	p := filepath.Join(home, ".zprofile")
@@ -101,4 +105,13 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+// unixOnly skips tests of `todo cli install`, which links todo into a Unix
+// bin folder and edits ~/.zprofile; the tests also fake todo with a shell
+// script. The Windows app will put todo on the PATH its own way.
+func unixOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix only")
+	}
 }
