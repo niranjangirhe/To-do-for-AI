@@ -144,7 +144,8 @@ func (a *api) author(r *http.Request) core.Author {
 	}
 	switch core.AuthorType(strings.ToLower(typ)) {
 	case core.AuthorAgent:
-		return core.Author{Type: core.AuthorAgent, Name: name}
+		id, chat := core.SessionFromHeader(r.Header)
+		return core.Author{Type: core.AuthorAgent, Name: name, SessionID: id, SessionName: chat}
 	default:
 		return core.Author{Type: core.AuthorHuman, Name: name}
 	}
@@ -157,6 +158,7 @@ func (a *api) listItems(w http.ResponseWriter, r *http.Request) {
 	f := core.ListFilter{
 		Repo: q.Get("repo"), ProjectID: q.Get("project_id"), Kind: core.Kind(q.Get("kind")),
 		Query: q.Get("q"), Tag: q.Get("tag"), For: q.Get("for"), Cursor: q.Get("cursor"),
+		Session:       q.Get("session"),
 		IncludeClosed: q.Get("include_done") == "true" || q.Get("include_done") == "1",
 	}
 	for _, s := range q["status"] {
@@ -403,7 +405,7 @@ func (a *api) createProject(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) activity(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := core.ActivityFilter{ItemID: q.Get("item_id"), ProjectID: q.Get("project_id")}
+	f := core.ActivityFilter{ItemID: q.Get("item_id"), ProjectID: q.Get("project_id"), Session: q.Get("session")}
 	if b := q.Get("before"); b != "" {
 		t, err := time.Parse(time.RFC3339Nano, b)
 		if err != nil {

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -43,7 +45,61 @@ func validateAuthor(a Author) error {
 	return nil
 }
 
+// SessionHeader and SessionNameHeader say which chat of an agent made a
+// request (its session/thread ID and its title), so chats can be told apart.
+// The bridge sets them from the agent's environment. Values are
+// percent-encoded, since titles may hold any characters.
+const (
+	SessionHeader     = "X-Todo-Session"
+	SessionNameHeader = "X-Todo-Session-Name"
+)
+
+// SessionFromHeader reads and cleans the chat ID and name from headers.
+func SessionFromHeader(h http.Header) (id, name string) {
+	dec := func(v string) string {
+		if d, err := url.PathUnescape(v); err == nil {
+			return d
+		}
+		return v
+	}
+	return CleanSession(dec(h.Get(SessionHeader)), dec(h.Get(SessionNameHeader)))
+}
+
+// CleanSession tidies the chat ID and name an agent reported: trimmed, one
+// line, no control characters, within the limits.
+func CleanSession(id, name string) (string, string) {
+	return cleanLine(id, MaxSessionIDLen), cleanLine(name, MaxSessionNameLen)
+}
+
+func cleanLine(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > max {
+		s = strings.TrimSpace(string(r[:max-1])) + "…"
+	}
+	return s
+}
+
+// sessionMatch is a SQL condition that a JSON author column was written by
+// the chat given as id, or whose name contains the given text (any case).
+// It takes the value twice: append sessionArgs(v).
+func sessionMatch(col string) string {
+	return "(json_extract(" + col + ", '$.session_id') = ? OR " +
+		"instr(lower(COALESCE(json_extract(" + col + ", '$.session_name'), '')), lower(?)) > 0)"
+}
+
+func sessionArgs(v string) []any {
+	v = strings.TrimSpace(v)
+	return []any{v, v}
+}
+
 func authorJSON(a Author) string {
+	a.SessionID, a.SessionName = CleanSession(a.SessionID, a.SessionName)
 	b, _ := json.Marshal(a)
 	return string(b)
 }

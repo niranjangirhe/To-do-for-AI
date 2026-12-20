@@ -551,3 +551,50 @@ func TestEventsAndActivity(t *testing.T) {
 		t.Errorf("paged activity = %+v", page)
 	}
 }
+
+func TestChatAuthorship(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	chatA := Author{Type: AuthorAgent, Name: "claude-code", SessionID: "sess-a", SessionName: "Build the\nmacOS app"}
+	chatB := Author{Type: AuthorAgent, Name: "claude-code", SessionID: "sess-b", SessionName: "Marketing site"}
+	a := mustCreate(t, s, CreateInput{Title: "A", Summary: "From chat A.", Author: chatA})
+	b := mustCreate(t, s, CreateInput{Title: "B", Summary: "From chat B.", Author: chatB})
+	if _, err := s.AddProgress(ctx, a.ID, "worked", "", chatB); err != nil {
+		t.Fatal(err)
+	}
+
+	it, _ := s.Get(ctx, a.ID, GetOptions{Progress: true})
+	if it.CreatedBy.SessionName != "Build the macOS app" || it.CreatedBy.SessionID != "sess-a" {
+		t.Errorf("created_by = %+v (name should be one clean line)", it.CreatedBy)
+	}
+	if p := it.Progress[len(it.Progress)-1]; p.Author.SessionID != "sess-b" {
+		t.Errorf("progress author = %+v", p.Author)
+	}
+
+	ids := func(f ListFilter) []string {
+		res, err := s.List(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range res.Items {
+			out = append(out, x.ID)
+		}
+		return out
+	}
+	if got := ids(ListFilter{Session: "sess-a"}); len(got) != 1 || got[0] != a.ID {
+		t.Errorf("chat A touched %v", got)
+	}
+	if got := ids(ListFilter{Session: "MARKETING"}); len(got) != 2 {
+		t.Errorf("chat B (by name) touched %v, want both %s and %s", got, a.ID, b.ID)
+	}
+	act, err := s.Activity(ctx, ActivityFilter{Session: "sess-b"})
+	if err != nil || len(act) != 2 {
+		t.Fatalf("chat B activity = %+v, %v", act, err)
+	}
+
+	id, name := CleanSession(" x ", strings.Repeat("é", 200))
+	if id != "x" || len([]rune(name)) != MaxSessionNameLen {
+		t.Errorf("clean: %q, %d runes", id, len([]rune(name)))
+	}
+}

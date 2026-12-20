@@ -247,6 +247,13 @@ main {
 .author-human {
   font-weight: 500;
 }
+.activity-chat {
+  display: block;
+}
+.author-chat {
+  color: var(--ink-50);
+  font-weight: 400;
+}
 
 /* ---------- list ---------- */
 

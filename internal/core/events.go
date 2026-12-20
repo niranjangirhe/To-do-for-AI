@@ -78,6 +78,7 @@ type ActivityEntry struct {
 type ActivityFilter struct {
 	ItemID    string
 	ProjectID string
+	Session   string    // chat ID, or part of a chat name
 	Before    time.Time // only entries strictly older (for paging)
 	Limit     int
 }
@@ -100,6 +101,10 @@ func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEnt
 	if f.ProjectID != "" {
 		where = append(where, "i.project_id = ?")
 		args = append(args, f.ProjectID)
+	}
+	if v := strings.TrimSpace(f.Session); v != "" {
+		where = append(where, sessionMatch("a.author"))
+		args = append(args, sessionArgs(v)...)
 	}
 	if !f.Before.IsZero() {
 		where = append(where, "a.at < ?")

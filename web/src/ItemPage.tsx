@@ -2,7 +2,7 @@ import { diffLines } from 'diff'
 import { useEffect, useState } from 'react'
 import { Link } from 'wouter'
 import { ApiError, contextAt, contextVersions, getItem, type Item } from './api'
-import { AuthorName, Empty, Inline, KindMark, PriorityChip, StatusChip } from './bits'
+import { AuthorName, ChatLink, Empty, Inline, KindMark, PriorityChip, StatusChip } from './bits'
 import { ago, fullTime, renderMarkdown } from './format'
 import { useLive, useLoad } from './live'
 
@@ -108,6 +108,7 @@ function Meta({ it }: { it: Item }) {
         <dt>Created</dt>
         <dd title={fullTime(it.created_at)}>
           {ago(it.created_at)} by <AuthorName author={it.created_by} />
+          <ChatLink author={it.created_by} />
         </dd>
       </div>
       <div>

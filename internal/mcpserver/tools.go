@@ -88,6 +88,7 @@ type listIn struct {
 	Kind        string   `json:"kind,omitempty" jsonschema:"todo or handoff"`
 	Status      []string `json:"status,omitempty" jsonschema:"Only these statuses: open, in_progress, blocked, picked_up, done, cancelled"`
 	IncludeDone bool     `json:"include_done,omitempty" jsonschema:"Include done and cancelled items"`
+	Session     string   `json:"session,omitempty" jsonschema:"Chat ID or part of a chat name: only items that chat created or changed"`
 	Limit       int      `json:"limit,omitempty" jsonschema:"Max results (default 20, max 100)"`
 	Cursor      string   `json:"cursor,omitempty" jsonschema:"next_cursor from the previous page"`
 }
@@ -95,7 +96,7 @@ type listIn struct {
 func (t *tools) listItems(ctx context.Context, req *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, any, error) {
 	f := core.ListFilter{
 		Repo: in.Repo, Query: in.Query, Kind: core.Kind(in.Kind),
-		IncludeClosed: in.IncludeDone, Limit: in.Limit, Cursor: in.Cursor,
+		IncludeClosed: in.IncludeDone, Limit: in.Limit, Cursor: in.Cursor, Session: in.Session,
 	}
 	for _, s := range in.Status {
 		f.Statuses = append(f.Statuses, core.Status(s))

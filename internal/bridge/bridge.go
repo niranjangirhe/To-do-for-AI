@@ -16,6 +16,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,9 +43,12 @@ type Options struct {
 	// Service, if registered, runs the local server instead (the Mac app's
 	// launchd agent); the bridge then never starts or replaces one itself.
 	Service localserver.Service
-	In      io.Reader
-	Out     io.Writer
-	Logger  *slog.Logger
+	// Getenv reads the agent's environment, to find which chat is calling
+	// (default os.Getenv).
+	Getenv func(string) string
+	In     io.Reader
+	Out    io.Writer
+	Logger *slog.Logger
 }
 
 // Run serves MCP on In/Out until the agent disconnects or ctx ends.
@@ -53,6 +58,11 @@ func Run(ctx context.Context, opt Options) error {
 		log = slog.New(slog.DiscardHandler)
 	}
 	b := &bridge{opt: opt, log: log}
+	getenv := opt.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	b.chat = detectChat(getenv)
 	if opt.Agent != "" {
 		b.agent.Store(opt.Agent)
 	}
@@ -96,6 +106,7 @@ type bridge struct {
 	opt   Options
 	log   *slog.Logger
 	agent atomic.Value // string
+	chat  *chat        // nil if the agent didn't say which chat
 
 	mu      sync.Mutex
 	cfg     *config.Config
@@ -113,10 +124,11 @@ func (b *bridge) loadConfig() error {
 	return nil
 }
 
-// headerTransport adds the token and agent name to every request.
+// headerTransport adds the token, agent name and chat to every request.
 type headerTransport struct {
 	token string
 	agent func() string
+	chat  func() (id, name string)
 	base  http.RoundTripper
 }
 
@@ -125,6 +137,15 @@ func (t *headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.Header.Set("Authorization", "Bearer "+t.token)
 	if a := t.agent(); a != "" {
 		r.Header.Set(mcpserver.AgentHeader, a)
+	}
+	if t.chat != nil {
+		id, name := t.chat()
+		if id != "" {
+			r.Header.Set(mcpserver.SessionHeader, url.PathEscape(id))
+		}
+		if name != "" {
+			r.Header.Set(mcpserver.SessionNameHeader, url.PathEscape(name))
+		}
 	}
 	return t.base.RoundTrip(r)
 }
@@ -153,7 +174,7 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "todo-bridge", Version: b.opt.Version}, nil)
 	httpc := &http.Client{
 		Timeout:   60 * time.Second,
-		Transport: &headerTransport{token: token, agent: b.agentName, base: http.DefaultTransport},
+		Transport: &headerTransport{token: token, agent: b.agentName, chat: b.chat.get, base: http.DefaultTransport},
 	}
 	cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint:             base + "/mcp",

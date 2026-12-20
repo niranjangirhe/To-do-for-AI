@@ -8,6 +8,9 @@ export interface Author {
   type: 'human' | 'agent'
   name: string
   model?: string
+  /** Which chat of the agent: its session/thread ID and title at write time. */
+  session_id?: string
+  session_name?: string
 }
 
 export interface Project {
@@ -126,6 +129,8 @@ export interface ListFilter {
   status?: Status[]
   include_done?: boolean
   q?: string
+  /** Chat ID, or part of a chat name: items that chat created or changed. */
+  session?: string
   limit?: number
   cursor?: string
 }
@@ -137,6 +142,7 @@ export function listItems(f: ListFilter): Promise<ListResult> {
   if (f.status?.length) p.set('status', f.status.join(','))
   if (f.include_done) p.set('include_done', 'true')
   if (f.q) p.set('q', f.q)
+  if (f.session) p.set('session', f.session)
   if (f.limit) p.set('limit', String(f.limit))
   if (f.cursor) p.set('cursor', f.cursor)
   return api<ListResult>('/items?' + p.toString())

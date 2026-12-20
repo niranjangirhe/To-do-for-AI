@@ -51,13 +51,24 @@ const (
 )
 
 // Author is who made a write. Self-reported, used only for audit.
+//
+// For agents, SessionID and SessionName say which chat it was (e.g. the
+// Claude Code session ID and the chat's title as it was at write time), so
+// many chats of the same agent can be told apart.
 type Author struct {
-	Type      AuthorType `json:"type"`
-	Name      string     `json:"name"`
-	Model     string     `json:"model,omitempty"`
-	SessionID string     `json:"session_id,omitempty"`
-	Machine   string     `json:"machine,omitempty"`
+	Type        AuthorType `json:"type"`
+	Name        string     `json:"name"`
+	Model       string     `json:"model,omitempty"`
+	SessionID   string     `json:"session_id,omitempty"`
+	SessionName string     `json:"session_name,omitempty"`
+	Machine     string     `json:"machine,omitempty"`
 }
+
+// Limits for the chat fields of an author.
+const (
+	MaxSessionIDLen   = 120
+	MaxSessionNameLen = 120
+)
 
 // Project groups items, optionally tied to a git remote.
 type Project struct {

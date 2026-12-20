@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,12 @@ import (
 // MCP client to it over pipes, the way an agent would over stdio.
 func startBridge(t *testing.T, home, clientName string, startServer func() error) *mcp.ClientSession {
 	t.Helper()
+	return startBridgeEnv(t, home, clientName, startServer, nil)
+}
+
+// startBridgeEnv is startBridge with the agent's environment (for the chat).
+func startBridgeEnv(t *testing.T, home, clientName string, startServer func() error, env map[string]string) *mcp.ClientSession {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	agentToBridgeR, agentToBridgeW := io.Pipe()
 	bridgeToAgentR, bridgeToAgentW := io.Pipe()
@@ -31,7 +38,8 @@ func startBridge(t *testing.T, home, clientName string, startServer func() error
 	go func() {
 		done <- bridge.Run(ctx, bridge.Options{
 			Home: home, Version: "test", StartServer: startServer,
-			In: agentToBridgeR, Out: bridgeToAgentW,
+			Getenv: func(k string) string { return env[k] },
+			In:     agentToBridgeR, Out: bridgeToAgentW,
 		})
 		bridgeToAgentW.Close()
 	}()
@@ -95,6 +103,37 @@ func TestBridgeRemoteMode(t *testing.T) {
 	pr, err := cs.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: "pull", Arguments: map[string]string{"item": "td_abc123"}})
 	if err != nil || !strings.Contains(pr.Messages[0].Content.(*mcp.TextContent).Text, "pull_item") {
 		t.Errorf("prompt: %v %v", pr, err)
+	}
+}
+
+func TestBridgeSendsChat(t *testing.T) {
+	s := testutil.StartServer(t)
+	home := t.TempDir()
+	writeConfig(t, home, config.Config{Mode: config.ModeRemote, ServerURL: s.URL, RemoteToken: testutil.Token})
+
+	claudeDir := t.TempDir()
+	id := "11111111-2222-3333-4444-555555555555"
+	dir := filepath.Join(claudeDir, "projects", "-repo")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, id+".jsonl"),
+		[]byte(`{"type":"custom-title","customTitle":"Build the macOS app ✨","sessionId":"`+id+`"}`+"\n"), 0o600)
+
+	cs := startBridgeEnv(t, home, "claude-code", nil, map[string]string{"CLAUDE_CODE_SESSION_ID": id, "CLAUDE_CONFIG_DIR": claudeDir})
+	out := testutil.MustCall(t, cs, "create_item", map[string]any{"title": "From a chat", "summary": "Has a chat name."})
+	if !strings.Contains(out, "Created td_") {
+		t.Fatalf("create: %s", out)
+	}
+	res, _ := s.Svc.List(context.Background(), core.ListFilter{Session: "macos app"})
+	if len(res.Items) != 1 {
+		t.Fatalf("session filter found %d items", len(res.Items))
+	}
+	it, _ := s.Svc.Get(context.Background(), res.Items[0].ID, core.GetOptions{Progress: true})
+	if it.CreatedBy.SessionID != id || it.CreatedBy.SessionName != "Build the macOS app ✨" {
+		t.Errorf("created_by = %+v", it.CreatedBy)
+	}
+	got := testutil.MustCall(t, cs, "get_item", map[string]any{"id": it.ID})
+	if !strings.Contains(got, "claude-code (Build the macOS app ✨) · created") {
+		t.Errorf("get_item doesn't show the chat:\n%s", got)
 	}
 }
 

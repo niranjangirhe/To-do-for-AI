@@ -43,10 +43,15 @@ export function Sidebar() {
         {activity.data?.map((a, i) => (
           <li key={`${a.item_id}-${a.at}-${i}`} className={fresh.has(a.item_id) && i < 3 ? 'fresh' : ''}>
             <Link href={`/items/${a.item_id}`}>
-              <AuthorName author={a.author} />{' '}
+              <AuthorName author={a.author} showChat={false} />{' '}
               <span className="muted">
                 {a.type === 'context' ? `edited context (v${a.version})` : a.step}
               </span>
+              {a.author.session_name && (
+                <span className="activity-chat muted small" title={a.author.session_id}>
+                  in {a.author.session_name}
+                </span>
+              )}
               <span className="activity-title">{a.item_title}</span>
               <span className="muted small">{ago(a.at)}</span>
             </Link>

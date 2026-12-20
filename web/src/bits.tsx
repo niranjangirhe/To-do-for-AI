@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'wouter'
 import type { Author, Kind, Priority, Status } from './api'
 import { statusLabel } from './format'
 
@@ -23,12 +24,34 @@ export function KindMark({ kind }: { kind: Kind }) {
   )
 }
 
-export function AuthorName({ author }: { author: Author }) {
+/** The author, with its chat name after it unless showChat is false. */
+export function AuthorName({ author, showChat = true }: { author: Author; showChat?: boolean }) {
+  const tip = [author.type === 'agent' ? 'Agent' : 'Person']
+  if (author.session_name) tip.push(`Chat: ${author.session_name}`)
+  if (author.session_id) {
+    tip.push(`Chat ID: ${author.session_id}`)
+    if (author.name === 'claude-code') tip.push(`Resume: claude --resume ${author.session_id}`)
+  }
   return (
-    <span className={`author author-${author.type}`} title={author.type === 'agent' ? 'Agent' : 'Person'}>
+    <span className={`author author-${author.type}`} title={tip.join('\n')}>
       {author.type === 'agent' ? '◆ ' : ''}
       {author.name}
+      {showChat && author.session_name && <span className="author-chat"> · {author.session_name}</span>}
     </span>
+  )
+}
+
+/** Link to every item a chat created or changed, if the author names a chat. */
+export function ChatLink({ author }: { author: Author }) {
+  if (!author.session_id) return null
+  return (
+    <>
+      {' '}
+      ·{' '}
+      <Link href={`/?view=all&session=${encodeURIComponent(author.session_id)}`} className="small">
+        all from this chat
+      </Link>
+    </>
   )
 }
 

@@ -22,6 +22,7 @@ export function ItemList() {
     project_id: params.get('project') ?? undefined,
     kind: (params.get('kind') as ListFilter['kind']) ?? undefined,
     q: params.get('q') ?? undefined,
+    session: params.get('session') ?? undefined,
     limit: 100,
   }
   const res = useLoad(() => listItems(filter), [search])
@@ -57,6 +58,13 @@ export function ItemList() {
       {filter.q && (
         <p className="muted small">
           Matching “{filter.q}” · <Link href={'/?' + without(search, 'q')}>clear search</Link>
+        </p>
+      )}
+
+      {filter.session && (
+        <p className="muted small">
+          Created or changed by one chat (<span className="mono">{filter.session}</span>) ·{' '}
+          <Link href={'/?' + without(search, 'session')}>show all</Link>
         </p>
       )}
 

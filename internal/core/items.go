@@ -250,6 +250,7 @@ type ListFilter struct {
 	Tag           string
 	For           string
 	Query         string // full-text search
+	Session       string // chat ID, or part of a chat name: items that chat created or touched
 	Limit         int
 	Cursor        string
 }
@@ -316,6 +317,13 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	if f.For != "" {
 		where = append(where, "i.for_agent = ?")
 		args = append(args, f.For)
+	}
+	if v := strings.TrimSpace(f.Session); v != "" {
+		where = append(where, "("+sessionMatch("i.updated_by")+" OR EXISTS (SELECT 1 FROM progress pr WHERE pr.item_id = i.id AND "+sessionMatch("pr.author")+
+			") OR EXISTS (SELECT 1 FROM context_versions cv WHERE cv.item_id = i.id AND "+sessionMatch("cv.author")+"))")
+		for range 3 {
+			args = append(args, sessionArgs(v)...)
+		}
 	}
 	if q := ftsQuery(f.Query, " "); q != "" {
 		where = append(where, "i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)")

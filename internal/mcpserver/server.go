@@ -20,6 +20,13 @@ import (
 // say which agent is calling. Used for the author of every write.
 const AgentHeader = "X-Todo-Agent"
 
+// SessionHeader and SessionNameHeader say which chat of the agent is calling.
+// See core.SessionFromHeader.
+const (
+	SessionHeader     = core.SessionHeader
+	SessionNameHeader = core.SessionNameHeader
+)
+
 // New builds the MCP server.
 func New(svc *core.Service, version string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "To-do for AI", Version: version},
@@ -54,7 +61,16 @@ func authorFrom(req *mcp.CallToolRequest) core.Author {
 	if len(a.Name) > 60 {
 		a.Name = a.Name[:60]
 	}
+	a.SessionID, a.SessionName = core.SessionFromHeader(h)
 	return a
+}
+
+// who shows an author with its chat, e.g. "claude-code (Build the macOS app)".
+func who(a core.Author) string {
+	if a.SessionName != "" {
+		return a.Name + " (" + a.SessionName + ")"
+	}
+	return a.Name
 }
 
 // text wraps Markdown in a tool result.
@@ -112,7 +128,7 @@ func Render(it *core.Item) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n%s\n", it.Title, itemHeader(it))
 	fmt.Fprintf(&b, "Created %s by %s · updated %s by %s\n\n",
-		ago(it.CreatedAt), it.CreatedBy.Name, ago(it.UpdatedAt), it.UpdatedBy.Name)
+		ago(it.CreatedAt), who(it.CreatedBy), ago(it.UpdatedAt), who(it.UpdatedBy))
 	if it.Summary != "" {
 		fmt.Fprintf(&b, "**Summary:** %s\n\n", it.Summary)
 	}
@@ -129,7 +145,7 @@ func Render(it *core.Item) string {
 	if len(it.Progress) > 0 {
 		b.WriteString("## Progress\n\n")
 		for _, p := range it.Progress {
-			fmt.Fprintf(&b, "- %s · %s · %s", p.At.UTC().Format("2006-01-02 15:04"), p.Author.Name, p.Step)
+			fmt.Fprintf(&b, "- %s · %s · %s", p.At.UTC().Format("2006-01-02 15:04"), who(p.Author), p.Step)
 			if p.Note != "" {
 				fmt.Fprintf(&b, ": %s", p.Note)
 			}
