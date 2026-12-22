@@ -121,7 +121,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         switch i.action {
         case #selector(toggleDone):
             i.title = current.flatMap { store.row($0) }?.group == .done ? "Move Back to List" : "Mark as Done"
-            return current != nil
+            return current != nil && !store.isOffline
         case #selector(undo):
             i.title = undoManager?.undoMenuItemTitle ?? "Undo"
             return undoManager?.canUndo ?? false
@@ -130,14 +130,15 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             return undoManager?.canRedo ?? false
         case #selector(deleteItem):
             // In a text field ⌘⌫ deletes to the start of the line.
-            return current != nil && !isTyping
-        case #selector(copyPrompt), #selector(copyID), #selector(editItem), #selector(openItem), #selector(openItemInBrowser):
+            return current != nil && !isTyping && !store.isOffline
+        case #selector(editItem): return current != nil && !store.isOffline
+        case #selector(copyPrompt), #selector(copyID), #selector(openItem), #selector(openItemInBrowser):
             return current != nil
         case #selector(showScope):
             let scopes = Self.scopes
             i.state = store.scope == scopes[i.tag] && !store.isSearching ? .on : .off
-            return store.phase == .ready
-        case #selector(newItem): return NSApp.keyWindow?.attachedSheet == nil && NSApp.keyWindow?.sheetParent == nil
+            return store.showsList
+        case #selector(newItem): return !store.isOffline && NSApp.keyWindow?.attachedSheet == nil && NSApp.keyWindow?.sheetParent == nil
         case #selector(search): return store.phase == .ready
         case #selector(openListInBrowser), #selector(refresh): return store.phase != .stopped
         default: return true

@@ -27,7 +27,6 @@ struct ListPane: View {
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
-            .background(TableTuning(groups: groups.map(\.group)))
             .contextMenu(forSelectionType: String.self) { ids in
                 if let id = ids.first, store.row(id) != nil { ItemMenu(id: id) }
             } primaryAction: { ids in
@@ -51,6 +50,7 @@ struct ListPane: View {
             ToolbarItem {
                 Button { Actions.newItem() } label: { Label("New To-do", systemImage: "plus") }
                     .help("New to-do (⌘N)")
+                    .disabled(store.isOffline)
             }
         }
     }
@@ -66,6 +66,7 @@ private struct SelectionBackground: View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(isSelected ? (active == .inactive ? Theme.hairline : Theme.accent) : .clear)
             .padding(.horizontal, 10)
+            .background(TableTuning())
     }
 }
 
@@ -73,46 +74,26 @@ private struct SelectionBackground: View {
 /// follows the system accent colour), and headings that scroll with their
 /// rows instead of sticking to the top with a line.
 private struct TableTuning: NSViewRepresentable {
-    /// Only so that this is updated when the list may have made a new table.
-    let groups: [ItemGroup]
+    /// Behind a row, so that its table is the one above it in the view tree.
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tune()
+        }
 
-    /// SwiftUI sets both again on some updates, such as a search.
-    @MainActor final class Coordinator {
-        private weak var table: NSTableView?
-        private var observers: [NSKeyValueObservation] = []
-
-        func tune(_ t: NSTableView) {
-            guard t !== table else { return }
-            table = t
-            observers = [
-                t.observe(\.selectionHighlightStyle, options: .initial) { t, _ in
-                    MainActor.assumeIsolated { if t.selectionHighlightStyle != .none { t.selectionHighlightStyle = .none } }
-                },
-                t.observe(\.floatsGroupRows, options: .initial) { t, _ in
-                    MainActor.assumeIsolated { if t.floatsGroupRows { t.floatsGroupRows = false } }
-                },
-            ]
+        func tune() {
+            var v = superview
+            while let up = v, !(up is NSTableView) { v = up.superview }
+            guard let table = v as? NSTableView else { return }
+            if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+            if table.floatsGroupRows { table.floatsGroupRows = false }
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        let coordinator = context.coordinator
-        DispatchQueue.main.async { [weak view] in
-            var parent = view?.superview
-            while let p = parent {
-                if let table = Self.table(in: p) { return coordinator.tune(table) }
-                parent = p.superview
-            }
-        }
-    }
-
-    private static func table(in view: NSView) -> NSTableView? {
-        if let t = view as? NSTableView { return t }
-        for v in view.subviews { if let t = table(in: v) { return t } }
-        return nil
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {
+        // SwiftUI may set both again in the update this is part of.
+        DispatchQueue.main.async { [weak view] in view?.tune() }
     }
 }
 
@@ -130,6 +111,7 @@ private struct Row: View {
                 CheckCircle(isDone: done, isCancelled: item.status == "cancelled", onAccent: isSelected)
             }
             .buttonStyle(.plain)
+            .disabled(store.isOffline)
             .accessibilityLabel(done ? "Mark as not done: \(item.title)" : "Mark as done: \(item.title)")
             .help(done ? "Move back to your list" : "Mark as done")
 
@@ -173,6 +155,7 @@ private struct Row: View {
                 Label(done ? "Move Back" : "Done", systemImage: done ? "arrow.uturn.backward" : "checkmark")
             }
             .tint(Theme.accent)
+            .disabled(store.isOffline)
             Button { store.copyPrompt(item.id) } label: { Label("Copy", systemImage: "square.on.square") }
                 .tint(Color(nsColor: Theme.copyNS))
         }

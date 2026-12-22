@@ -122,7 +122,14 @@ final class DebugDriver {
             guard let t = Windows.shared.list?.contentView.flatMap(table) else { return "no table" }
             let acts = t.delegate?.tableView?(t, rowActionsForRow: Int(num(1)), edge: .trailing) ?? []
             let left = t.delegate?.tableView?(t, rowActionsForRow: Int(num(1)), edge: .leading) ?? []
-            return "\(type(of: t)) highlight=\(t.selectionHighlightStyle.rawValue) trailing=\(acts.map { "\($0.title) \(String(describing: $0.backgroundColor))" }) leading=\(left.count)"
+            return "\(type(of: t)) highlight=\(t.selectionHighlightStyle.rawValue) floats=\(t.floatsGroupRows) trailing=\(acts.map { "\($0.title) \(String(describing: $0.backgroundColor))" }) leading=\(left.count)"
+        case "statusmenu":  // what the menu-bar item's own menu has, without opening it
+            func titles(_ m: NSMenu) -> String {
+                m.items.filter { !$0.isSeparatorItem }.map { i in
+                    i.title + (i.state == .on ? " [on]" : "") + (i.isEnabled ? "" : " [off]") + (i.submenu.map { " (" + titles($0) + ")" } ?? "")
+                }.joined(separator: ", ")
+            }
+            return titles(StatusMenu.build(full: true))
         case "sheet": Actions.newItem(); return "ok"
         case "menu":
             let path = line.dropFirst(5).components(separatedBy: "/")

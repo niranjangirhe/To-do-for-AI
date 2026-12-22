@@ -11,24 +11,13 @@ Tracked as to-do `td_r1088w`. Background: DESIGN.md §9, PLAN.md Phase 5–6.
 
 ## 1. What it looks like
 
-**Menu bar** (always there, the app's main surface):
+The approved look is in `docs/UI-DESIGN.md`. In short:
 
-```
- ✓ To-do for AI ───────────────────────────
-   ● Running · local · v0.4.0
-   Open list…                         ⌘O
-   Quick add…                         ⌘N
-   ───────────────────────────────────────
-   Agents ▸   ✓ Claude Code
-              ✓ Codex
-              ○ Antigravity (not installed)
-   Connection ▸ ● Local  ○ Remote…
-   ───────────────────────────────────────
-   Settings…                          ⌘,
-   Quit To-do for AI                  ⌘Q
-```
+**Menu bar** (always there): an icon with the number of to-dos that need you. A click opens a drawn panel: what needs you, what is running, Open To-do for AI, Quick Add, Agents and Server, Settings, Quit. "Agents and Server", or a right-click on the icon, opens a normal menu with everything else: status, agents on/off, Local/Remote, start/stop the server, updates.
 
-**Window** ("Open list…"): the existing web viewer in a `WKWebView`, the same pages as `todo open`. A Dock icon shows only while the window is open.
+**Window:** a native three-column window: a sidebar (Overview, the four groups, projects), the list, and the chosen to-do with its question and reply box, progress and notes for the agent. Double-click opens a to-do in its own window; swiping a row shows Copy and Done. The Dock icon and the main menu show only while a window is open.
+
+**Quick Add** (⌃⌥Space from any app, changeable or off in Settings) and **notifications** (only when an agent asks something; you can reply in the notification; off switch in Settings).
 
 **First run:** one screen: *"To-do for AI is set up"* with a check per step (data folder, server running, agents connected, `todo` command installed), and a button to open the list. Each step that needs a permission asks there, not by surprise later.
 
@@ -80,20 +69,30 @@ Each agent is pointed at **one stable path**: the CLI link (D4), e.g. `/usr/loca
 - **Fallback** if the user declines: `~/.local/bin/todo` plus a line added to `~/.zprofile`. The app says so plainly.
 - Existing dev installs (`make install` → `~/.local/bin/todo`) are detected and replaced with a link, so there is **one binary per machine** (see B2).
 
-### D5. The window: **WKWebView + the one-time sign-in link**
+### D5. The window: **native SwiftUI over the REST API** (changed 2026-12; was a `WKWebView` with the web viewer)
 
-The app runs `POST /api/v1/auth/link` with the token (as `todo open` does), loads the returned link in its web view, and the session cookie lives in the app's own web data store. Works the same in Remote mode with the remote token. Links in context Markdown open in the default browser, not inside the app.
+The web view felt like a web page: swiping sideways went "back", clicks needed care, and nothing followed the system's look. The window is now drawn by the app and talks to the same REST API as every other client.
+
+- **Address and token** come from `config.toml` in the data folder that `todo status --json` reports, for Local and Remote. They are read again when the mode changes and when the server answers 401. The app never logs them, and follows redirects only on the same host.
+- **Live updates** come from `/api/v1/events` (SSE), reconnecting with growing pauses. There is **no polling**: an online database (Neon) could never go to sleep. The app fetches again when its window comes to the front.
+- **Offline:** when a shared list can't be reached, the last copy stays on screen under a bar that says so, and changes are off until it reconnects.
+- **One store** (`ListStore`) feeds the window, the panel, the count and the notifications. Marking something done shows at once and can be undone (toast, ⌘Z).
+- **AppKit owns the app** (`Main.swift`, `Windows.swift`, `MainMenu.swift`, `StatusItem.swift`); SwiftUI draws what is inside the windows. SwiftUI's own `MenuBarExtra` and `Window` scenes can't do the count, the right-click menu, or "Dock icon only while a window is open".
+- **Liquid Glass** is used on macOS 26; 14 and 15 get system materials in the same layout. Building needs the macOS 26 SDK (the build script checks).
+- **"Open List in Browser"** still opens the web viewer with a one-time sign-in link.
+- **Uninstall** still removes the web data of older versions.
 
 ### D6. Building without full Xcode: **SwiftPM + a build script**
 
 Only the Command Line Tools are installed, and that's enough:
 - `apps/mac/` holds a Swift package (`Package.swift`, `Sources/TodoForAI/…`).
 - `scripts/build-mac-app.sh` (run by `make mac-app`): builds the web viewer and a **universal** `todo` (arm64 + amd64 via `lipo`), builds the Swift app, assembles `To-do for AI.app` (Info.plist, LaunchAgent plist, icon, binary), signs it, makes the `.dmg`, and (with credentials) notarizes it with `xcrun notarytool` and staples it.
+- The package has two parts: `TodoCore` (API client, groups, wording, Markdown, forms; no UI) and the app. `scripts/test-mac-app.sh` tests `TodoCore`; with `TODO_TEST_HOME=<data folder of a test server>` it also runs a round against that server.
 - No `.xcodeproj` to maintain; CI can build it on a macOS runner.
 
 ### D7. Minimum macOS: **14 (Sonoma)**
 
-`SMAppService` and `MenuBarExtra` need 13; 14 adds `@Observable` and the newer settings APIs, which keeps the Swift code small. 14+ covers most active Macs.
+`SMAppService` needs 13; 14 adds `@Observable` and the newer settings APIs, which keeps the Swift code small. 14+ covers most active Macs.
 
 ### D8. Updates: **Sparkle**, added in the release step
 
@@ -125,6 +124,10 @@ macOS removes the login item when the app is gone, but not the CLI link or agent
 ### B6. Agent config files change format
 **Solution:** `todo setup --status` checks the entry is still there and readable; the Agents menu shows a warning with a "Fix" action. Golden-file tests for each format.
 
+### B7. A second copy of the app, for development, next to the real one
+The launchd service, Login Items, the CLI link, agent configs and updates belong to the user's account, not to a data folder, so a test copy could take them over.
+**Solution:** when `TODO_FOR_AI_HOME` is set, the app is a *side-by-side copy* (`Instance.isSideBySide`): it leaves all of those alone, says so in Settings, starts its own `todo serve`, and has the global shortcut off. Start the executable directly with that variable (not with `open`), from a copy with another bundle ID and no `Contents/Library/LaunchAgents`. Debug builds of such a copy also read test commands from `debug.cmd` in their data folder (`DebugDriver.swift`); release builds don't contain this.
+
 ---
 
 ## 4. Build order
@@ -144,6 +147,9 @@ macOS removes the login item when the app is gone, but not the CLI link or agent
    Notes: ad-hoc builds skip the hardened runtime, because its library validation refuses Sparkle.framework when nothing has a team ID (the app crashed at launch). v0.1.0 has no Sparkle, so its users update by hand once.
    Left: the `SPARKLE_PRIVATE_KEY` repository secret (the user sets it), the first tag-built release, and Developer ID signing + notarization (decided 2026-12-20: stay ad-hoc until there is a Developer ID).
 8. **Manual test** on a clean macOS user account: install → reboot → server up → each agent saves and pulls → Remote mode → uninstall.
+
+9. ✅ **Native redesign** (`td_2c88hf`, D5): the window, menu-bar panel, Quick Add, notifications, main menu and shortcuts from `docs/UI-DESIGN.md`. The notes above about the web view, the `Window` scene and Quick Add on ⌘N describe the versions before it (⌘N is now New To-do; Quick Add is ⇧⌘N and ⌃⌥Space).
+   Notes: swipe actions, search and the toolbar are SwiftUI's own; `TableTuning` turns off the list's system highlight and sticky headings, which SwiftUI has no setting for. Not tried yet: macOS 14 and 15, and a notification on a signed build.
 
 Steps 1–2 are plain Go and useful on their own (CLI users, Windows later).
 

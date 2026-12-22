@@ -125,6 +125,12 @@ final class ListStore {
         }
     }
 
+    /// The shared list can't be reached, but there is a copy from before: it
+    /// stays on screen, without changes.
+    var isOffline: Bool { phase == .unreachable && loadedAt != nil }
+    var showsList: Bool { phase == .ready || isOffline }
+    private(set) var loadedAt: Date?
+
     /// False until the chosen view has been fetched once.
     var isLoaded: Bool {
         if isSearching { return resultIDs != nil }
@@ -153,8 +159,8 @@ final class ListStore {
             let endpoint = try ConfigFile.endpoint(dataFolder: status.dataFolder)
             if endpoint != api?.endpoint || phase == .stopped {
                 connect(endpoint)
-            } else if phase != .ready, phase != .loading, phase != .signedOut {
-                refresh()  // it answers again
+            } else if status.running ? ![.ready, .loading, .signedOut].contains(phase) : phase == .ready {
+                refresh()  // it answers again, or no longer does
             }
         } catch {
             disconnect()
@@ -172,7 +178,7 @@ final class ListStore {
         if !sameList {
             // Another list: nothing here belongs to it.
             rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; resultIDs = nil
-            details = [:]; live = [:]; projects = []; me = ""
+            details = [:]; live = [:]; projects = []; me = ""; loadedAt = nil
             selection = nil
             scope = .overview
             undoManager.removeAllActions()
@@ -233,12 +239,12 @@ final class ListStore {
 
     /// Try Again on the stopped and disconnected screens.
     func retry() {
-        if phase != .stopped { phase = .loading }
+        if phase != .stopped, !isOffline { phase = .loading }
         failures = 0
         let api = api
         Task {
             await AppState.shared.refresh()
-            if phase == .loading, api != nil, self.api != nil { refresh() }
+            if phase == .loading || isOffline, api != nil, self.api != nil { refresh() }
         }
     }
 
@@ -305,6 +311,7 @@ final class ListStore {
             live = progress
             changeCount += 1
             failures = 0
+            loadedAt = .now
             phase = .ready
             if case .project(let id, _) = self.scope, !p.contains(where: { $0.id == id }) { self.scope = .overview }
             fixSelection()

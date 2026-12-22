@@ -56,7 +56,9 @@ final class FloatingPanel: NSObject, NSWindowDelegate {
         p.isReleasedWhenClosed = false
         p.animationBehavior = .utilityWindow
         p.delegate = self
-        let host = NSHostingView(rootView: makeContent())
+        let host = NSHostingView(rootView: makeContent().onGeometryChange(for: CGSize.self, of: \.size) { [weak self] in
+            self?.resize(to: $0)
+        })
         host.sizingOptions = [.intrinsicContentSize]
         host.setFrameSize(host.fittingSize)
         p.contentView = host
@@ -64,7 +66,6 @@ final class FloatingPanel: NSObject, NSWindowDelegate {
         p.setFrameTopLeftPoint(topLeft)
         panel?.close()
         panel = p
-        host.postsFrameChangedNotifications = true
         p.makeKeyAndOrderFront(nil)
         clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.close() }
@@ -72,9 +73,9 @@ final class FloatingPanel: NSObject, NSWindowDelegate {
     }
 
     /// The content grows and shrinks downwards.
-    func windowDidResize(_ notification: Notification) {
-        guard let p = panel, p.frame.maxY != topLeft.y || p.frame.minX != topLeft.x else { return }
-        p.setFrameTopLeftPoint(topLeft)
+    private func resize(to size: CGSize) {
+        guard let p = panel, size.height > 0, p.frame.size != size else { return }
+        p.setFrame(NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height), display: true)
         p.invalidateShadow()
     }
 
