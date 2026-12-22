@@ -297,3 +297,57 @@ func TestRelativePathRefused(t *testing.T) {
 		t.Fatal("want error for relative path")
 	}
 }
+
+func TestAntigravityIDEHasItsOwnConfig(t *testing.T) {
+	e, home := testEnv(t)
+	agPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	idePath := filepath.Join(home, ".gemini", "antigravity-ide", "mcp_config.json")
+	write(t, agPath, `{}`)
+	write(t, idePath, `{}`)
+
+	if _, err := e.Setup(AntigravityIDE, todoBin, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, idePath), `"antigravity-ide"`) {
+		t.Fatalf("IDE config: %s", read(t, idePath))
+	}
+	if strings.Contains(read(t, agPath), ServerName) {
+		t.Fatal("setting up the IDE changed Antigravity's config")
+	}
+	st, _ := e.Status(Antigravity)
+	if st.Configured {
+		t.Fatal("Antigravity reported as set up")
+	}
+}
+
+func TestWindowsAppFolders(t *testing.T) {
+	e, home := testEnv(t)
+	// Antigravity and Antigravity IDE as their Windows installers lay them
+	// out under %LOCALAPPDATA%\Programs, with no data folders yet.
+	write(t, filepath.Join(home, "Applications", "antigravity", "Antigravity.exe"), "")
+	write(t, filepath.Join(home, "Applications", "Antigravity IDE", "Antigravity IDE.exe"), "")
+	for _, id := range []string{Antigravity, AntigravityIDE} {
+		if st, _ := e.Status(id); !st.Installed {
+			t.Errorf("%s not detected: %+v", id, st)
+		}
+	}
+}
+
+func TestLookPathFindsWindowsShims(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows command shims")
+	}
+	appData := t.TempDir()
+	t.Setenv("APPDATA", appData)
+	t.Setenv("PATH", "")
+	// npm makes codex.ps1 and codex.cmd; only the .cmd can be started.
+	write(t, filepath.Join(appData, "npm", "codex.ps1"), "")
+	write(t, filepath.Join(appData, "npm", "codex.cmd"), "@echo off")
+	got, err := lookPath(t.TempDir())("codex")
+	if err != nil || !strings.EqualFold(filepath.Base(got), "codex.cmd") {
+		t.Fatalf("lookPath = %q, %v; want codex.cmd", got, err)
+	}
+	if _, err := lookPath(t.TempDir())("nothere"); err == nil {
+		t.Fatal("found a command that doesn't exist")
+	}
+}

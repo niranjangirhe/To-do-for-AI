@@ -209,10 +209,11 @@ func startServerInBackground(home string) error {
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.Env = os.Environ()
 	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	started, err := startDetached(cmd)
+	if err != nil {
 		return err
 	}
-	return cmd.Process.Release()
+	return started.Process.Release()
 }
 
 // openServerLog opens logs/server.log in the data folder for appending.

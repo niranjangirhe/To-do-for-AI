@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -27,13 +28,14 @@ const BackupSuffix = ".todo-for-ai.bak"
 
 // Agent IDs.
 const (
-	ClaudeCode  = "claude-code"
-	Codex       = "codex"
-	Antigravity = "antigravity"
+	ClaudeCode     = "claude-code"
+	Codex          = "codex"
+	Antigravity    = "antigravity"
+	AntigravityIDE = "antigravity-ide"
 )
 
 // IDs lists the supported agents in display order.
-var IDs = []string{ClaudeCode, Codex, Antigravity}
+var IDs = []string{ClaudeCode, Codex, Antigravity, AntigravityIDE}
 
 // DisplayName is the agent's name for people.
 func DisplayName(id string) string {
@@ -44,6 +46,8 @@ func DisplayName(id string) string {
 		return "Codex"
 	case Antigravity:
 		return "Antigravity"
+	case AntigravityIDE:
+		return "Antigravity IDE"
 	}
 	return id
 }
@@ -69,7 +73,7 @@ func Default() (Env, error) {
 
 func (e Env) withDefaults() Env {
 	if e.AppDirs == nil {
-		e.AppDirs = []string{"/Applications", filepath.Join(e.HomeDir, "Applications")}
+		e.AppDirs = defaultAppDirs(e.HomeDir)
 	}
 	if e.Getenv == nil {
 		e.Getenv = os.Getenv
@@ -88,32 +92,87 @@ func (e Env) withDefaults() Env {
 	return e
 }
 
-// lookPath finds a command on PATH, then in the usual install folders. Apps
+// defaultAppDirs are where desktop apps are installed: .app bundles on
+// macOS; per-user (%LOCALAPPDATA%\Programs) and per-machine folders on
+// Windows.
+func defaultAppDirs(home string) []string {
+	if runtime.GOOS == "windows" {
+		var dirs []string
+		for _, d := range []string{
+			filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs"),
+			os.Getenv("ProgramFiles"),
+		} {
+			if filepath.IsAbs(d) {
+				dirs = append(dirs, d)
+			}
+		}
+		return dirs
+	}
+	return []string{"/Applications", filepath.Join(home, "Applications")}
+}
+
+// extraBinDirs are install folders that may be missing from PATH: apps
 // started from Finder get a minimal PATH without Homebrew or ~/.local/bin.
+// On Windows, GUI apps get the user PATH, but an install made after the app
+// started isn't on it yet.
+func extraBinDirs(home string) []string {
+	if runtime.GOOS == "windows" {
+		dirs := []string{filepath.Join(home, ".local", "bin")} // Claude Code's native installer
+		if a := os.Getenv("APPDATA"); a != "" {
+			dirs = append(dirs, filepath.Join(a, "npm")) // npm install -g
+		}
+		return dirs
+	}
+	return []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, ".claude", "local")}
+}
+
+// lookPath finds a command on PATH, then in extraBinDirs.
 func lookPath(home string) func(string) (string, error) {
 	return func(name string) (string, error) {
-		if p, err := exec.LookPath(name); err == nil {
+		if p, err := exec.LookPath(name); err == nil && runnable(p) {
 			return p, nil
 		}
-		for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, ".claude", "local")} {
-			p := filepath.Join(dir, name)
-			if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
-				return p, nil
+		for _, dir := range extraBinDirs(home) {
+			for _, cand := range candidates(filepath.Join(dir, name)) {
+				if st, err := os.Stat(cand); err == nil && !st.IsDir() && runnable(cand) && (runtime.GOOS == "windows" || st.Mode()&0o111 != 0) {
+					return cand, nil
+				}
 			}
 		}
 		return "", exec.ErrNotFound
 	}
 }
 
+// candidates are the file names a command can have: on Windows a program
+// or a batch shim (npm makes name.cmd next to name.ps1).
+func candidates(p string) []string {
+	if runtime.GOOS != "windows" {
+		return []string{p}
+	}
+	return []string{p + ".exe", p + ".cmd", p + ".bat"}
+}
+
+// runnable leaves out what exec.Command can't start on Windows, such as a
+// PowerShell script that PATHEXT lists before the .cmd shim.
+func runnable(p string) bool {
+	if runtime.GOOS != "windows" {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".exe", ".cmd", ".bat", ".com":
+		return true
+	}
+	return false
+}
+
 // toolPath is PATH for commands we run, such as `claude` (a Node script
-// that needs `node` on PATH). Apps started from Finder only get
-// /usr/bin:/bin:/usr/sbin:/sbin, so add the command's own folder and the
-// usual install folders.
+// that needs `node` on PATH): the command's own folder, the extra install
+// folders, then PATH (or the minimal macOS one when it's empty).
 func toolPath(home, cmdDir string) string {
-	dirs := []string{cmdDir, "/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin")}
+	dirs := append([]string{cmdDir}, extraBinDirs(home)...)
 	if p := os.Getenv("PATH"); p != "" {
 		dirs = append(dirs, p)
-	} else {
+	} else if runtime.GOOS != "windows" {
 		dirs = append(dirs, "/usr/bin:/bin:/usr/sbin:/sbin")
 	}
 	return strings.Join(dirs, string(os.PathListSeparator))
@@ -166,6 +225,10 @@ func (e Env) Status(id string) (Status, error) {
 	case Antigravity:
 		st.ConfigPath = e.antigravityConfig()
 		st.Installed = e.antigravityInstalled()
+		cur, err = readJSONEntry(st.ConfigPath)
+	case AntigravityIDE:
+		st.ConfigPath = e.antigravityIDEConfig()
+		st.Installed = e.antigravityIDEInstalled()
 		cur, err = readJSONEntry(st.ConfigPath)
 	default:
 		return st, fmt.Errorf("%q: %w", id, ErrUnknown)
@@ -227,7 +290,7 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 		return true, writeJSONEntry(st.ConfigPath, &want, true)
 	case Codex:
 		return true, writeCodexEntry(st.ConfigPath, &want)
-	case Antigravity:
+	case Antigravity, AntigravityIDE:
 		return true, writeJSONEntry(st.ConfigPath, &want, false)
 	}
 	return false, fmt.Errorf("%q: %w", id, ErrUnknown)
@@ -255,7 +318,7 @@ func (e Env) Remove(id string) (changed bool, err error) {
 		return true, writeJSONEntry(st.ConfigPath, nil, true)
 	case Codex:
 		return true, writeCodexEntry(st.ConfigPath, nil)
-	case Antigravity:
+	case Antigravity, AntigravityIDE:
 		return true, writeJSONEntry(st.ConfigPath, nil, false)
 	}
 	return false, fmt.Errorf("%q: %w", id, ErrUnknown)
@@ -268,10 +331,14 @@ func (e Env) exists(p string) bool {
 	return err == nil
 }
 
-func (e Env) appInstalled(name string) bool {
+// appInstalled reports whether any of the given app paths (relative to an
+// app folder) exists: "Name.app" on macOS, "Folder\Name.exe" on Windows.
+func (e Env) appInstalled(names ...string) bool {
 	for _, d := range e.AppDirs {
-		if e.exists(filepath.Join(d, name)) {
-			return true
+		for _, n := range names {
+			if e.exists(filepath.Join(d, n)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -333,7 +400,20 @@ func (e Env) antigravityConfig() string {
 }
 
 func (e Env) antigravityInstalled() bool {
-	return e.appInstalled("Antigravity.app") || e.exists(filepath.Join(e.HomeDir, ".gemini", "antigravity"))
+	return e.appInstalled("Antigravity.app", filepath.Join("antigravity", "Antigravity.exe")) ||
+		e.exists(filepath.Join(e.HomeDir, ".gemini", "antigravity"))
+}
+
+// Antigravity IDE is a separate app from Antigravity, with its own data
+// folder ~/.gemini/antigravity-ide/ holding its own mcp_config.json (found
+// on Windows, 2026-12-22; not yet confirmed with a save-and-pull test).
+func (e Env) antigravityIDEConfig() string {
+	return filepath.Join(e.HomeDir, ".gemini", "antigravity-ide", "mcp_config.json")
+}
+
+func (e Env) antigravityIDEInstalled() bool {
+	return e.appInstalled("Antigravity IDE.app", filepath.Join("Antigravity IDE", "Antigravity IDE.exe")) ||
+		e.exists(filepath.Join(e.HomeDir, ".gemini", "antigravity-ide"))
 }
 
 // --- file helpers ---

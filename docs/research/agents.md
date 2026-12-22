@@ -31,3 +31,14 @@ Checked by hand on macOS, 2026-12-20. `todo setup <agent>` writes these entries;
   ```
 - **Verified:** yes. With this entry Antigravity connected and cached our 9 tools and instructions in `~/.gemini/antigravity/mcp/todo-for-ai/`.
 - **Note:** use the stdio bridge, not `serverUrl` + `headers` (there are reports of the bearer header not being sent on the first request).
+
+## Windows
+
+Checked on Windows 11 (23H2), 2026-12-22. Config files are in the same places as on macOS, under `%USERPROFILE%`.
+
+- **Claude Code** 2.1.233: native installer puts `claude.exe` in `%USERPROFILE%\.local\bin`; an npm install gives `claude.cmd` in `%APPDATA%\npm`. Config `~/.claude.json`.
+- **Codex** (npm): `codex.cmd` and `codex.ps1` in `%APPDATA%\npm`. PATHEXT can make `codex.ps1` the first match, which `exec.Command` can't start, so detection only accepts `.exe`, `.cmd`, `.bat` and `.com`. Config `~/.codex/config.toml`.
+- **Antigravity** 2.41: installed in `%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe`; CLI `~/.gemini/bin/agy.exe`. Config `~/.gemini/config/mcp_config.json` (with the `.migrated` marker, as on macOS).
+- **Antigravity IDE** 2.10: a separate app, in `%LOCALAPPDATA%\Programs\Antigravity IDE\Antigravity IDE.exe`, with its own data folder `~/.gemini/antigravity-ide/` (chats, "brain", and its own `mcp_config.json`). Its code reads `mcp_config.json` relative to a data folder; which folder wasn't visible in the bundled code or logs, so `todo setup antigravity-ide` writes `~/.gemini/antigravity-ide/mcp_config.json`. **Not yet verified** with a save-and-pull test in the IDE.
+- **Job objects:** commands started by the Claude desktop app run in a job object that doesn't allow breakaway (and doesn't end its processes on close). A server started by `todo mcp` tries to leave the agent's job (`CREATE_BREAKAWAY_FROM_JOB`) and starts inside it when that's refused; the scheduled task (WINDOWS-APP-PLAN W2) avoids the case entirely.
+- **Verified:** detection of all four on a real install, and config formats. Save-and-pull sessions in Codex, Antigravity and Antigravity IDE on Windows still need a manual check.
