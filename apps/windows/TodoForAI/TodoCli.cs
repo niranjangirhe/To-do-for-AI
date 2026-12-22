@@ -38,7 +38,7 @@ public static class TodoCli
             if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
             var bundled = Path.Combine(AppContext.BaseDirectory, "todo.exe");
             if (File.Exists(bundled)) return bundled;
-            // bin\Debug\net10.0-windows\ → repository root
+            // bin\Debug\net10.0-windows…\ → repository root
             for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
             {
                 var dev = Path.Combine(dir.FullName, "dist", "windows", "todo.exe");
@@ -98,17 +98,6 @@ public static class TodoCli
             var w = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(bin))!, "todow.exe");
             return File.Exists(w) ? w : null;
         }
-    }
-
-    /// <summary>Adds a to-do (`todo add --json`) and returns its id.</summary>
-    public static async Task<string> Add(string title, string summary, string priority)
-    {
-        var args = new List<string> { "add", "--json", "--priority", priority };
-        if (summary.Length > 0) { args.Add("--summary"); args.Add(summary); }
-        args.Add("--");
-        args.Add(title);
-        using var doc = JsonDocument.Parse(await Run(args));
-        return doc.RootElement.GetProperty("item").GetProperty("id").GetString() ?? "";
     }
 
     public static async Task<InstallStatus> Status()

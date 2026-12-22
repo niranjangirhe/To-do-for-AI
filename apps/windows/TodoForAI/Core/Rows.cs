@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+
+namespace TodoForAI.Core;
+
+/// <summary>The icons, drawn by Glyph from the paths in IconPaths.</summary>
+public enum Icon
+{
+    None, Overview, Ask, Running, Ready, Done, Folder, Settings, Search, Plus, Copy, Check, Edit, More,
+    Menu, Back, Close, Minimize, Maximize, Restore, Info, Offline, Trash, Browser,
+}
+
+public enum NavKind { View, Project, NoProject, Separator }
+
+/// <summary>An entry in the navigation pane.</summary>
+public sealed class NavEntry : Observable
+{
+    public NavKind Kind { get; init; }
+    public Group? Group { get; init; }
+    public string? ProjectId { get; init; }
+    public Icon Icon { get; init; }
+    public bool IsSeparator => Kind == NavKind.Separator;
+    /// <summary>For the icon's colour: "NeedsYou", "Running", … or "".</summary>
+    public string Tone => Group?.ToString() ?? "";
+
+    public string Label { get; private set; } = "";
+    public string Count { get; private set; } = "";
+    public string ReadAs => Count.Length > 0 ? $"{Label}, {Count}" : Label;
+
+    public NavEntry() { }
+    public NavEntry(string label) => Label = label;
+
+    public void Show(string label, int count)
+    {
+        var c = count > 0 ? count.ToString() : "";
+        if (label == Label && c == Count) return;
+        (Label, Count) = (label, c);
+        RaiseAll();
+    }
+
+    /// <summary>What a screen reader and type-to-select use.</summary>
+    public override string ToString() => ReadAs;
+}
+
+/// <summary>One line of the list: a group's heading, or a to-do.</summary>
+public abstract class ListEntry : Observable
+{
+    public abstract bool IsHeader { get; }
+    /// <summary>What a screen reader says for the line.</summary>
+    public abstract string ReadAs { get; }
+}
+
+public sealed class HeaderRow(string label) : ListEntry
+{
+    public string Label { get; } = label;
+    public override bool IsHeader => true;
+    public override string ReadAs => Label;
+    public override string ToString() => Label;
+}
+
+public sealed class ItemRow(string id) : ListEntry
+{
+    public override bool IsHeader => false;
+    public string Id { get; } = id;
+    public string Title { get; private set; } = "";
+    public string Summary { get; private set; } = "";
+    public string Status { get; private set; } = "";
+    public string When { get; private set; } = "";
+    public string Handoff { get; private set; } = "";
+    public Group Group { get; private set; }
+    /// <summary>For the status line's colour: the group's name.</summary>
+    public string Tone => Group.ToString();
+    public Icon Icon => GroupIcon(Group);
+    public bool IsDone => Group == Group.Done;
+    public bool HasSummary => Summary.Length > 0;
+    public bool IsHandoff => Handoff.Length > 0;
+    public string CheckLabel => (IsDone ? "Mark as not done: " : "Mark as done: ") + Title;
+    public override string ReadAs => string.Join(", ", Parts());
+
+    IEnumerable<string> Parts()
+    {
+        yield return Title;
+        yield return Wording.GroupName(Group);
+        if (Status != Wording.GroupName(Group)) yield return Status;
+        if (IsHandoff) yield return Handoff;
+        yield return When;
+    }
+
+    public static Icon GroupIcon(Group g) => g switch
+    {
+        Group.NeedsYou => Icon.Ask,
+        Group.Running => Icon.Running,
+        Group.Done => Icon.Done,
+        _ => Icon.Ready,
+    };
+
+    public void Show(string title, string summary, Group group, string status, string when, string handoff)
+    {
+        if ((title, summary, group, status, when, handoff) == (Title, Summary, Group, Status, When, Handoff)) return;
+        (Title, Summary, Group, Status, When, Handoff) = (title, summary, group, status, when, handoff);
+        RaiseAll();
+    }
+
+    public override string ToString() => Title;
+}

@@ -54,6 +54,8 @@ public sealed class AppState
     /// clear it, and the app would start the server again (the Mac app's
     /// 0.2 fix).</summary>
     DateTime? userStoppedAt;
+    /// <summary>The server is off because the user stopped it here.</summary>
+    public bool StoppedByUser => userStoppedAt != null;
     /// <summary>The todo command's copy was refreshed this launch.</summary>
     bool cliRefreshed;
 
@@ -402,6 +404,8 @@ public sealed class AppState
             return problems;
         }
         AppSettings.Remove();
+        Notifications.Unregister();
+        Hub.RemoveOldWebData();
         if (!Updater.RemoveAppAfterQuit())
             Note("Removed. This is a build folder, not the installed app: delete it yourself.");
         System.Windows.Application.Current.Shutdown();

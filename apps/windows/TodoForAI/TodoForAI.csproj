@@ -5,7 +5,10 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The Windows version in the name brings the notification API
+         (Notifications.cs); the app still starts on Windows 10 1809. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <!-- Only for the tray icon (NotifyIcon); WPF has none of its own. -->
     <UseWindowsForms>true</UseWindowsForms>
@@ -27,12 +30,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="AppIcon.ico" />
+    <!-- Windows reads a notification's icon from a file. -->
+    <Content Include="NotificationIcon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Program.Main runs Velopack's hooks before WPF starts, so App.xaml is

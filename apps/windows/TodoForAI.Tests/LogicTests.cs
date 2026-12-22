@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.Globalization;
+using System.Linq;
+using TodoForAI.Core;
+using static TodoForAI.Tests.Program;
+
+namespace TodoForAI.Tests;
+
+static class LogicTests
+{
+    static readonly Author Claude = new("agent", "claude-code");
+    static readonly Author Codex = new("agent", "codex");
+    static readonly Author Person = new("human", "sam");
+
+    public static void All()
+    {
+        Config();
+        Sse();
+        Words();
+        Questions();
+        Times();
+        Md();
+        Icons();
+        Sync();
+        Screens();
+        Toasts();
+        Layouts();
+    }
+
+    static void Toasts()
+    {
+        var ask = new Ask("td_a&b", "Claude \"Code\" is asking", "Fix <b>this</b> & that \u0001\uD800 😀?");
+        var x = System.Xml.Linq.XElement.Parse(ToastText.Question(ask));
+        Same(string.Join("|", x.Descendants("text").Select(t => t.Value)), "Claude \"Code\" is asking|Fix <b>this</b> & that  😀?");
+        Same(ToastText.Parse((string)x.Attribute("launch")!), new ToastCommand("open", "td_a&b"));
+        var send = x.Descendants("action").Single();
+        Same(ToastText.Parse((string)send.Attribute("arguments")!), new ToastCommand("reply", "td_a&b"));
+        Same((string?)send.Attribute("hint-inputId"), (string?)x.Descendants("input").Single().Attribute("id"));
+        Same(ToastText.Parse((string)System.Xml.Linq.XElement.Parse(ToastText.Answered("td_1", "T")).Descendants("action").Single().Attribute("arguments")!), new ToastCommand("copy", "td_1"));
+        foreach (var bad in new[] { "", "action=run&item=x", "action=open", "item=x", "&&=" }) Check(ToastText.Parse(bad) == null, bad);
+        // Cut between the halves of an emoji would be no XML.
+        for (var i = 395; i < 403; i++)
+            System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Text = new string('x', i) + "😀😀😀😀" }));
+    }
+
+    static void Layouts()
+    {
+        Check(Layout.For(520).Narrow && Layout.For(719).Narrow);
+        var last = 0.0;
+        for (double w = Layout.NarrowBelow; w < 2600; w += 7)
+        {
+            var l = Layout.For(w);
+            var detail = w - l.NavWidth - l.ListWidth;
+            // Copy prompt, Mark as not done, Edit, More and New to-do.
+            Check(w - l.NavWidth >= (l.Labels ? 700 : 480), $"commands at {w}");
+            if (detail < 370) Check(false, $"to-do {detail} wide at {w}");
+            last = detail;
+        }
+        Check(last > 1000);
+    }
+
+    static void Config()
+    {
+        var local = ServerConfig.Parse("# To-do for AI settings.\r\n\r\nmode = \"local\"\r\nport = 48102\r\ntoken = \"tfa_ab\"\r\nuser_name = \"Jane \\\"J\\\" D\\u00f6\"\r\n");
+        Same(local, new Endpoint("http://127.0.0.1:48102", "tfa_ab", true));
+        Same(ServerConfig.ParseToml("user_name = \"Jane \\\"J\\\" D\\u00f6\\\\\"")["user_name"], "Jane \"J\" Dö\\");
+        Same(ServerConfig.Parse("\uFEFFmode = \"remote\"\nport = 47821\ntoken = \"a\"\nserver_url = 'https://todo.example.com/' # shared\nremote_token = \"r=#1\"\n"),
+            new Endpoint("https://todo.example.com", "r=#1", false));
+        Same(ServerConfig.Parse("token = \"x\""), new Endpoint("http://127.0.0.1:47821", "x", true));
+        Check(ServerConfig.Parse("mode = \"local\"") == null);
+        Check(ServerConfig.Parse("mode = \"remote\"\nserver_url = \"file:///c:/x\"") == null);
+        Same(ServerConfig.Parse("token = \"x\"\n[other]\ntoken = \"y\"")!.Token, "x");
+        Same(ServerConfig.Parse("port = 48_102 # test\ntoken = \"x\"")!.BaseUrl, "http://127.0.0.1:48102");
+        Check(!local!.ToString().Contains("tfa_"), "the token must not be in ToString");
+        Check(ServerConfig.Load("/nowhere") == null);
+    }
+
+    static void Sse()
+    {
+        var p = new SseParser();
+        var got = "retry: 2000\n: connected\n\nevent: change\ndata: {\"a\":1}\n\n: ping\n\ndata: one\ndata: two\n\n"
+            .Split('\n').Select(p.Line).OfType<SseEvent>().ToList();
+        Same(got.Count, 2);
+        Same(got[0], new SseEvent("change", "{\"a\":1}"));
+        Same(got[1], new SseEvent("message", "one\ntwo"));
+    }
+
+    static void Words()
+    {
+        Same(Wording.GroupOf("blocked"), Group.NeedsYou);
+        Same(Wording.GroupOf("picked_up"), Group.Running);
+        Same(Wording.GroupOf("in_progress"), Group.Running);
+        Same(Wording.GroupOf("open"), Group.Ready);
+        Same(Wording.GroupOf("cancelled"), Group.Done);
+        Same(Wording.StatusName("cancelled"), "Cancelled");
+        Same(Wording.Prompt("td_abc"), "Start the to-do td_abc");
+        Same(Wording.AgentName("claude-code"), "Claude Code");
+        Same(Wording.AgentName("my_bot-two"), "My bot two");
+        Same(Wording.ForName("codex", "sam"), "Codex");
+        Same(Wording.ForName("Sam", "sam"), "Me");
+        Same(Wording.ForName("Priya", "sam"), "Priya");
+        Same(Wording.ForName(" ", "sam"), null);
+        Same(Wording.AuthorName(Person, "sam"), "You");
+        Same(FormModel.Sentence("is 250 characters; the limit is 200. Shorten it and retry"), "This is 250 characters; the limit is 200. Shorten it and retry.");
+        Same(FormModel.Sentence("at most 20 tags"), "At most 20 tags.");
+        foreach (var (step, note, want) in new[]
+        {
+            ("created", "", "Created this to-do"), ("pulled", "", "Started"), ("picked up", "", "Picked up"),
+            ("done", "x", "Marked as done"), ("answer", "Yes", "Answered"), ("status", "in_progress → blocked", "Asked for you"),
+            ("status", "done → open", "Moved to ready to start"), ("converted", "todo → handoff", "Turned into a handoff"),
+            ("converted", "handoff → todo", "Turned into a to-do"), ("Tests pass", "", "Tests pass"),
+        }) Same(Wording.StepText(E(Claude, step, note)), want);
+        Same(Wording.StepNote(E(Claude, "status", "a → b")), null);
+        Same(Wording.StepNote(E(Person, "done", Wording.DoneNote)), null);
+        Same(Wording.StepNote(E(Claude, "done", "In main.")), "In main.");
+        Same(Wording.StepNote(E(Person, "answer", " Yes ")), "Yes");
+    }
+
+    static ProgressEntry E(Author a, string step, string? note = null) => new(DateTimeOffset.UnixEpoch, a, step, note);
+
+    static Item I(string status, params ProgressEntry[] progress) => new("td_1", "todo", "T", null, null, status, "normal", null, null, null,
+        Claude, Claude, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, null, [.. progress]);
+
+    static void Questions()
+    {
+        // The server adds a status step after the question.
+        var asked = I("blocked", E(Claude, "created"), E(Claude, "pulled"), E(Claude, "Shared", "Right to build?"), E(Claude, "status", "in_progress → blocked"));
+        Same(Wording.QuestionText(Wording.Question(asked.Progress)!), "Right to build?");
+        Same(Wording.LastStep(asked.Progress)!.Step, "Shared");
+        Same(Wording.AskingTitle(asked), "Claude Code is asking");
+        // The step is the question when it has no note.
+        Same(Wording.QuestionText(Wording.Question(I("blocked", E(Codex, "Which port?")).Progress)!), "Which port?");
+        // The user's answer isn't a question; the agent's step before it is.
+        var answered = I("blocked", E(Claude, "Shared", "Right?"), E(Person, "answer", "Yes"), E(Claude, "status", "open → blocked"));
+        Same(Wording.QuestionText(Wording.Question(answered.Progress)!), "Right?");
+        // No step at all.
+        var silent = I("blocked", E(Codex, "created"), E(Codex, "status", "open → blocked"));
+        Check(Wording.Question(silent.Progress) == null);
+        Same(Wording.AskingTitle(silent), "Codex needs you");
+        Same(Wording.AskingTitle(I("blocked", E(Person, "created")) with { CreatedBy = Person, UpdatedBy = Person }), "This needs you");
+        // Answered: open, with the answer newest.
+        Check(Wording.IsAnswered(I("open", E(Claude, "Shared", "Right?"), E(Person, "answer", "Yes"), E(Person, "status", "blocked → open"))));
+        Check(!Wording.IsAnswered(I("open", E(Person, "answer", "Yes"), E(Claude, "Read it"))));
+        Check(!Wording.IsAnswered(answered));
+        var row = new ItemSummary("td_1", "todo", "T", "", null, "open", "normal", DateTimeOffset.UnixEpoch);
+        Same(Wording.RowStatus(row, "open", null, false), "Not started");
+        Same(Wording.RowStatus(row with { Steps = 2 }, "open", null, false), "Started earlier");
+        Same(Wording.RowStatus(row, "blocked", asked.Progress, false), "Shared");
+        Same(Wording.RowStatus(row, "blocked", null, false), "Needs you");
+        Same(Wording.RowStatus(row, "in_progress", [E(Claude, "pulled")], false), "Started");
+        Same(Wording.RowStatus(row, "cancelled", null, false), "Cancelled");
+        var d = new DetailModel("td_1");
+        d.Show(asked, "blocked", "sam", DateTimeOffset.UnixEpoch);
+        Same(d.Meta, "Needs you, Claude Code, No project");
+        Same(d.Steps.Count, 4);
+        Same(d.Steps[0].What, "Asked for you");
+        Check(d.Steps[0].IsNewest && !d.Steps[1].IsNewest);
+        d.Show(I("open", E(Claude, "created")) with { Kind = "handoff", For = "codex", Project = new("p", "app") }, "open", "sam", DateTimeOffset.UnixEpoch);
+        Same(d.Meta, "Ready to start, Handoff for Codex, app");
+        d.Show(I("open", E(Claude, "created")), "open", "sam", DateTimeOffset.UnixEpoch);
+        Same(d.Meta, "Ready to start, Any agent, No project");
+        Same(d.Steps.Count, 1);
+    }
+
+    static void Times()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-GB");
+        var now = new DateTimeOffset(new DateTime(2026, 12, 22, 15, 0, 0, DateTimeKind.Local));
+        Same(Wording.When(now.AddSeconds(5), now), "Just now"); // the server's clock is ahead
+        Same(Wording.When(now.AddMinutes(-5), now), "5 min ago");
+        Same(Wording.When(now.AddMinutes(-59.9), now), "59 min ago");
+        Same(Wording.When(now.AddHours(-3), now), "3 h ago");
+        Same(Wording.When(now.AddHours(-16), now), "Yesterday");
+        Same(Wording.When(now.AddDays(-2), now), "2 days ago");
+        Same(Wording.When(now.AddDays(-60), now), "23 Oct");
+        Same(Wording.StepWhen(now.AddMinutes(-40), now), "40 min ago");
+        Same(Wording.StepWhen(now.AddHours(-4), now), "11:00");
+        Same(Wording.StepWhen(now.AddHours(-26), now), "Yesterday");
+    }
+
+    static void Md()
+    {
+        var b = Markdown.Parse("# Goal\r\n\r\nSome **bold** and\r\nmore `code`.\r\n\r\n- one\r\n  - two\r\n3. three\r\n- [x] did\r\n\r\n```sh\r\ntodo # not a heading\r\n```\r\n<script>alert(1)</script>\r\n---\r\n> said");
+        Same(string.Join(" ", b.Select(x => x.Kind)), "Heading Paragraph Item Item Item Item Code Paragraph Rule Quote");
+        Same(string.Concat(b[1].Spans.Select(s => s.Text)), "Some bold and more code.");
+        Check(b[1].Spans.Single(s => s.Bold).Text == "bold" && b[1].Spans.Single(s => s.Code).Text == "code");
+        Same(b[3].Level, 1);
+        Same(b[4].Marker, "3.");
+        Same(b[5].Marker, "☑");
+        Same(b[6].Spans[0].Text, "todo # not a heading");
+        Same(b[7].Spans[0].Text, "<script>alert(1)</script>");
+        var s = Markdown.Spans("see [docs](https://a.example/x) or [bad](javascript:alert(1)) at https://b.example/y. End");
+        Same(string.Join("|", s.Where(x => x.Link != null).Select(x => x.Link)), "https://a.example/x|https://b.example/y");
+        Same(string.Concat(s.Select(x => x.Text)), "see docs or [bad](javascript:alert(1)) at https://b.example/y. End");
+        Same(Markdown.SafeLink("file:///c:/windows/system32/calc.exe"), null);
+        Same(Markdown.SafeLink("ms-settings:"), null);
+        Same(string.Concat(Markdown.Spans("snake_case_name and 2*3*4 and *it*").Select(x => x.Text)), "snake_case_name and 2*3*4 and it");
+        Check(Markdown.Spans("***x*** ** ** [a](").Count > 0);
+        Same(string.Concat(Markdown.Spans("**a *b* c**").Select(x => x.Text)), "a b c");
+        Same(Markdown.Parse("").Count, 0);
+        // Odd text must neither crash nor hang.
+        var random = new Random(7);
+        const string odd = "*_`[]()#>-| \n\tabc1.!\\h";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 400; i++)
+            Markdown.Parse(new string(Enumerable.Range(0, 300).Select(_ => odd[random.Next(odd.Length)]).ToArray()));
+        Markdown.Parse(new string('*', 60000));
+        Markdown.Parse(string.Concat(Enumerable.Repeat("[a](", 15000)));
+        Check(clock.Elapsed < TimeSpan.FromSeconds(6), clock.Elapsed.ToString());
+    }
+
+    static void Icons()
+    {
+        foreach (var icon in Enum.GetValues<Icon>().Where(i => i != Icon.None))
+        {
+            var ok = PathReader.IsValid(IconPaths.Of(icon), out var why);
+            Check(ok, $"{icon}: {why}");
+        }
+    }
+
+    static void Sync()
+    {
+        var random = new Random(3);
+        var pool = Enumerable.Range(0, 12).Select(i => "row" + i).ToList();
+        var have = new ObservableCollection<string>();
+        for (var i = 0; i < 500; i++)
+        {
+            var want = pool.OrderBy(_ => random.Next()).Take(random.Next(13)).ToList();
+            Lists.Sync(have, want);
+            if (!have.SequenceEqual(want)) { Check(false, "sync " + i); return; }
+        }
+        var events = 0;
+        have.CollectionChanged += (_, _) => events++;
+        Lists.Sync(have, have.ToList());
+        Same(events, 0);
+    }
+
+    static void Screens()
+    {
+        var running = new ServerInfo(true, true, true, false, false, null);
+        var off = running with { Running = false };
+        var shared = running with { IsLocal = false };
+        Same(MainModel.Decide(StoreState.Ready, true, true, running), Screen.List);
+        Same(MainModel.Decide(StoreState.Ready, true, false, running), Screen.Empty);
+        Same(MainModel.Decide(StoreState.Loading, false, false, off), Screen.Loading);
+        Same(MainModel.Decide(StoreState.Loading, false, false, off with { StoppedByUser = true }), Screen.Stopped);
+        Same(MainModel.Decide(StoreState.Unreachable, false, false, off with { Known = false }), Screen.Loading);
+        Same(MainModel.Decide(StoreState.Unreachable, true, true, off), Screen.Stopped);
+        Same(MainModel.Decide(StoreState.Unreachable, true, true, off with { Busy = true }), Screen.Loading);
+        Same(MainModel.Decide(StoreState.Unreachable, false, false, shared), Screen.Disconnected);
+        Same(MainModel.Decide(StoreState.Unreachable, true, true, shared), Screen.List);
+        Same(MainModel.Decide(StoreState.SignInFailed, true, true, shared), Screen.SignIn);
+        Same(MainModel.Decide(StoreState.Failed, false, false, running), Screen.Failed);
+    }
+}
+
+/// <summary>Reads WPF's path syntax strictly: letters, and as many numbers as
+/// each takes, all separated by spaces.</summary>
+static class PathReader
+{
+    public static bool IsValid(string path, out string why)
+    {
+        var takes = new Dictionary<string, int> { ["M"] = 2, ["L"] = 2, ["H"] = 1, ["V"] = 1, ["A"] = 7, ["Z"] = 0 };
+        why = "empty";
+        if (path.Length == 0) return false;
+        var tokens = new Queue<string>(System.Text.RegularExpressions.Regex.Matches(path, @"[A-Z]|[^\sA-Z]+").Select(m => m.Value));
+        var first = true;
+        while (tokens.Count > 0)
+        {
+            var command = tokens.Dequeue();
+            why = "at " + command;
+            if (!takes.TryGetValue(command, out var n) || (first && command != "M")) return false;
+            first = false;
+            for (var i = 0; i < n; i++)
+            {
+                if (tokens.Count == 0 || !double.TryParse(tokens.Dequeue(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return false;
+                if (command == "A" && i is 3 or 4 && v is not (0 or 1)) return false;
+                if (command != "A" && v is < 0 or > 24) return false;
+            }
+        }
+        return true;
+    }
+}
