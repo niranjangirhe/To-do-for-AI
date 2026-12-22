@@ -1,0 +1,179 @@
+# Windows App: Build Plan (draft for review)
+
+**Status:** 2026-12-22. Decided by the user: Q1 WPF + .NET 10, Q2 scheduled task with startup-entry fallback, Q4 unsigned for now, Q7 yes to setting up this PC. Q3, Q5, Q6 and Q8 follow the recommendations unless the user says otherwise (§5).
+
+**Goal:** installing the app is all a user does. After running the installer and opening the app once, the server runs (also after a reboot), Claude Code, Codex and Antigravity can save and pull items with no manual setup, `todo` works in a new terminal, the list shows in the app, and switching to Remote mode doesn't touch any agent config.
+
+Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Background: DESIGN.md §9.
+
+---
+
+## 1. What it looks like
+
+**Tray icon** (notification area, the app's main surface). Left click opens the list; right click shows the menu:
+
+```
+ To-do for AI
+   ● Running · local · v0.2.0
+   Open list                          Ctrl+O
+   Quick add                          Ctrl+N
+   ─────────────────────────────────────────
+   Agents      ▸  ✓ Claude Code
+                  ✓ Codex
+                  ○ Antigravity (not installed)
+   Connection  ▸  ● Local   ○ Remote…
+   Stop server
+   ─────────────────────────────────────────
+   Settings…
+   Check for updates…
+   Quit To-do for AI
+```
+
+**List window:** the existing web viewer in a WebView2 control, signed in with the one-time link from `todo open --print`. Links to other sites open in the default browser. No second list UI.
+
+**First run, Settings, Quick Add, Uninstall:** same screens and the same rules as the Mac app (MAC-APP-PLAN §1 and steps 5-6). Changes to agent configs wait for the "Set up" click.
+
+**Launch arguments** for testing: `--show-list`, `--show-setup`, `--show-settings`, `--quick-add`.
+
+---
+
+## 2. Decisions to make
+
+Each has a recommendation. None is approved yet.
+
+### W1. Shell technology. Recommendation: C# / .NET 10 with WPF, WebView2 and a tray icon
+
+| | WPF (.NET 10) | WinUI 3 | Tauri | Wails (Go) |
+|---|---|---|---|---|
+| Language | C# | C# | Rust + web | Go + web |
+| Tray icon | mature (WinForms `NotifyIcon` or H.NotifyIcon) | no built-in tray; same third-party library | built in | v2: none; v3 has it but is still beta |
+| Native forms (Settings, Setup) | yes | yes, newer look | HTML | HTML |
+| Download size | ~35-45 MB installer, self-contained | ~45-60 MB, needs Windows App SDK runtime too | ~5-10 MB | ~10-15 MB |
+| Idle memory (tray only) | ~40-60 MB | ~50-80 MB | ~20-40 MB | ~15-30 MB |
+| Updater fit | Velopack has first-class .NET support | Velopack works; MSIX is the native path | own updater | none built in |
+
+WebView2 is used by every option for the list window, and costs ~100 MB more while that window is open. It is part of Windows 11 and current Windows 10, so we don't ship it (this PC has version 159).
+
+Why WPF: it's the closest match to "thin native shell" from D1 of the Mac plan, the tray and window support are mature, and Velopack (W3) is built around .NET. The cost is size: a self-contained .NET app is several times bigger than a Go or Rust shell. A framework-dependent build is ~2 MB but makes users install the .NET Desktop Runtime first, which breaks "install once".
+
+The main alternative is Wails v3: the shell would be Go, like the rest of the project, and Settings/Setup would be web pages next to the viewer. It's smaller and one language fewer, but v3 is still beta and its tray support is new. Worth revisiting if size matters more than maturity.
+
+### W2. Who keeps the server running. Decided: a per-user scheduled task, with the tray app as fallback supervisor
+
+**Tested 2026-12-22** as a standard (non-admin) user with `Register-ScheduledTask`: a task with an "At log on" trigger for the user, an interactive principal at limited run level and restart-on-failure (999 tries, 1 minute apart) registered, ran on demand (result 0) and unregistered, with no admin prompt. So the scheduled task is the primary path; the startup entry is only a fallback for machines where policy blocks it.
+
+The Mac app uses a launchd agent: the server runs at login without the app open, and restarts if it dies. The Windows equivalents:
+
+- **Scheduled task** (per user, "At log on" trigger, "Restart on failure"). Closest to launchd: runs without the tray app, and Windows restarts it. **Check:** whether a normal user can register a logon task for their own account without admin. `schtasks /SC ONLOGON` is known to need admin; the Task Scheduler COM API with an interactive-token principal may not. Not tested yet because it changes this PC's settings (§5 Q7).
+- **Startup entry** (`HKCU\...\Run`) that starts the tray app, which then starts and watches the server. Never needs admin. The server is only restarted while the tray app runs, and stays down after a crash if the user quit the app.
+- **Windows Service:** ruled out. Installing one needs admin, and by default it runs as another account that can't see the user's data folder.
+
+Either way, `service_windows.go` implements `localserver.Service` so that `todo mcp` bridges ask the task (or the app) to start the server and never start a second copy (Mac plan B1/B2).
+
+Console windows: `todo.exe` must stay a console program for the CLI and the `todo mcp` stdio bridge, but a console program started by the scheduler or the Run key opens a black window. Plan: build the same Go code a second time as `todow.exe` with `-ldflags -H=windowsgui` (no console), and use it only for `serve`. Same version, same code, ~15 MB more.
+
+### W3. Installer and updates. Recommendation: Velopack
+
+Per-user install to `%LOCALAPPDATA%`, no admin, one tool for the installer and the updates.
+
+- **Velopack:** installer, delta updates and update checks in one. Built for .NET, open source, no admin.
+- **Inno Setup + WinSparkle:** both mature, but two tools, and the Inno installer is per-machine unless configured carefully.
+- **MSIX:** clean install and uninstall, but packaged apps run in a container with a virtualized `%APPDATA%`, which agents launched outside the package wouldn't see, and sideloading needs a trusted signing certificate. Not a fit.
+
+The locked-file problem drives the rest of this choice (§3 B1).
+
+### W4. Code signing. Recommendation: ship unsigned at first
+
+Unsigned downloads get the SmartScreen "Windows protected your PC" screen (More info › Run anyway), like the Mac app's ad-hoc signing today. Options when it's time:
+
+- Microsoft Trusted Signing (Azure Artifact Signing): monthly fee, identity check; eligibility for individuals depends on country. **Check** before choosing.
+- OV code-signing certificate from a CA: yearly fee, now issued on a hardware token or cloud HSM.
+
+The build script will have a signing step that is skipped when no credentials are set, as on Mac.
+
+### W5. Data folder. Recommendation: move to `%LOCALAPPDATA%\todo-for-ai`
+
+Today it's `%APPDATA%\todo-for-ai` (roaming), from `os.UserConfigDir()`. In a domain with roaming profiles that folder is copied between machines at sign-in and sign-out, which is wrong for a SQLite database that's open all day and for a machine-specific token. No Windows user has data yet (this PC has no `todo-for-ai` folder), so the move costs one small migration: if the old folder exists and the new one doesn't, move it once.
+
+### W6. Windows versions. Recommendation: Windows 10 22H2 and Windows 11, x64 first
+
+ARM64 builds are cheap (Go and .NET both cross-compile), but there's no ARM64 machine to test on. x64 builds run on Windows 11 ARM through emulation. Add a native ARM64 build when someone can test it.
+
+### W7. Where to build and test. Proposal: this PC, with Windows Sandbox for clean installs
+
+This PC: Windows 11 Pro 23H2 (build 22631), x64, standard (non-admin) user, WebView2 159, Node and Git installed. Claude Code 2.1.233, Codex (npm) and Antigravity are all installed, so agent setup can be checked against real installs.
+
+Set up on 2026-12-22: Go 1.27.5 and .NET SDK 10.0.405 (winget), Windows Sandbox enabled (reboot pending). On this PC `go vet` and all Go tests pass, the viewer builds with npm, and `todo.exe` builds at 21.5 MB (no `-s -w`); a `-H=windowsgui` build (`todow.exe`) builds too.
+
+Windows 11 Pro includes **Windows Sandbox**, a throwaway clean Windows desktop. It's the right place for install, uninstall and update tests, so nothing runs against the user's real agent configs (to-do "Care on the user's machine"). It needs the optional feature turned on once (admin, reboot). A second local user account works too.
+
+---
+
+## 3. Bottlenecks
+
+### B1. Windows won't replace a running `todo.exe`
+
+Every open agent chat holds a `todo mcp` process, so the binary agents point at is almost always in use. Stopping the server doesn't help.
+
+Plan: agents point at a stable copy outside the versioned app folder, `%LOCALAPPDATA%\Programs\todo-for-ai\bin\todo.exe`, which is also the folder added to the user PATH (B2). To update it, the app renames the running file to `todo.exe.old-<version>` (Windows allows renaming a running exe) and copies the new one in. Running bridges keep the old copy until their chat restarts; old copies are deleted on a later launch when no longer locked. Antigravity's own updater does the same thing on this PC (`~/.gemini/bin/agy.exe.old.<hash>`).
+
+A bridge of an older version still talks to the newer server, because the server owned by the scheduled task is never replaced by a bridge (Mac plan B2). The bridge only reports the mismatch in `todo status`.
+
+### B2. CLI on the PATH without admin or symlinks
+
+Symlinks on Windows need admin or Developer Mode. So `todo cli install` on Windows copies (B1) instead of linking, and adds the `bin` folder to the user PATH (`HKCU\Environment`), then broadcasts `WM_SETTINGCHANGE` so new terminals see it. Already-open terminals don't; the setup screen says so. Uninstall removes only the PATH entry it added.
+
+### B3. Console windows
+
+Covered in W2: the shell starts `todo.exe` with `CreateNoWindow`, and the scheduled task and Run key use `todow.exe`.
+
+### B4. Processes ended together with the agent
+
+**Check:** a server started by a `todo mcp` bridge (when the app isn't installed) may be inside the agent's job object and die when the agent closes. `detach_windows.go` should create it with `CREATE_BREAKAWAY_FROM_JOB`; test with each agent. With the scheduled task this matters less, because bridges don't start the server.
+
+### B5. Agent commands are often shims
+
+`claude` here is a native `claude.exe` (`~/.local/bin`), but an npm install gives `claude.cmd`. Codex here is npm (`codex.cmd` / `codex.ps1`). `.cmd` shims run through `cmd.exe`, which has its own quoting rules; paths with spaces (a user folder like `C:\Users\Jane Doe`) need testing. Our own `todo.exe` path goes into JSON/TOML, not through a shell, except for `claude mcp add`.
+
+### B6. Encoding
+
+`todo` prints UTF-8. The shell reads stdout as UTF-8 and writes stdin (tokens via `--token-stdin`) without a BOM.
+
+---
+
+## 4. Build order
+
+1. **Plan reviewed by the user** (this document, §5).
+2. **Verify agent configs on Windows by hand.** Found so far on this PC:
+   - Claude Code: `~/.claude.json`, `claude.exe` in `~/.local/bin`.
+   - Codex: `~/.codex/config.toml` exists; CLI from npm.
+   - Antigravity: installed in `%LOCALAPPDATA%\Programs\antigravity`, CLI `~/.gemini/bin/agy.exe`, config `~/.gemini/config/mcp_config.json` (with the `.migrated` marker, as on Mac). There's also an **Antigravity IDE** (`%LOCALAPPDATA%\Programs\Antigravity IDE`) with its own `~/.gemini/antigravity-ide/mcp_config.json`. **Check** whether it's a separate product that needs its own entry.
+   Then a save-and-pull test in each agent; results go in `docs/research/agents.md`.
+   Found while checking: `todo status --json` reports an agent entry that connects by URL (as made by the copy-paste setup prompt, `claude mcp add --transport http …`) as configured with the problem " doesn't exist; run `todo setup claude-code` again", because the entry has no `command`. `Status()` in `internal/agents/agents.go` should recognise URL entries and say so plainly.
+3. **Go changes**, with tests on Windows CI:
+   - `service_windows.go` (scheduled task or tray app as the `localserver.Service`; narrow the build tag of `service_other.go`).
+   - `todo cli install` for Windows: copy to the stable `bin` folder (rename-then-replace), user PATH entry; `cliLinks()` and `status --json` report it.
+   - `stableTodoPath()` returns that stable path.
+   - Agent detection: Windows install folders, `.exe` / `.cmd` / `.ps1` extensions, no Unix execute bits.
+   - Uninstall: Windows app paths in `removeAppLink`; `stopLocalServer` waits for the server to exit before `--delete-data` (as `stopAndWait` does).
+   - Data folder move to `%LOCALAPPDATA%` (W5), with the one-time migration.
+   - `todow.exe` build (W2).
+4. **Shell skeleton** in `apps/windows/`: tray icon and menu, status polling (`todo status --json` every 15 s and after each action), list window, build script (`scripts/build-windows-app.ps1`: viewer `npm ci && npm run build`, `go build` with `-X main.version=…`, `dotnet publish`).
+5. **Server startup and recovery** (W2): register, kill test, reboot test, remote → local.
+6. **First run, Settings, Quick Add.**
+7. **Uninstall:** removes agent entries, startup entry, PATH entry and app; keeps items unless asked.
+8. **Installer, updates, release:** Velopack package; extend `.github/workflows/release.yml` so one `v*` tag builds both the Mac and Windows apps into the same GitHub release; keep `appcast.xml` working for Mac users. Update `docs/RELEASING.md` and the README.
+9. **Clean-machine test** in Windows Sandbox or a new user account: install, reboot, each agent saves and pulls, Remote and back, update with agents open, uninstall.
+
+---
+
+## 5. Questions for the user
+
+- **Q1. Shell:** WPF + .NET 10 (recommended), WinUI 3, Tauri, or Wails v3?
+- **Q2. Server keeper:** scheduled task if it works without admin, else startup entry + tray supervision (recommended)? Or always the startup entry, which is simpler but doesn't restart a crashed server once the app is quit?
+- **Q3. Installer and updates:** Velopack (recommended)?
+- **Q4. Signing:** ship unsigned for now (recommended), or set up Trusted Signing / a certificate first?
+- **Q5. Data folder:** move to `%LOCALAPPDATA%\todo-for-ai` before the first Windows release (recommended)?
+- **Q6. Windows versions:** Windows 10 22H2+ and 11, x64 only at first (recommended)?
+- **Q7. This PC:** may I install Go and the .NET 10 SDK with `winget`, turn on Windows Sandbox for clean-install tests, and try registering (then removing) a test scheduled task to answer W2?
+- **Q8. Quit:** leave the server running, with "Stop server" as a separate item, as on Mac (recommended)?
