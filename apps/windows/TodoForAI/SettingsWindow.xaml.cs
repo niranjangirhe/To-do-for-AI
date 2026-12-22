@@ -46,6 +46,14 @@ public partial class SettingsWindow : Window
         InstallCliButton.Visibility = s?.Cli == null ? Visibility.Visible : Visibility.Collapsed;
         InstallCliButton.IsEnabled = !state.Busy && s != null;
         DataFolder.Text = s?.DataFolder ?? "";
+        VersionText.Text = Updater.InstalledVersion is { } v
+            ? $"Version {v}. Checks daily."
+            : $"Version {s?.Version ?? "?"} (a build folder: no updates).";
+        UpdateButton.IsEnabled = Updater.IsInstalled;
+        UninstallButton.IsEnabled = !state.Busy && s != null;
+        DatabaseText.Text = !state.IsLocal ? "Kept by the remote server."
+            : s?.Database is null or "local" ? "This computer (a private database the server runs; no setup needed)."
+            : "Online database at " + s.Database + " (set in config.toml).";
 
         UpdateConnection();
     }
@@ -62,6 +70,23 @@ public partial class SettingsWindow : Window
         var folder = state.Status?.DataFolder;
         if (folder == null || !Directory.Exists(folder)) return;
         Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { folder }, UseShellExecute = false });
+    }
+
+    async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await Updater.Check(userAsked: true);
+
+    async void Uninstall_Click(object sender, RoutedEventArgs e)
+    {
+        var deleteData = DeleteDataBox.IsChecked == true;
+        var text = deleteData
+            ? "This removes To-do for AI and DELETES every item, setting and log. It can't be undone.\n\nUninstall and delete everything?"
+            : "This removes To-do for AI from this PC and from your agents. Your items are kept in " + state.Status?.DataFolder + ".\n\nUninstall?";
+        if (MessageBox.Show(this, text, "Uninstall To-do for AI", MessageBoxButton.YesNo,
+                deleteData ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        var problems = await state.Uninstall(deleteData);
+        if (problems.Count > 0)
+            MessageBox.Show(this, "Uninstall didn't finish:\n\n" + string.Join("\n", problems), "Uninstall To-do for AI",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     // Connection

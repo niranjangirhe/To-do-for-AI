@@ -16,10 +16,16 @@ namespace TodoForAI;
 /// </summary>
 public partial class App : Application
 {
-    const string MutexName = @"Local\TodoForAI.App";
+    /// <summary>A copy with its own data folder (testing) runs beside the
+    /// normal one.</summary>
+    static readonly string Instance = AppState.SideBySide
+        ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME")!.ToLowerInvariant())))[..12]
+        : "";
+    static readonly string MutexName = @"Local\TodoForAI.App" + Instance;
     /// <summary>Pipe names are machine-wide, so the user name keeps two
     /// accounts on one PC apart; CurrentUserOnly also refuses other users.</summary>
-    static readonly string PipeName = "TodoForAI.App." + Environment.UserName;
+    static readonly string PipeName = "TodoForAI.App." + Environment.UserName + Instance;
 
     Mutex? single;
     CancellationTokenSource? stopListening;
@@ -41,6 +47,7 @@ public partial class App : Application
 
         tray = new TrayIcon();
         AppState.Shared.Start();
+        Updater.StartChecking();
 
         // The first launch shows the setup window. Launch arguments (same as
         // the Mac app's) open the others.

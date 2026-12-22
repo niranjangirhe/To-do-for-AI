@@ -28,10 +28,21 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="AppIcon.ico" />
+  </ItemGroup>
+
+  <!-- Program.Main runs Velopack's hooks before WPF starts, so App.xaml is
+       not the entry point. -->
+  <PropertyGroup>
+    <StartupObject>TodoForAI.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
   </ItemGroup>
 
 </Project>

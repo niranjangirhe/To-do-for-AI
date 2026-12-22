@@ -137,6 +137,7 @@ public sealed record InstallStatus(
     int Schema,
     string DataFolder,
     string Mode,
+    string? Database,
     string ServerUrl,
     bool Running,
     string? ServerVersion,

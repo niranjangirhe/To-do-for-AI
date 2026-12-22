@@ -211,7 +211,7 @@ type statusReport struct {
 	Running       bool            `json:"running"`
 	ServerVersion string          `json:"server_version,omitempty"`
 	ServerSchema  int             `json:"server_schema,omitempty"`
-	Managed       bool            `json:"managed"` // the desktop app's service runs the local server
+	Managed       bool            `json:"managed"`               // the desktop app's service runs the local server
 	ServiceExe    string          `json:"service_exe,omitempty"` // Windows: the program the scheduled task runs
 	Problem       string          `json:"problem,omitempty"`
 	CLI           string          `json:"cli,omitempty"` // the `todo` link agents run, if installed
@@ -483,6 +483,37 @@ func stopLocalServer(ctx context.Context, cfg *config.Config) {
 
 // --- todo uninstall ---
 
+// windowsSideBySide reports a Windows copy run with its own data folder
+// (TODO_FOR_AI_HOME), as in testing. Agent entries, the todo command on the
+// PATH and the scheduled task are one per user and belong to the default
+// data folder, so such a copy leaves them alone.
+func windowsSideBySide() bool {
+	return runtime.GOOS == "windows" && os.Getenv("TODO_FOR_AI_HOME") != ""
+}
+
+// uninstallSideBySide stops the server of this data folder and, if asked,
+// deletes the folder; nothing else.
+func uninstallSideBySide(ctx context.Context, home string, deleteData bool) error {
+	fmt.Println("TODO_FOR_AI_HOME is set: agent entries, the todo command and the scheduled task are left alone.")
+	if cfg, err := config.Load(home); err == nil && cfg.Mode == config.ModeLocal {
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
+			return err
+		}
+	}
+	if !deleteData {
+		fmt.Printf("Your items are kept in %s.\n", home)
+		return nil
+	}
+	if err := localpg.Stop(ctx, home); err != nil {
+		return err
+	}
+	if err := removeDataFolder(home); err != nil {
+		return err
+	}
+	fmt.Printf("✓  deleted %s\n", home)
+	return nil
+}
+
 func uninstallCmd(ctx context.Context, home string, args []string) error {
 	flags := flag.NewFlagSet("uninstall", flag.ExitOnError)
 	deleteData := flags.Bool("delete-data", false, "also delete all items, settings and logs")
@@ -495,6 +526,10 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		if strings.TrimSpace(line) != "delete" {
 			return errors.New("cancelled; nothing was changed")
 		}
+	}
+
+	if windowsSideBySide() {
+		return uninstallSideBySide(ctx, home, *deleteData)
 	}
 
 	var problems []string

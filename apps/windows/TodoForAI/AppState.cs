@@ -28,6 +28,11 @@ public sealed class AppState
     /// at log on and keeps the server running while it is open.</summary>
     public bool Fallback { get; private set; }
 
+    /// <summary>Run with its own data folder (TODO_FOR_AI_HOME), as in
+    /// testing: `todo` then leaves the per-user task, the todo command and
+    /// agents alone, and the app leaves its startup entry alone.</summary>
+    public static bool SideBySide => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME"));
+
     /// <summary>Raised on the UI thread after any property changes.</summary>
     public event Action? Changed;
 
@@ -49,6 +54,8 @@ public sealed class AppState
     /// clear it, and the app would start the server again (the Mac app's
     /// 0.2 fix).</summary>
     DateTime? userStoppedAt;
+    /// <summary>The todo command's copy was refreshed this launch.</summary>
+    bool cliRefreshed;
 
     AppState()
     {
@@ -125,6 +132,7 @@ public sealed class AppState
             userStoppedAt = null;
         if (Status.Mode != serviceMode) await MatchService(Status.Mode);
         else if (Status.Mode == "local") await KeepServerCurrent(Status);
+        await RefreshCommandLineTool();
     }
 
     /// <summary>
@@ -183,9 +191,24 @@ public sealed class AppState
         if (mode == "local" && Status != null) await KeepServerCurrent(Status);
     }
 
+    /// <summary>
+    /// Once per launch, if the todo command is installed: copy this
+    /// version's todo.exe over it. After an app update the copy agents run
+    /// is otherwise the old version, and it also learns where this app's
+    /// Postgres is. Unchanged files aren't copied.
+    /// </summary>
+    async Task RefreshCommandLineTool()
+    {
+        if (cliRefreshed || Status?.Cli == null || !Updater.IsInstalled || SideBySide) return;
+        cliRefreshed = true;
+        try { await TodoCli.Run("cli", "install"); }
+        catch (Exception e) { LastError = "Couldn't update the todo command: " + e.Message; }
+    }
+
     void UseFallback()
     {
         Fallback = true;
+        if (SideBySide) return;
         try { StartupEntry.Set(); } catch { /* the app still runs the server while open */ }
     }
 
@@ -344,6 +367,45 @@ public sealed class AppState
     {
         await Perform(["cli", "install"]);
         if (LastError == null) Note("Installed: run todo in any new terminal.");
+    }
+
+    /// <summary>
+    /// Settings → Uninstall. `todo uninstall` stops the server and its
+    /// database, removes the scheduled task, agent entries and the todo
+    /// command, and with deleteData the items, settings and logs. Then the
+    /// app removes itself (Velopack) and quits. Returns the problems that
+    /// kept it from finishing; the app stays when there are any.
+    /// </summary>
+    public async Task<List<string>> Uninstall(bool deleteData)
+    {
+        timer.Stop();
+        SetBusy(true);
+        var problems = new List<string>();
+        var args = new List<string> { "uninstall" };
+        if (deleteData) args.AddRange(["--delete-data", "--yes"]);
+        try
+        {
+            await TodoCli.Run(args);
+        }
+        catch (Exception e)
+        {
+            // `todo uninstall` reports each problem on its own line.
+            problems.AddRange(e.Message.Split('\n').Select(l => l.Trim())
+                .Where(l => l.Length > 0 && !l.StartsWith("finished with problems")));
+        }
+        try { StartupEntry.Remove(); } catch (Exception e) { problems.Add("Startup entry: " + e.Message); }
+        SetBusy(false);
+        if (problems.Count > 0)
+        {
+            timer.Start();
+            await Refresh();
+            return problems;
+        }
+        AppSettings.Remove();
+        if (!Updater.RemoveAppAfterQuit())
+            Note("Removed. This is a build folder, not the installed app: delete it yourself.");
+        System.Windows.Application.Current.Shutdown();
+        return problems;
     }
 
     public void ClearMessage()

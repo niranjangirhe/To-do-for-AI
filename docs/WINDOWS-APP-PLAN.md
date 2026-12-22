@@ -193,10 +193,19 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - the reboot test (needs a sign-out or restart with the app installed);
    - the fallback (needs a PC where policy blocks tasks);
    - Stop server from the tray menu (needs a click on the tray icon).
-6. **First run, Settings, Quick Add.**
-7. **Uninstall:** removes agent entries, startup entry, PATH entry and app; keeps items unless asked.
-8. **Installer, updates, release:** Velopack package; extend `.github/workflows/release.yml` so one `v*` tag builds both the Mac and Windows apps into the same GitHub release; keep `appcast.xml` working for Mac users. Update `docs/RELEASING.md` and the README.
-9. **Clean-machine test** in Windows Sandbox or a new user account: install, reboot, each agent saves and pulls, Remote and back, update with agents open, uninstall.
+5b. **Postgres (version 0.2).** Done on branch `windows-app` (2026-12-22), after merging `main` (v0.2.0):
+   - `scripts/build-windows-app.ps1` puts the bundled Postgres in `postgres\` beside `todo.exe` (87 MB unpacked).
+   - `fetchpg` had dropped `libpq.dll`: Go's `debug/pe` skips DLLs a program imports by number, and names were matched case by case. It now reads the import tables itself. It also bundles the Visual C++ runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) from System32, since a fresh Windows may not have them. CI had passed only because the GitHub Windows runner has its own Postgres on the PATH; CI now hides it.
+   - `todo cli install` writes `postgres-location.txt` beside the copied `todo.exe`, so the copy agents run can start a server with the app's Postgres.
+   - `todo server stop`, `restart`, `disable` and `todo uninstall` wait until Postgres has exited. Uninstall and disable stop the server cleanly before ending the task.
+   - Postgres stays in the supervisor's job object (the job doesn't allow breakaway, so `pg_ctl` doesn't make its own). Ending the task ends Postgres at once; that is safe (write-ahead log) but is only the fallback, after a clean stop.
+   - A copy run with `TODO_FOR_AI_HOME` never touches the per-user task, the `todo` command on the PATH or agent entries, so it can be tested beside a real install.
+   - `config.moveHome` keeps the old data folder while `postgres\data\postmaster.pid` exists.
+   Tested on this PC with the packaged copy and a test data folder: Postgres killed (back in about 2 s), `todo.exe` killed (the next start stops the leftover Postgres and starts a fresh one), a second server on the same folder (it waits, then reports "another To-do for AI server is using the local database"), Stop server (no `postgres.exe` left), items kept throughout. Not tested: an elevated terminal (this account isn't an administrator), reboot.
+6. **First run, Settings, Quick Add.** Done. Settings has General (server, starts at log on, command-line tool, data folder, updates, uninstall), Agents, and Connection, with a read-only Database line under it where `td_dwx17n`'s setting will go. Quick Add was checked on screen with a test data folder.
+7. **Uninstall.** Settings → Uninstall runs `todo uninstall` (with `--delete-data --yes` if the box is ticked), removes the startup entry and the app's registry settings, then runs Velopack's `Update.exe uninstall --silent` a few seconds after the app quits. Uninstalling from Apps & features runs the same `todo uninstall` through Velopack's uninstall hook (items kept).
+8. **Installer, updates, release.** Velopack 1.2.161, package id `TodoForAI`, Start menu shortcut only. Installed in `%LOCALAPPDATA%\TodoForAI\current`; no admin. The app checks GitHub releases a minute after launch, then daily, and on Check for updates. Before installing an update it runs `todo server disable` (clean stop, task removed so agents can't start the server from the old folder), ends anything still running from the app folder, then lets Velopack swap the folder; the new version registers the task again and refreshes the `todo` copy. The `v*` tag workflow has a `windows` job that adds the installer, `releases.win.json` and the update packages to the release the Mac job made; `appcast.xml` is untouched. Size: installer 131 MB, installed 271 MB.
+9. **Clean-machine test** in Windows Sandbox or a new user account: install, reboot, each agent saves and pulls, Remote and back, update with agents open, uninstall. Not done yet: Windows Sandbox needs a reboot of this PC first.
 
 ---
 

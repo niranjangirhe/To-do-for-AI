@@ -25,7 +25,18 @@ const createNoWindow = 0x08000000
 
 type taskService struct{ name string }
 
-func appService() localserver.Service { return taskService{name: taskName()} }
+func appService() localserver.Service {
+	if sideBySide() {
+		return nil
+	}
+	return taskService{name: taskName()}
+}
+
+// sideBySide reports a copy run with its own data folder (TODO_FOR_AI_HOME).
+// The scheduled task is one per user and always serves the default data
+// folder, so such a copy must never start, end, register or remove it:
+// that would act on the user's real server.
+func sideBySide() bool { return os.Getenv("TODO_FOR_AI_HOME") != "" }
 
 // taskName includes the user name: task names are shared by every account
 // on the machine.
@@ -129,6 +140,9 @@ func (s taskService) Restart() error {
 
 // enableService registers the task to run exe at log on, and starts it.
 func enableService(exe string) error {
+	if sideBySide() {
+		return errors.New("TODO_FOR_AI_HOME is set; the scheduled task always serves the default data folder, so it isn't changed for another one")
+	}
 	user := os.Getenv("USERNAME")
 	if d := os.Getenv("USERDOMAIN"); d != "" {
 		user = d + `\` + user
@@ -154,6 +168,9 @@ func enableService(exe string) error {
 
 // disableService ends and deletes the task. Not registered is not an error.
 func disableService() (bool, error) {
+	if sideBySide() {
+		return false, nil
+	}
 	s := taskService{name: taskName()}
 	if _, err := schtasks("/Query", "/TN", s.name); err != nil {
 		return false, nil

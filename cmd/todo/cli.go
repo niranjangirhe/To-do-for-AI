@@ -167,6 +167,9 @@ func cliCmd(args []string) error {
 	if strings.Contains(self, "go-build") {
 		return errors.New("this is a `go run` build in a temp folder; install a built todo instead")
 	}
+	if windowsSideBySide() {
+		return errors.New("TODO_FOR_AI_HOME is set; the todo command on the PATH belongs to the default data folder, so it isn't replaced")
+	}
 	if runtime.GOOS == "windows" {
 		// A copy in a fixed folder on the user PATH (no admin, no symlink).
 		stable, err := installCLIWindows(self)

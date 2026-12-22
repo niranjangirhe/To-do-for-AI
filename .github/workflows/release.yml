@@ -1,16 +1,26 @@
 name: Release
 
-# Push a version tag to release the Mac app:
+# Push a version tag to release the Mac and Windows apps:
 #   git tag v0.2.0 && git push origin v0.2.0
-# Builds the app, the .dmg and the update zip, creates the GitHub release,
-# and publishes the Sparkle update feed (appcast.xml) on GitHub Pages.
+# Mac: builds the app, the .dmg and the update zip, creates the GitHub
+# release, and publishes the Sparkle update feed (appcast.xml) on GitHub
+# Pages. Windows: builds the Velopack installer and update packages and
+# adds them to the same release; installed Windows apps read
+# releases.win.json from the latest release (no feed to publish).
 # Release notes come from docs/releases/<tag>.md if it exists.
 # Running it by hand (Actions > Release > Run workflow) only builds, as a
-# check: no release, no feed.
+# check: no release, no feed. With "windows_tag" set to an existing release
+# tag, it builds that tag's Windows app and adds it to that release, without
+# touching the Mac files or the feed.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      windows_tag:
+        description: 'Add the Windows app to this existing release tag (e.g. v0.2.0). Empty: build both as a check.'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # create the release, commit appcast.xml
@@ -26,6 +36,7 @@ env:
 
 jobs:
   mac:
+    if: github.event_name == 'push' || inputs.windows_tag == ''
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
@@ -99,3 +110,69 @@ jobs:
           git push origin main
           # Pushes made with the workflow token don't start other workflows.
           gh workflow run deploy-website.yml --ref main
+
+  windows:
+    needs: mac
+    # After the Mac job, which creates the release; on its own when only the
+    # Windows app is added to an existing release.
+    if: always() && (needs.mac.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.windows_tag != ''))
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.windows_tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_tag != '' && inputs.windows_tag || github.ref }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/viewer/package-lock.json
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # fetchpg copies the Visual C++ runtime from System32 and checks that
+      # initdb runs with only what it bundles; hide the runner's own Postgres.
+      - name: Build
+        shell: pwsh
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'PostgreSQL' }) -join ';'
+          $version = if ($env:TAG) { $env:TAG.TrimStart('v') } else { '0.0.0' }
+          $env:VERSION = $version
+          ./scripts/build-windows-app.ps1
+          & dist/windows/app/postgres/bin/initdb.exe --version
+          if ($LASTEXITCODE) { throw 'the bundled Postgres does not start' }
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          $out = 'dist/windows/releases'
+          # The previous release's package, so vpk can make a small delta update.
+          if ($env:TAG) {
+            vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}" --token $env:GH_TOKEN --outputDir $out
+          }
+          vpk pack --packId TodoForAI --packVersion $env:VERSION --packTitle 'To-do for AI' --packAuthors 'To-do for AI' `
+            --packDir dist/windows/app --mainExe TodoForAI.exe --icon apps/windows/TodoForAI/AppIcon.ico `
+            --shortcuts StartMenuRoot --outputDir $out
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: Add to the GitHub release
+        if: env.TAG != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = 'dist/windows/releases'
+          $setup = "$out/To-do-for-AI-$env:VERSION-windows-setup.exe"
+          Move-Item "$out/TodoForAI-win-Setup.exe" $setup
+          # releases.win.json is what installed apps read to find updates.
+          $files = @($setup, "$out/releases.win.json") + (Get-ChildItem "$out/TodoForAI-$env:VERSION-*.nupkg").FullName
+          gh release upload $env:TAG @files --clobber

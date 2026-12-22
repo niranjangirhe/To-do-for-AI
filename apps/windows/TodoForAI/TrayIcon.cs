@@ -115,6 +115,7 @@ public sealed class TrayIcon : IDisposable
 
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Settings…", null, (_, _) => AppWindows.ShowSettings()));
+        menu.Items.Add(new ToolStripMenuItem("Check for updates…", null, async (_, _) => await Updater.Check(userAsked: true)));
         menu.Items.Add(new ToolStripMenuItem("Quit To-do for AI", null, (_, _) => Application.Current.Shutdown()));
     }
 

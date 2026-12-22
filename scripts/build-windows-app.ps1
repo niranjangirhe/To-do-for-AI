@@ -8,8 +8,10 @@
 #   pwsh scripts/build-windows-app.ps1             # x64
 #   pwsh scripts/build-windows-app.ps1 -SkipWeb    # reuse the last viewer build
 #   $env:VERSION = '0.2.0'; pwsh scripts/build-windows-app.ps1
+#   pwsh scripts/build-windows-app.ps1 -Out dist\windows\test   # another folder
 param(
     [switch]$SkipWeb,
+    [string]$Out,
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64'
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +35,7 @@ $version = if ($env:VERSION) { $env:VERSION } else { "0.1.0-dev+$sha$dirty" }
 $numeric = ($version -split '[-+]')[0]                 # file and assembly version: digits only
 
 $dist = Join-Path $root 'dist\windows'
-$app = Join-Path $dist 'app'
+$app = if ($Out) { [IO.Path]::GetFullPath($Out, $root) } else { Join-Path $dist 'app' }
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 New-Item -ItemType Directory -Force $app | Out-Null
 

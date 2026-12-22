@@ -144,6 +144,14 @@ Use **Settings › General › Uninstall…**. It stops the server and takes it 
 
 Without the app, `todo uninstall` does the same from a terminal (`--delete-data` to delete the items too). If you only drag the app to the Trash, macOS removes the login item, but agents keep an entry pointing at a `todo` that no longer exists. Remove those with `claude mcp remove todo-for-ai`, or by deleting the `todo-for-ai` entry in `~/.codex/config.toml` and `~/.gemini/config/mcp_config.json`, plus `sudo rm /usr/local/bin/todo`.
 
+### The Windows app
+
+Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It installs for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents. The installer isn't signed yet, so Windows shows "Windows protected your PC" the first time: choose **More info › Run anyway**.
+
+The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\todo-for-ai`.
+
+To uninstall, use **Settings › General › Uninstall…** (tick the box to delete your items too), or remove "To-do for AI" in Windows Settings › Apps, which keeps your items. Both stop the server and its database, remove the startup task, the `todo` command and the To-do for AI entry in each agent.
+
 ## Repository layout
 
 Everything ships as **one Go program, `todo`**: it runs the local server, the MCP bridge agents launch, and the CLI. The apps sit on top of it.
