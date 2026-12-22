@@ -23,6 +23,10 @@ final class AppState {
     /// that keeps coming back as another version isn't restarted in a loop.
     @ObservationIgnored private var replacedVersions: Set<String> = []
     @ObservationIgnored private var lastStartAttempt: Date?
+    /// When the user stopped the server, so keepServerCurrent leaves it
+    /// stopped. Cleared by Start Server, or when a status check begun after
+    /// the stop sees it running (an agent started it).
+    @ObservationIgnored private var userStoppedAt: Date?
 
     private init() {
         Task { await refresh() }
@@ -48,12 +52,16 @@ final class AppState {
 
     func refresh() async {
         service = ServerService.state
+        let began = Date()
         do {
             status = try await TodoCLI.status()
             lastError = nil
         } catch {
             lastError = error.localizedDescription
             return
+        }
+        if let s = status, s.mode == "local", s.running, let stopped = userStoppedAt, began > stopped {
+            userStoppedAt = nil
         }
         if let s = status, s.mode != serviceMode {
             await matchService(to: s.mode)
@@ -103,8 +111,9 @@ final class AppState {
            !replacedVersions.contains(running) {
             replacedVersions.insert(running)
             args = ["server", "restart"]
-        } else if !s.running, lastStartAttempt.map({ -$0.timeIntervalSinceNow > 60 }) ?? true {
-            // launchd restarts crashes by itself; this covers a clean stop.
+        } else if !s.running, userStoppedAt == nil, lastStartAttempt.map({ -$0.timeIntervalSinceNow > 60 }) ?? true {
+            // launchd restarts crashes by itself; this covers a clean stop
+            // the user didn't ask for here.
             lastStartAttempt = Date()
             args = ["server", "start"]
         } else {
@@ -161,9 +170,16 @@ final class AppState {
 
     var isLocal: Bool { status?.mode != "remote" }
 
-    func stopServer() async { await perform(["server", "stop"]) }
+    func stopServer() async {
+        // Until the stop is done, no refresh may clear it.
+        userStoppedAt = .distantFuture
+        await perform(["server", "stop"])
+        // If the stop failed, the next refresh sees it running and clears it.
+        userStoppedAt = Date()
+    }
 
     func startServer() async {
+        userStoppedAt = nil
         lastStartAttempt = Date()
         await perform(["server", "start"])
     }
@@ -173,6 +189,7 @@ final class AppState {
     // MARK: Connection
 
     func useLocal() async {
+        userStoppedAt = nil
         await perform(["config", "set", "mode", "local"])
         if lastError == nil { message = "Using the local server." }
     }

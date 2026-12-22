@@ -39,6 +39,11 @@ type Config struct {
 	Port  int    `toml:"port"`
 	Token string `toml:"token"` // generated on first run; required on every request
 
+	// DatabaseURL is an online Postgres (postgres://user:password@host/name)
+	// to keep the list in. Empty: the private database on this computer.
+	// It holds a password, so never print or log it.
+	DatabaseURL string `toml:"database_url,omitempty"`
+
 	// UserName is recorded as the author of changes made by a person (the
 	// viewer, the CLI). Defaults to the computer's user name.
 	UserName string `toml:"user_name"`
@@ -48,7 +53,7 @@ type Config struct {
 	RemoteToken string `toml:"remote_token,omitempty"`
 }
 
-// Home is the folder holding config.toml, todo.db and logs/.
+// Home is the folder holding config.toml, postgres/ (the list) and logs/.
 // TODO_FOR_AI_HOME overrides it (used by tests and for side-by-side installs).
 func Home() (string, error) {
 	if h := os.Getenv("TODO_FOR_AI_HOME"); h != "" {
@@ -73,12 +78,20 @@ func Home() (string, error) {
 // moveHome moves the data folder from old to new once, and returns the one
 // to use. If the move fails (a running server of an older version has the
 // database open), old is used until a later start can move it.
+//
+// A Postgres that may still be running from old (its postmaster.pid exists)
+// keeps the folder where it is: Windows lets Postgres's files be renamed
+// while open, and moving them under a running database would break it. The
+// pid file goes away when that server stops, and the next start moves it.
 func moveHome(old, new string) string {
 	if _, err := os.Stat(new); err == nil {
 		return new
 	}
 	if _, err := os.Stat(old); err != nil {
 		return new
+	}
+	if _, err := os.Stat(filepath.Join(old, "postgres", "data", "postmaster.pid")); err == nil {
+		return old
 	}
 	if err := os.Rename(old, new); err != nil {
 		if _, err := os.Stat(new); err == nil {
@@ -91,9 +104,6 @@ func moveHome(old, new string) string {
 
 // Path is config.toml inside home.
 func Path(home string) string { return filepath.Join(home, "config.toml") }
-
-// DBPath is the database inside home.
-func DBPath(home string) string { return filepath.Join(home, "todo.db") }
 
 // LogDir is where the server writes logs.
 func LogDir(home string) string { return filepath.Join(home, "logs") }

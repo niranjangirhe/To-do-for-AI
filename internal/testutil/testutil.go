@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +12,7 @@ import (
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
 	"github.com/niranjangirhe/To-do-for-AI/internal/mcpserver"
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -27,10 +27,11 @@ type Server struct {
 	HTTP *httptest.Server
 }
 
-// StartServer starts a server on 127.0.0.1 with a fresh database.
+// StartServer starts a server on 127.0.0.1 with a fresh database. The test
+// package needs a TestMain that calls pgtest.Main.
 func StartServer(t *testing.T) *Server {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "todo.db"))
+	db, err := store.Open(context.Background(), pgtest.NewDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}

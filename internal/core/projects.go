@@ -24,7 +24,7 @@ func (s *Service) CreateProject(ctx context.Context, name, remote string) (*Proj
 		return nil, err
 	}
 	var p *Project
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx querier) error {
 		if norm != "" {
 			if existing, err := projectByRemote(ctx, tx, norm); err == nil {
 				return invalid("repo", "already linked to project %q (%s)", existing.Name, existing.ID)
@@ -45,7 +45,7 @@ func (s *Service) CreateProject(ctx context.Context, name, remote string) (*Proj
 // ListProjects returns all projects by name.
 func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
 	rows, err := s.db.Reader().QueryContext(ctx,
-		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM projects ORDER BY name, id`)
+		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM todo_for_ai.projects ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -53,11 +53,10 @@ func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
 	out := []Project{}
 	for rows.Next() {
 		var p Project
-		var created string
-		if err := rows.Scan(&p.ID, &p.Name, &p.GitRemote, &created); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.GitRemote, &p.CreatedAt); err != nil {
 			return nil, err
 		}
-		p.CreatedAt = parseTime(created)
+		p.CreatedAt = p.CreatedAt.UTC()
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -78,25 +77,24 @@ func (s *Service) ProjectByRemote(ctx context.Context, remote string) (*Project,
 
 func projectByRemote(ctx context.Context, q querier, norm string) (*Project, error) {
 	return scanProject(q.QueryRowContext(ctx,
-		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM projects WHERE git_remote = ?`, norm))
+		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM todo_for_ai.projects WHERE git_remote = ?`, norm))
 }
 
 func projectByID(ctx context.Context, q querier, id string) (*Project, error) {
 	return scanProject(q.QueryRowContext(ctx,
-		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM projects WHERE id = ?`, id))
+		`SELECT id, name, COALESCE(git_remote, ''), created_at FROM todo_for_ai.projects WHERE id = ?`, id))
 }
 
 func scanProject(row *sql.Row) (*Project, error) {
 	var p Project
-	var created string
-	if err := row.Scan(&p.ID, &p.Name, &p.GitRemote, &created); err != nil {
+	if err := row.Scan(&p.ID, &p.Name, &p.GitRemote, &p.CreatedAt); err != nil {
 		return nil, err
 	}
-	p.CreatedAt = parseTime(created)
+	p.CreatedAt = p.CreatedAt.UTC()
 	return &p, nil
 }
 
-func (s *Service) insertProject(ctx context.Context, tx *sql.Tx, name, norm string) (*Project, error) {
+func (s *Service) insertProject(ctx context.Context, tx querier, name, norm string) (*Project, error) {
 	now := s.now()
 	var remote any
 	if norm != "" {
@@ -105,16 +103,22 @@ func (s *Service) insertProject(ctx context.Context, tx *sql.Tx, name, norm stri
 	for range 5 {
 		id := newID("pr", 6)
 		var exists int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id = ?`, id).Scan(&exists); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM todo_for_ai.projects WHERE id = ?`, id).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if exists > 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO projects (id, name, git_remote, created_at) VALUES (?, ?, ?, ?)`,
-			id, name, remote, formatTime(now)); err != nil {
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO todo_for_ai.projects (id, name, git_remote, created_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT (git_remote) DO NOTHING`,
+			id, name, remote, dbTime(now))
+		if err != nil {
 			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			// Someone else linked this remote a moment ago: use theirs.
+			return projectByRemote(ctx, tx, norm)
 		}
 		return &Project{ID: id, Name: name, GitRemote: norm, CreatedAt: now}, nil
 	}
@@ -124,7 +128,7 @@ func (s *Service) insertProject(ctx context.Context, tx *sql.Tx, name, norm stri
 // resolveProject turns (projectID, repo) into a project id for an item.
 // A repo with no project yet creates one, so agents never need a setup step.
 // Returns "" when neither is given.
-func (s *Service) resolveProject(ctx context.Context, tx *sql.Tx, projectID, repo string) (string, error) {
+func (s *Service) resolveProject(ctx context.Context, tx querier, projectID, repo string) (string, error) {
 	if projectID != "" {
 		if _, err := projectByID(ctx, tx, projectID); err != nil {
 			if isNoRows(err) {

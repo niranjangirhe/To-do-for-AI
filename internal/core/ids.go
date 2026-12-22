@@ -21,12 +21,5 @@ func newID(prefix string, n int) string {
 	return prefix + "_" + string(b)
 }
 
-// Timestamps are stored as fixed-width UTC text so they sort correctly as strings.
-const timeLayout = "2006-01-02T15:04:05.000000Z"
-
-func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
-
-func parseTime(s string) time.Time {
-	t, _ := time.Parse(timeLayout, s)
-	return t
-}
+// dbTime is t as the database keeps it: UTC, whole microseconds.
+func dbTime(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }

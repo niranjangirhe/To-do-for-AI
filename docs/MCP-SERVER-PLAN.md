@@ -1,5 +1,7 @@
 # MCP Server: Build Plan (draft for review)
 
+> **Database superseded:** since 0.2.0 the list is in Postgres, not SQLite. The SQLite parts below are history; see [POSTGRES-PLAN.md](./POSTGRES-PLAN.md).
+
 **Status:** proposal. Nothing here is built yet. Each decision below needs a yes / change from you before code starts.
 
 Scope: the first working slice of V1. That means the **core + SQLite store + MCP server over HTTP**, running as `todo serve`. The REST API and CLI come right after and reuse the same core (PLAN.md Phases 2–3). The design rules come from [DESIGN.md](./DESIGN.md) and stay unchanged.

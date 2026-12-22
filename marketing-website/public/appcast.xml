@@ -5,13 +5,13 @@
     <title>To-do for AI</title>
     <link>https://github.com/niranjangirhe/To-do-for-AI</link>
     <item>
-      <title>To-do for AI 0.1.1</title>
-      <pubDate>Sun, 20 Dec 2026 16:57:35 +0000</pubDate>
-      <sparkle:version>24</sparkle:version>
-      <sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
+      <title>To-do for AI 0.2.0</title>
+      <pubDate>Tue, 22 Dec 2026 10:37:26 +0000</pubDate>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/niranjangirhe/To-do-for-AI/releases/tag/v0.1.1</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/niranjangirhe/To-do-for-AI/releases/download/v0.1.1/To-do-for-AI-0.1.1-mac.zip" type="application/octet-stream" sparkle:edSignature="8yLoRjUDbX5cjdFQFKoyj9SlK5fzmLgTL5dKkApjf7myKGwiDu01kLqEx33wCNi67PDYYISmrAKjVCw3NUXBAg==" length="14009055"/>
+      <sparkle:releaseNotesLink>https://github.com/niranjangirhe/To-do-for-AI/releases/tag/v0.2.0</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/niranjangirhe/To-do-for-AI/releases/download/v0.2.0/To-do-for-AI-0.2.0-mac.zip" type="application/octet-stream" sparkle:edSignature="HQTE9HgGiy4mMldthlAg+DPJilqrUZu8A2L9dwEwKgHimmBxMMksK7U7SmG+/8WDvTKgs5I+6+GMt813zy0rCg==" length="62734621"/>
     </item>
   </channel>
 </rss>

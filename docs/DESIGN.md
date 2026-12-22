@@ -117,7 +117,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 ```
                  ┌──────── To-do for AI server (local in V1, hosted later) ────────┐
  Claude Code ─┐  │  /mcp   MCP over HTTP                                           │
- Codex ───────┼──┤                             ──► core ──► SQLite database        │
+ Codex ───────┼──┤                             ──► core ──► Postgres database      │
  Antigravity ─┘  │  /api   REST API                                                │
  CLI ────────────┘  (the CLI calls the API using the server URL)                   │
                  └─────────────────────────────────────────────────────────────────┘
@@ -127,7 +127,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
   - `/mcp`: an **MCP server over HTTP**, the main way agents connect. It includes built-in instructions telling agents *when* to create items and *how* to write good context and summaries.
   - `/api`: a **REST API** with the same operations, used by the CLI and anything else.
 - **Core:** inside the server. Data model and rules (summary required, append-only progress, versioned context, author on every write).
-- **Database:** **one SQLite database per install** (per server), e.g. in `~/.todo-for-ai/`. Only the server opens it, so there are no conflicts from several processes writing at once.
+- **Database:** **Postgres**, one per install: a private one the server runs itself (default), or an online one by address. See [POSTGRES-PLAN.md](./POSTGRES-PLAN.md).
 - **CLI:** a thin client that calls the REST API. The server URL and access token come from a config file, an environment variable, or `--server <url>`. If the local server isn't running, the CLI starts it. The CLI detects the current project from the git remote.
 - **Same design locally and hosted:** later, pointing the CLI or an agent at `https://your-server` instead of `localhost` is the only change.
 - **Plugins:** thin per-agent packages (server URL + token, instructions, and slash commands such as `/save-for-later`, `/pull`, `/handoff`).
@@ -153,7 +153,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 
 **Fallback for agents that can't connect by URL:** if an agent only supports MCP servers it starts itself, `todo mcp` runs a small bridge that the agent starts and that forwards to the server.
 
-**Storage decision (closed):** one SQLite database per install. We considered Markdown files inside each repo (like Backlog.md). That would make team sharing through git easy, but it doesn't fit a server that agents and the CLI reach by URL, personal items without a repo would need another home, and versions and search are harder. Team sharing will come through a hosted server instead.
+**Storage decision (changed 2026-12-22):** Postgres only, replacing SQLite from 0.2.0. The well-known online databases are mostly Postgres, so the list can live on this computer or online with the same code ([POSTGRES-PLAN.md](./POSTGRES-PLAN.md)). We considered Markdown files inside each repo (like Backlog.md). That would make team sharing through git easy, but it doesn't fit a server that agents and the CLI reach by URL, personal items without a repo would need another home, and versions and search are harder. Team sharing will come through a hosted server instead.
 
 ## 10. Deferred (not in V1)
 

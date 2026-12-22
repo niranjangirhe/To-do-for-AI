@@ -30,6 +30,20 @@ jobs:
         if: runner.os != 'Windows'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
+      - name: Cache Postgres
+        uses: actions/cache@v4
+        with:
+          path: build/postgres
+          key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('internal/tools/fetchpg/main.go') }}
+      - run: go run ./internal/tools/fetchpg
+      # The Windows runner has its own Postgres on the PATH, which hid a
+      # missing libpq.dll in ours. Test with only what we ship.
+      - name: Hide the runner's Postgres
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $keep = $env:PATH -split ';' | Where-Object { $_ -notmatch 'PostgreSQL' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: go test -race ./...
       - run: go build ./cmd/todo
 
@@ -52,6 +66,13 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Cache Postgres
+        uses: actions/cache@v4
+        with:
+          path: build/postgres
+          key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('internal/tools/fetchpg/main.go') }}
+      - run: go run ./internal/tools/fetchpg
+        working-directory: .
       - run: go test ./internal/webui/ ./internal/server/
         working-directory: .
       - run: go build ./cmd/todo

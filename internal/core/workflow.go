@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -32,8 +31,8 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 	if mode == ContextAppend && strings.TrimSpace(body) == "" {
 		return nil, invalid("context", "nothing to append")
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{Context: true})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{Context: true, lock: true})
 		if err != nil {
 			return err
 		}
@@ -63,17 +62,17 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 		if next != *cur.Context {
 			ver++
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO context_versions (item_id, version, body, author, created_at) VALUES (?, ?, ?, ?, ?)`,
-				cur.ID, ver, next, authorJSON(a), formatTime(now)); err != nil {
+				`INSERT INTO todo_for_ai.context_versions (item_id, version, body, author, created_at) VALUES (?, ?, ?, ?::jsonb, ?)`,
+				cur.ID, ver, next, authorJSON(a), dbTime(now)); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE items SET context_version = ?, summary = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
-			ver, newSummary, formatTime(now), authorJSON(a), cur.ID); err != nil {
+			`UPDATE todo_for_ai.items SET context_version = ?, summary = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
+			ver, newSummary, dbTime(now), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
-		return syncFTS(ctx, tx, cur.ID)
+		return syncSearch(ctx, tx, cur.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -96,7 +95,7 @@ func (s *Service) ContextVersions(ctx context.Context, id string) ([]ContextVers
 		return nil, err
 	}
 	rows, err := s.db.Reader().QueryContext(ctx,
-		`SELECT version, author, created_at, length(body) FROM context_versions WHERE item_id = ? ORDER BY version`, id)
+		`SELECT version, author, created_at, length(body) FROM todo_for_ai.context_versions WHERE item_id = ? ORDER BY version`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -104,11 +103,11 @@ func (s *Service) ContextVersions(ctx context.Context, id string) ([]ContextVers
 	out := []ContextVersionInfo{}
 	for rows.Next() {
 		var v ContextVersionInfo
-		var author, created string
-		if err := rows.Scan(&v.Version, &author, &created, &v.Chars); err != nil {
+		var author string
+		if err := rows.Scan(&v.Version, &author, &v.CreatedAt, &v.Chars); err != nil {
 			return nil, err
 		}
-		v.Author, v.CreatedAt = parseAuthor(author), parseTime(created)
+		v.Author, v.CreatedAt = parseAuthor(author), v.CreatedAt.UTC()
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -118,7 +117,7 @@ func (s *Service) ContextVersions(ctx context.Context, id string) ([]ContextVers
 func (s *Service) ContextAt(ctx context.Context, id string, version int) (string, error) {
 	var body string
 	err := s.db.Reader().QueryRowContext(ctx,
-		`SELECT body FROM context_versions WHERE item_id = ? AND version = ?`, id, version).Scan(&body)
+		`SELECT body FROM todo_for_ai.context_versions WHERE item_id = ? AND version = ?`, id, version).Scan(&body)
 	if isNoRows(err) {
 		return "", notFound("context version", fmt.Sprintf("%s v%d", id, version))
 	}
@@ -140,8 +139,8 @@ func (s *Service) AddProgress(ctx context.Context, id, step, note string, a Auth
 	if err := checkLen("note", note, MaxNoteLen); err != nil {
 		return nil, err
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
@@ -170,8 +169,8 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 	if err := validateAuthor(a); err != nil {
 		return nil, err
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
@@ -188,8 +187,8 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 			note = "was already " + string(target)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE items SET status = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
-			target, formatTime(now), authorJSON(a), cur.ID); err != nil {
+			`UPDATE todo_for_ai.items SET status = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
+			target, dbTime(now), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, step, note)
@@ -218,8 +217,8 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 	if err := checkLen("note", note, MaxNoteLen); err != nil {
 		return nil, err
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
@@ -228,8 +227,8 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 		}
 		now := s.now()
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE items SET status = 'done', completed_at = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
-			formatTime(now), formatTime(now), authorJSON(a), cur.ID); err != nil {
+			`UPDATE todo_for_ai.items SET status = 'done', completed_at = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
+			dbTime(now), dbTime(now), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, "done", note)
@@ -249,8 +248,8 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 	if to != KindTodo && to != KindHandoff {
 		return nil, invalid("kind", "must be \"todo\" or \"handoff\"")
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
@@ -266,8 +265,8 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 		}
 		now := s.now()
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE items SET kind = ?, status = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
-			to, st, formatTime(now), authorJSON(a), cur.ID); err != nil {
+			`UPDATE todo_for_ai.items SET kind = ?, status = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
+			to, st, dbTime(now), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, "converted", string(cur.Kind)+" → "+string(to))

@@ -95,3 +95,22 @@ func TestMoveHome(t *testing.T) {
 		t.Fatalf("both: %s", got)
 	}
 }
+
+func TestMoveHomeKeepsRunningPostgres(t *testing.T) {
+	dir := t.TempDir()
+	old, new := filepath.Join(dir, "roaming", "todo-for-ai"), filepath.Join(dir, "local", "todo-for-ai")
+	os.MkdirAll(filepath.Dir(new), 0o700)
+	pid := filepath.Join(old, "postgres", "data", "postmaster.pid")
+	os.MkdirAll(filepath.Dir(pid), 0o700)
+	os.WriteFile(pid, []byte("123\n"), 0o600)
+
+	// Postgres may be running from the old folder: stay there.
+	if got := moveHome(old, new); got != old {
+		t.Fatalf("in use: %s", got)
+	}
+	// Stopped: moved on the next start.
+	os.Remove(pid)
+	if got := moveHome(old, new); got != new {
+		t.Fatalf("after stop: %s", got)
+	}
+}

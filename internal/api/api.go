@@ -14,6 +14,7 @@ import (
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/auth"
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
 // AuthorHeader lets token-authenticated clients say who they are:
@@ -106,6 +107,9 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, "invalid", ve.Field, ve.Message)
 	case errors.Is(err, core.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "", err.Error())
+	case store.IsUnavailable(err):
+		a.log.Error("database", "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "database_unavailable", "", "the database can't be reached right now; try again in a moment")
 	default:
 		a.log.Error("api error", "err", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "", "internal error")

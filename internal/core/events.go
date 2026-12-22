@@ -108,18 +108,18 @@ func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEnt
 	}
 	if !f.Before.IsZero() {
 		where = append(where, "a.at < ?")
-		args = append(args, formatTime(f.Before))
+		args = append(args, dbTime(f.Before))
 	}
 	args = append(args, limit)
 	rows, err := s.db.Reader().QueryContext(ctx, `
 		SELECT a.at, a.author, a.item_id, i.title, i.kind, a.type, a.step, a.note, a.version
 		FROM (
-			SELECT at, author, item_id, 'progress' AS type, step, note, 0 AS version, id AS seq FROM progress
+			SELECT at, author, item_id, 'progress' AS type, step, note, 0 AS version, id AS seq FROM todo_for_ai.progress
 			UNION ALL
 			-- version 1 on create is already shown by the "created" step
-			SELECT created_at, author, item_id, 'context', '', '', version, 0 FROM context_versions WHERE version > 1
+			SELECT created_at, author, item_id, 'context' AS type, '' AS step, '' AS note, version, 0::bigint FROM todo_for_ai.context_versions WHERE version > 1
 		) a
-		JOIN items i ON i.id = a.item_id
+		JOIN todo_for_ai.items i ON i.id = a.item_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY a.at DESC, a.seq DESC
 		LIMIT ?`, args...)
@@ -130,12 +130,12 @@ func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEnt
 	out := []ActivityEntry{}
 	for rows.Next() {
 		var e ActivityEntry
-		var at, author string
+		var author string
 		var step, note sql.NullString
-		if err := rows.Scan(&at, &author, &e.ItemID, &e.ItemTitle, &e.ItemKind, &e.Type, &step, &note, &e.Version); err != nil {
+		if err := rows.Scan(&e.At, &author, &e.ItemID, &e.ItemTitle, &e.ItemKind, &e.Type, &step, &note, &e.Version); err != nil {
 			return nil, err
 		}
-		e.At, e.Author = parseTime(at), parseAuthor(author)
+		e.At, e.Author = e.At.UTC(), parseAuthor(author)
 		e.Step, e.Note = step.String, note.String
 		out = append(out, e)
 	}

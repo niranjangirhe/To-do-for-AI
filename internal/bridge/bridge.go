@@ -171,6 +171,9 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 			return nil, err
 		}
 	}
+	if h, err := localserver.Probe(ctx, base); err == nil && h.Problem != "" {
+		return nil, fmt.Errorf("the To-do for AI server at %s is running but can't open the list: %s. Tell the user", base, h.Problem)
+	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "todo-bridge", Version: b.opt.Version}, nil)
 	httpc := &http.Client{
 		Timeout:   60 * time.Second,

@@ -23,7 +23,6 @@ import (
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -143,26 +142,26 @@ func serve(ctx context.Context, home string, args []string) error {
 	if *addr == "" {
 		*addr = "127.0.0.1:" + strconv.Itoa(cfg.Port)
 	}
-	db, err := store.Open(ctx, config.DBPath(home))
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
-	ctx, shutdown := context.WithCancel(ctx)
-	defer shutdown()
-	h, err := server.Handler(core.New(db), server.Options{
-		Token: cfg.Token, Version: version, UserName: cfg.UserName,
-		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log,
-	})
-	if err != nil {
-		return err
-	}
-	err = server.Serve(ctx, *addr, h, log)
+	// The port first: whoever has it is the one server of this data folder.
+	ln, err := server.Listen(ctx, *addr)
 	if errors.Is(err, server.ErrAlreadyRunning) {
 		log.Info("already running", "addr", *addr)
 		return nil
 	}
+	if err != nil {
+		return err
+	}
+	ctx, shutdown := context.WithCancel(ctx)
+	defer shutdown()
+	opt := server.Options{
+		Token: cfg.Token, Version: version, UserName: cfg.UserName,
+		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log,
+	}
+	gate := server.NewGate(opt)
+	closeDatabase := serveDatabase(ctx, home, cfg, gate, opt, log)
+	err = server.Serve(ctx, ln, gate, log)
+	shutdown()
+	closeDatabase()
 	return err
 }
 

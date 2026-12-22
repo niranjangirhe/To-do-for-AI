@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
 // AgentHeader lets a client (the `todo mcp` bridge, or an agent config)
@@ -84,6 +85,9 @@ func toolError(err error) error {
 	var ve *core.ValidationError
 	if errors.As(err, &ve) || errors.Is(err, core.ErrNotFound) {
 		return err
+	}
+	if store.IsUnavailable(err) {
+		return errors.New("the database that keeps the to-do list can't be reached right now. Retry once in a few seconds; if it fails again, tell the user")
 	}
 	return fmt.Errorf("internal error: %v. Retry once; if it fails again, tell the user To-do for AI reported an error", err)
 }

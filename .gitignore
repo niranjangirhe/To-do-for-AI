@@ -13,3 +13,6 @@
 # Windows app build output
 /apps/windows/**/bin/
 /apps/windows/**/obj/
+
+# Bundled Postgres (make postgres)
+/build/
