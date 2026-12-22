@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- To-do for AI for Windows: a tray app over the Go `todo` binary
+       (docs/WINDOWS-APP-PLAN.md). Build with scripts/build-windows-app.ps1. -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon); WPF has none of its own. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>TodoForAI</RootNamespace>
+    <AssemblyName>TodoForAI</AssemblyName>
+    <Product>To-do for AI</Product>
+    <Company>To-do for AI</Company>
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <!-- WFO0003 asks WinForms apps to set DPI in code; this is a WPF app, and
+         the manifest is where WPF reads per-monitor DPI awareness. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="AppIcon.ico" />
+  </ItemGroup>
+
+</Project>

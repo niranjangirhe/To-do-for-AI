@@ -9,3 +9,7 @@
 
 # Vite dependency cache (any web project in the repo)
 .vite/
+
+# Windows app build output
+/apps/windows/**/bin/
+/apps/windows/**/obj/

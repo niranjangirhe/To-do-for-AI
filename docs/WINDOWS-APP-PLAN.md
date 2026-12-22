@@ -166,6 +166,15 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - Data folder move to `%LOCALAPPDATA%` (W5), with the one-time migration.
    - `todow.exe` build (W2).
 4. **Shell skeleton** in `apps/windows/`: tray icon and menu, status polling (`todo status --json` every 15 s and after each action), list window, build script (`scripts/build-windows-app.ps1`: viewer `npm ci && npm run build`, `go build` with `-X main.version=…`, `dotnet publish`).
+   Done on branch `windows-app` (2026-12-22). `apps/windows/TodoForAI` is a WPF app on .NET 10:
+   - `TodoCli.cs` runs `todo.exe` with no console window and reads UTF-8.
+   - `AppState.cs` polls `todo status --json` every 15 s and after each action.
+   - `TrayIcon.cs` uses the WinForms `NotifyIcon`. Left click opens the list. Right click shows the status line, any problem, Open list, Agents (on/off per agent), Connection (Local; Remote waits for Settings), Start/Stop server and Quit. The icon turns into a warning sign when something is wrong.
+   - `ListWindow` loads the viewer in WebView2, signed in with `todo open --print`. Other sites open in the default browser. Its web data lives in `%LOCALAPPDATA%\TodoForAI\WebView2`, apart from the items.
+   - Only one copy runs per user. Starting it again shows the list. `--show-list` works at launch.
+   - `scripts/make-windows-icon.ps1` makes `AppIcon.ico` from the Mac icon.
+   Checked on this PC: the build script ran, the list window opened signed in, and status read "local, running, no problem". The test server and folders were removed afterwards. The tray menu was not clicked through on screen yet.
+   Size is over the W1 estimate: the self-contained app folder is 186 MB, about 80 MB zipped, against 35-45 MB planned. The biggest parts are the .NET runtime, WPF, WinForms (13 MB, only for the tray icon) and two 15 MB copies of `todo`. .NET doesn't support trimming WPF apps. Ways to cut it, for step 8: replace WinForms with a small tray library (H.NotifyIcon) or our own `Shell_NotifyIcon` call, ship framework-dependent with Velopack installing the .NET Desktop Runtime, or make `todow.exe` a small launcher instead of a second full copy.
 5. **Server startup and recovery** (W2): register, kill test, reboot test, remote → local.
 6. **First run, Settings, Quick Add.**
 7. **Uninstall:** removes agent entries, startup entry, PATH entry and app; keeps items unless asked.
