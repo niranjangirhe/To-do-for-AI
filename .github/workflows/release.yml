@@ -10,8 +10,9 @@ name: Release
 # Release notes come from docs/releases/<tag>.md if it exists.
 # Running it by hand (Actions > Release > Run workflow) only builds, as a
 # check: no release, no feed. With "windows_tag" set to an existing release
-# tag, it builds that tag's Windows app and adds it to that release, without
-# touching the Mac files or the feed.
+# tag, it builds the Windows app from the branch it runs on (the tag may
+# predate the Windows app), labels it with that tag's version, and adds it to
+# that release, without touching the Mac files or the feed.
 on:
   push:
     tags: ['v*']
@@ -121,8 +122,6 @@ jobs:
       TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.windows_tag }}
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.windows_tag != '' && inputs.windows_tag || github.ref }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
