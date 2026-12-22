@@ -22,6 +22,7 @@ type Health struct {
 	OK      bool   `json:"ok"`
 	Version string `json:"version"`
 	Schema  int    `json:"schema"`
+	Problem string `json:"problem,omitempty"` // why the database can't be opened
 }
 
 // Probe returns the health of the To-do for AI server at baseURL, or an

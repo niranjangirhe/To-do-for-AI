@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Builds "To-do for AI.app" into dist/: the Swift menu-bar app plus a
-# universal `todo` binary (arm64 + x86_64) inside the bundle.
+# universal `todo` binary (arm64 + x86_64) and Postgres inside the bundle.
 # Needs Go, Node (for the web viewer) and the Xcode Command Line Tools.
 #
 #   scripts/build-mac-app.sh            # ad-hoc signed, runs on this Mac
 #   SIGN_IDENTITY="Developer ID Application: …" scripts/build-mac-app.sh
 #   SKIP_WEB=1 scripts/build-mac-app.sh # reuse the last web viewer build
+#   DIST_DIR=/some/folder …             # build there instead of dist/, e.g.
+#                                       # while the app in dist/ is running
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,7 +15,7 @@ cd "$root"
 
 sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 dirty="$(git diff --quiet HEAD 2>/dev/null || echo ".dirty.$(date +%s)")"
-version="${VERSION:-0.1.0-dev+${sha}${dirty}}"
+version="${VERSION:-0.2.0-dev+${sha}${dirty}}"
 short_version="${version%%[-+]*}"           # CFBundleShortVersionString: digits only
 build_number="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 identity="${SIGN_IDENTITY:--}"              # "-" = ad-hoc
@@ -27,7 +29,7 @@ if [[ "$identity" == "-" ]]; then
   harden=0
 fi
 
-dist="$root/dist"
+dist="${DIST_DIR:-$root/dist}"
 app="$dist/To-do for AI.app"
 work="$dist/.build"
 rm -rf "$app" "$work"
@@ -44,6 +46,10 @@ for arch in arm64 amd64; do
     go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$work/todo-$arch" ./cmd/todo
 done
 lipo -create -output "$app/Contents/MacOS/todo" "$work/todo-arm64" "$work/todo-amd64"
+
+echo "==> Postgres (the local database)"
+go run ./internal/tools/fetchpg -platform darwin-universal
+ditto build/postgres/darwin-universal "$app/Contents/Resources/postgres"
 
 echo "==> app"
 # A universal Swift build needs full Xcode; with only the Command Line
@@ -105,6 +111,9 @@ for part in \
   "$sparkle"; do
   sign "$part"
 done
+while IFS= read -r file; do
+  sign "$file"
+done < <(find "$app/Contents/Resources/postgres" -type f \( -path '*/bin/*' -o -name '*.dylib' \))
 sign "$app/Contents/MacOS/todo"
 sign "$app"
 codesign --verify --strict "$app"

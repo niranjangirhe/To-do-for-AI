@@ -5,11 +5,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -37,7 +37,7 @@ func TestNeedsRestart(t *testing.T) {
 // through the shutdown endpoint.
 func startOn(t *testing.T, addr, version string) {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "todo.db"))
+	db, err := store.Open(context.Background(), pgtest.NewDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}

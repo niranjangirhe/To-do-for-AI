@@ -20,6 +20,7 @@ import (
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -190,6 +191,7 @@ type statusReport struct {
 	Schema        int             `json:"schema"`
 	DataFolder    string          `json:"data_folder"`
 	Mode          string          `json:"mode"`
+	Database      string          `json:"database,omitempty"` // "local", or the online database's host
 	ServerURL     string          `json:"server_url"`
 	Running       bool            `json:"running"`
 	ServerVersion string          `json:"server_version,omitempty"`
@@ -217,8 +219,12 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 	if svc := appService(); svc != nil && cfg.Mode == config.ModeLocal {
 		r.Managed = svc.Registered()
 	}
+	if cfg.Mode == config.ModeLocal {
+		r.Database = databaseLabel(cfg)
+	}
 	if h, err := localserver.Probe(ctx, base); err == nil {
 		r.Running, r.ServerVersion, r.ServerSchema = true, h.Version, h.Schema
+		r.Problem = h.Problem
 		if localserver.NeedsRestart(h.Version, version) {
 			r.Problem = fmt.Sprintf("the server is version %s, this todo is %s", h.Version, version)
 		}
@@ -249,6 +255,9 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 		state += ", run by the To-do for AI app"
 	}
 	fmt.Printf("Server: %s · %s · %s\n", r.Mode, r.ServerURL, state)
+	if r.Database != "" {
+		fmt.Printf("Database: %s\n", r.Database)
+	}
 	if r.Problem != "" {
 		fmt.Printf("Problem: %s\n", r.Problem)
 	}
@@ -260,6 +269,17 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 		fmt.Println("  " + agentLine(st))
 	}
 	return nil
+}
+
+// databaseLabel says where the list is kept, without the password.
+func databaseLabel(cfg *config.Config) string {
+	if cfg.DatabaseURL == "" {
+		return "local"
+	}
+	if host, err := databaseHost(cfg); err == nil {
+		return host
+	}
+	return "online (the address isn't valid)"
 }
 
 // --- todo config ---
@@ -293,14 +313,15 @@ func configCmd(ctx context.Context, home string, args []string) error {
 		out := struct {
 			Mode      string `json:"mode"`
 			ServerURL string `json:"server_url"`
+			Database  string `json:"database"`
 			Port      int    `json:"port"`
 			UserName  string `json:"user_name"`
 			File      string `json:"file"`
-		}{cfg.Mode, base, cfg.Port, cfg.UserName, config.Path(home)}
+		}{cfg.Mode, base, databaseLabel(cfg), cfg.Port, cfg.UserName, config.Path(home)}
 		if *asJSON {
 			return printJSON(out)
 		}
-		fmt.Printf("mode       %s\nserver     %s\nport       %d\nuser name  %s\nfile       %s\n", out.Mode, out.ServerURL, out.Port, out.UserName, out.File)
+		fmt.Printf("mode       %s\nserver     %s\ndatabase   %s\nport       %d\nuser name  %s\nfile       %s\n", out.Mode, out.ServerURL, out.Database, out.Port, out.UserName, out.File)
 		return nil
 	case "set":
 		if len(args) < 3 {
@@ -496,7 +517,10 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 	}
 
 	if *deleteData {
-		if err := removeDataFolder(home); err != nil {
+		// Postgres must be gone before its files are.
+		if err := localpg.Stop(ctx, home); err != nil {
+			problems = append(problems, fmt.Sprintf("couldn't stop the local database, so nothing in %s was deleted: %v", home, err))
+		} else if err := removeDataFolder(home); err != nil {
 			problems = append(problems, err.Error())
 		} else {
 			fmt.Printf("✓  deleted %s\n", home)
@@ -537,7 +561,7 @@ func removeDataFolder(home string) error {
 	}
 	userHome, _ := os.UserHomeDir()
 	_, cfgErr := os.Stat(config.Path(abs))
-	_, dbErr := os.Stat(config.DBPath(abs))
+	_, dbErr := os.Stat(localpg.Dir(abs))
 	if abs == "/" || abs == userHome || (cfgErr != nil && dbErr != nil) {
 		return fmt.Errorf("%s doesn't look like a To-do for AI data folder; not deleting it", abs)
 	}

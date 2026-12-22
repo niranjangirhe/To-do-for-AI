@@ -26,12 +26,8 @@ func New(db *store.DB) *Service {
 	return &Service{db: db, now: time.Now}
 }
 
-// querier is satisfied by *sql.DB and *sql.Tx.
-type querier interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
+// querier runs SQL, inside or outside a transaction.
+type querier = store.Querier
 
 // ---------- validation helpers ----------
 
@@ -89,8 +85,8 @@ func cleanLine(s string, max int) string {
 // the chat given as id, or whose name contains the given text (any case).
 // It takes the value twice: append sessionArgs(v).
 func sessionMatch(col string) string {
-	return "(json_extract(" + col + ", '$.session_id') = ? OR " +
-		"instr(lower(COALESCE(json_extract(" + col + ", '$.session_name'), '')), lower(?)) > 0)"
+	return "(" + col + "->>'session_id' = ? OR " +
+		"strpos(lower(COALESCE(" + col + "->>'session_name', '')), lower(?)) > 0)"
 }
 
 func sessionArgs(v string) []any {
@@ -100,6 +96,7 @@ func sessionArgs(v string) []any {
 
 func authorJSON(a Author) string {
 	a.SessionID, a.SessionName = CleanSession(a.SessionID, a.SessionName)
+	a.Name = strings.ReplaceAll(a.Name, "\x00", "") // jsonb refuses it
 	b, _ := json.Marshal(a)
 	return string(b)
 }
@@ -161,37 +158,23 @@ func normalizeTags(tags []string) ([]string, error) {
 
 func (s *Service) addProgressTx(ctx context.Context, q querier, itemID string, at time.Time, a Author, step, note string) error {
 	_, err := q.ExecContext(ctx,
-		`INSERT INTO progress (item_id, at, author, step, note) VALUES (?, ?, ?, ?, ?)`,
-		itemID, formatTime(at), authorJSON(a), step, note)
+		`INSERT INTO todo_for_ai.progress (item_id, at, author, step, note) VALUES (?, ?, ?::jsonb, ?, ?)`,
+		itemID, dbTime(at), authorJSON(a), step, note)
 	return err
 }
 
 func touch(ctx context.Context, q querier, id string, at time.Time, a Author) error {
-	_, err := q.ExecContext(ctx, `UPDATE items SET updated_at = ?, updated_by = ? WHERE id = ?`,
-		formatTime(at), authorJSON(a), id)
-	return err
-}
-
-// syncFTS rewrites the search row for one item from its current state.
-func syncFTS(ctx context.Context, q querier, id string) error {
-	if _, err := q.ExecContext(ctx, `DELETE FROM items_fts WHERE item_id = ?`, id); err != nil {
-		return err
-	}
-	_, err := q.ExecContext(ctx, `
-		INSERT INTO items_fts (item_id, title, notes, summary, context)
-		SELECT i.id, i.title, i.notes, i.summary,
-		       COALESCE((SELECT body FROM context_versions cv
-		                 WHERE cv.item_id = i.id AND cv.version = i.context_version), '')
-		FROM items i WHERE i.id = ?`, id)
+	_, err := q.ExecContext(ctx, `UPDATE todo_for_ai.items SET updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
+		dbTime(at), authorJSON(a), id)
 	return err
 }
 
 func setTags(ctx context.Context, q querier, id string, tags []string) error {
-	if _, err := q.ExecContext(ctx, `DELETE FROM tags WHERE item_id = ?`, id); err != nil {
+	if _, err := q.ExecContext(ctx, `DELETE FROM todo_for_ai.tags WHERE item_id = ?`, id); err != nil {
 		return err
 	}
 	for _, t := range tags {
-		if _, err := q.ExecContext(ctx, `INSERT INTO tags (item_id, tag) VALUES (?, ?)`, id, t); err != nil {
+		if _, err := q.ExecContext(ctx, `INSERT INTO todo_for_ai.tags (item_id, tag) VALUES (?, ?)`, id, t); err != nil {
 			return err
 		}
 	}

@@ -1,8 +1,6 @@
-// Package store opens the SQLite database and applies migrations.
-//
-// All writes go through a single connection, so SQLite never reports
-// "database is locked" between our own writers. Reads use a separate pool
-// and, thanks to WAL mode, never wait for writes.
+// Package store opens the Postgres database and applies migrations. The
+// database is either the private one `todo` runs on this computer
+// (internal/localpg) or an online one; the code is the same for both.
 package store
 
 import (
@@ -12,95 +10,174 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/url"
-	"os"
-	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// DB holds the writer connection and the reader pool.
-type DB struct {
-	path   string
-	writer *sql.DB
-	reader *sql.DB
+// migrationLock is the advisory lock that lets one server migrate at a time.
+const migrationLock = 7306_0823
+
+// Querier runs SQL. Queries use ? for parameters.
+type Querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Open opens (creating if needed) the database at path and migrates it to
-// the latest schema. Before migrating an existing database it writes a
-// backup next to it (path + ".bak-v<old version>").
-func Open(ctx context.Context, path string) (*DB, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create data folder: %w", err)
-	}
+// DB is a pool of connections. Several servers may share one database, so
+// writes that depend on a row's current value must lock it first.
+type DB struct{ pool *sql.DB }
 
-	writer, err := sql.Open("sqlite", dsn(path, false))
+// Open connects to the database at address (postgres://…) and migrates it
+// to the latest schema.
+func Open(ctx context.Context, address string) (*DB, error) {
+	cfg, err := ParseAddress(address)
 	if err != nil {
 		return nil, err
 	}
-	writer.SetMaxOpenConns(1)
-	writer.SetMaxIdleConns(1)
-	writer.SetConnMaxLifetime(0)
-
-	if err := migrate(ctx, writer, path); err != nil {
-		writer.Close()
+	pool := stdlib.OpenDB(*cfg)
+	pool.SetMaxOpenConns(8)
+	// Idle connections are closed, so an online database that sleeps when
+	// unused (Neon) can do so.
+	pool.SetMaxIdleConns(4)
+	pool.SetConnMaxIdleTime(time.Minute)
+	if err := migrate(ctx, pool); err != nil {
+		pool.Close()
 		return nil, err
 	}
+	return &DB{pool: pool}, nil
+}
 
-	reader, err := sql.Open("sqlite", dsn(path, true))
+// ParseAddress checks a database address. Errors never contain the password.
+func ParseAddress(address string) (*pgx.ConnConfig, error) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" {
+		// url.Parse errors quote the address, so they are left out.
+		return nil, errors.New("the database address must look like postgres://user:password@host:5432/database (special characters in the password must be percent-encoded)")
+	}
+	if !isLoopback(u.Hostname()) {
+		q := u.Query()
+		switch q.Get("sslmode") {
+		case "":
+			q.Set("sslmode", "require")
+			u.RawQuery = q.Encode()
+		case "require", "verify-ca", "verify-full":
+		default:
+			return nil, fmt.Errorf("sslmode=%s would send your list unencrypted; use sslmode=require or verify-full", q.Get("sslmode"))
+		}
+	}
+	cfg, err := pgx.ParseConfig(u.String())
 	if err != nil {
-		writer.Close()
-		return nil, err
+		return nil, errors.New("the database address has a setting that isn't valid; check it against the one your provider shows")
 	}
-	reader.SetMaxOpenConns(4)
-
-	return &DB{path: path, writer: writer, reader: reader}, nil
-}
-
-func dsn(path string, readOnly bool) string {
-	q := url.Values{}
-	q.Add("_pragma", "busy_timeout(5000)")
-	q.Add("_pragma", "journal_mode(WAL)")
-	q.Add("_pragma", "foreign_keys(1)")
-	q.Add("_pragma", "synchronous(NORMAL)")
-	if readOnly {
-		q.Add("_pragma", "query_only(1)")
+	if cfg.ConnectTimeout == 0 {
+		cfg.ConnectTimeout = 10 * time.Second
 	}
-	return "file:" + filepath.ToSlash(path) + "?" + q.Encode()
+	// No named prepared statements: connection poolers in transaction mode
+	// (Supabase port 6543) don't support them.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
+	if cfg.RuntimeParams["application_name"] == "" {
+		cfg.RuntimeParams["application_name"] = "todo-for-ai"
+	}
+	return cfg, nil
 }
 
-// Close closes both pools.
-func (db *DB) Close() error {
-	return errors.Join(db.reader.Close(), db.writer.Close())
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
 }
 
-// Path is the database file path.
-func (db *DB) Path() string { return db.path }
+// Close closes all connections.
+func (db *DB) Close() error { return db.pool.Close() }
 
-// Reader is the pool for read-only queries.
-func (db *DB) Reader() *sql.DB { return db.reader }
+// Reader runs single queries outside a transaction.
+func (db *DB) Reader() Querier { return rebinder{db.pool} }
 
-// Write runs fn in a transaction on the single writer connection.
-func (db *DB) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := db.writer.BeginTx(ctx, nil)
+// Write runs fn in a transaction.
+func (db *DB) Write(ctx context.Context, fn func(tx Querier) error) error {
+	tx, err := db.pool.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
+	defer tx.Rollback() // does nothing after Commit
+	if err := fn(rebinder{tx}); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
+// rebinder turns ? parameters into Postgres's $1, $2, … and cleans text.
+type rebinder struct{ q Querier }
+
+func (r rebinder) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return r.q.ExecContext(ctx, rebind(query), clean(args)...)
+}
+
+func (r rebinder) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return r.q.QueryContext(ctx, rebind(query), clean(args)...)
+}
+
+func (r rebinder) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return r.q.QueryRowContext(ctx, rebind(query), clean(args)...)
+}
+
+// rebind replaces every ?; our SQL has none inside literals or operators.
+func rebind(query string) string {
+	var b strings.Builder
+	n := 0
+	for {
+		i := strings.IndexByte(query, '?')
+		if i < 0 {
+			b.WriteString(query)
+			return b.String()
+		}
+		n++
+		b.WriteString(query[:i])
+		b.WriteString("$" + strconv.Itoa(n))
+		query = query[i+1:]
+	}
+}
+
+// clean removes what Postgres text can't hold: NUL characters and invalid
+// UTF-8. Named string types become plain strings.
+func clean(args []any) []any {
+	out := make([]any, len(args))
+	for i, a := range args {
+		if v := reflect.ValueOf(a); v.IsValid() && v.Kind() == reflect.String {
+			a = strings.ToValidUTF8(strings.ReplaceAll(v.String(), "\x00", ""), "\uFFFD")
+		}
+		out[i] = a
+	}
+	return out
+}
+
 // ErrNewerSchema means the database was written by a newer version of the app.
 var ErrNewerSchema = errors.New("database was created by a newer version of To-do for AI; please upgrade")
+
+// IsUnavailable reports whether err means the database couldn't be reached,
+// as opposed to a query that failed.
+func IsUnavailable(err error) bool {
+	var ce *pgconn.ConnectError
+	var ne net.Error
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		// 08: connection errors; 57P0x: the server is stopping or starting.
+		return strings.HasPrefix(pe.Code, "08") || strings.HasPrefix(pe.Code, "57P0") || errors.As(err, &ce)
+	}
+	return errors.As(err, &ce) || errors.As(err, &ne) || pgconn.SafeToRetry(err)
+}
 
 type migration struct {
 	version int
@@ -143,49 +220,48 @@ func LatestVersion() int {
 	return ms[len(ms)-1].version
 }
 
-func migrate(ctx context.Context, db *sql.DB, path string) error {
+// migrate runs in one transaction: a migration that fails changes nothing.
+func migrate(ctx context.Context, db *sql.DB) error {
 	ms, err := loadMigrations()
 	if err != nil {
 		return err
 	}
-	var current int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLock); err != nil {
+		return fmt.Errorf("wait for other servers to finish upgrading the database: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT to_regclass('todo_for_ai.schema_version') IS NOT NULL`).Scan(&exists); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	latest := ms[len(ms)-1].version
-	if current > latest {
-		return ErrNewerSchema
-	}
-	if current == latest {
-		return nil
-	}
-	if current > 0 {
-		backup := fmt.Sprintf("%s.bak-v%d", path, current)
-		_ = os.Remove(backup)
-		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", backup); err != nil {
-			return fmt.Errorf("back up database before upgrade: %w", err)
+	current := 0
+	if exists {
+		if err := tx.QueryRowContext(ctx, `SELECT version FROM todo_for_ai.schema_version`).Scan(&current); err != nil {
+			return fmt.Errorf("read schema version: %w", err)
 		}
+	} else if _, err := tx.ExecContext(ctx, `
+		CREATE SCHEMA IF NOT EXISTS todo_for_ai;
+		CREATE TABLE todo_for_ai.schema_version (version integer NOT NULL);
+		INSERT INTO todo_for_ai.schema_version VALUES (0);`); err != nil {
+		return fmt.Errorf("create tables (the database user needs permission to create a schema): %w", err)
+	}
+	if current > ms[len(ms)-1].version {
+		return ErrNewerSchema
 	}
 	for _, m := range ms {
 		if m.version <= current {
 			continue
 		}
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-			_ = tx.Rollback()
 			return fmt.Errorf("apply migration %s: %w", m.name, err)
 		}
-		// PRAGMA does not accept bound parameters; the value is an int we control.
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
-			_ = tx.Rollback()
+		if _, err := tx.ExecContext(ctx, `UPDATE todo_for_ai.schema_version SET version = $1`, m.version); err != nil {
 			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("apply migration %s: %w", m.name, err)
 		}
 	}
-	return nil
+	return tx.Commit()
 }

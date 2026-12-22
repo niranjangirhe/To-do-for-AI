@@ -38,6 +38,11 @@ type Config struct {
 	Port  int    `toml:"port"`
 	Token string `toml:"token"` // generated on first run; required on every request
 
+	// DatabaseURL is an online Postgres (postgres://user:password@host/name)
+	// to keep the list in. Empty: the private database on this computer.
+	// It holds a password, so never print or log it.
+	DatabaseURL string `toml:"database_url,omitempty"`
+
 	// UserName is recorded as the author of changes made by a person (the
 	// viewer, the CLI). Defaults to the computer's user name.
 	UserName string `toml:"user_name"`
@@ -47,7 +52,7 @@ type Config struct {
 	RemoteToken string `toml:"remote_token,omitempty"`
 }
 
-// Home is the folder holding config.toml, todo.db and logs/.
+// Home is the folder holding config.toml, postgres/ (the list) and logs/.
 // TODO_FOR_AI_HOME overrides it (used by tests and for side-by-side installs).
 func Home() (string, error) {
 	if h := os.Getenv("TODO_FOR_AI_HOME"); h != "" {
@@ -62,9 +67,6 @@ func Home() (string, error) {
 
 // Path is config.toml inside home.
 func Path(home string) string { return filepath.Join(home, "config.toml") }
-
-// DBPath is the database inside home.
-func DBPath(home string) string { return filepath.Join(home, "todo.db") }
 
 // LogDir is where the server writes logs.
 func LogDir(home string) string { return filepath.Join(home, "logs") }

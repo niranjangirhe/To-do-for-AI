@@ -30,6 +30,12 @@ jobs:
         if: runner.os != 'Windows'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
+      - name: Cache Postgres
+        uses: actions/cache@v4
+        with:
+          path: build/postgres
+          key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('internal/tools/fetchpg/main.go') }}
+      - run: go run ./internal/tools/fetchpg
       - run: go test -race ./...
       - run: go build ./cmd/todo
 
@@ -52,6 +58,13 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Cache Postgres
+        uses: actions/cache@v4
+        with:
+          path: build/postgres
+          key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('internal/tools/fetchpg/main.go') }}
+      - run: go run ./internal/tools/fetchpg
+        working-directory: .
       - run: go test ./internal/webui/ ./internal/server/
         working-directory: .
       - run: go build ./cmd/todo

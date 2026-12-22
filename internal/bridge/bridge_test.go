@@ -18,6 +18,7 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
 )
 
@@ -209,5 +210,5 @@ func TestBridgeLocalModeStartsServer(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	os.Unsetenv("TODO_FOR_AI_HOME")
-	os.Exit(m.Run())
+	pgtest.Main(m)
 }

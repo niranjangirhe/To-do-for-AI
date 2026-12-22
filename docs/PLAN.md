@@ -2,15 +2,15 @@
 
 This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with something that works and can be tested.
 
-**V1 goal:** a **macOS app** (Windows app and the web/server version come in V2; see DESIGN §9). The app runs a **local server** (MCP over HTTP + REST API, one SQLite database) or connects to a server URL, sets up MCP for agents, and installs a **CLI**. Claude Code, Codex, and Antigravity connect to the server by URL and can create, list, pull, update, and complete **to-dos** and **handoffs**, with titles, notes, summaries, versioned **text** context (Markdown; no file uploads in V1), and append-only progress.
+**V1 goal:** a **macOS app** (Windows app and the web/server version come in V2; see DESIGN §9). The app runs a **local server** (MCP over HTTP + REST API, one Postgres database) or connects to a server URL, sets up MCP for agents, and installs a **CLI**. Claude Code, Codex, and Antigravity connect to the server by URL and can create, list, pull, update, and complete **to-dos** and **handoffs**, with titles, notes, summaries, versioned **text** context (Markdown; no file uploads in V1), and append-only progress.
 
 ---
 
 ## Phase 0: Foundations
 
 **Decisions**
-- [x] Storage: **one SQLite database per install**, opened only by the server (DESIGN §9).
-- [x] Tech stack: **Go**, official MCP Go SDK, SQLite via `modernc.org/sqlite` (see [MCP-SERVER-PLAN.md](./MCP-SERVER-PLAN.md) §1).
+- [x] Storage: **Postgres**, private on this computer or online ([POSTGRES-PLAN.md](./POSTGRES-PLAN.md); SQLite until 0.1.1).
+- [x] Tech stack: **Go**, official MCP Go SDK, Postgres via `pgx` (see [MCP-SERVER-PLAN.md](./MCP-SERVER-PLAN.md) §1).
 - [ ] Default port, config file location and format (server URL + token), data folder location per OS.
 - [ ] Confirm the "Proposed for V1" items in DESIGN.md §11 (inbox, search, export, context editing, questions for the human, duplicate check, priority, templates, one-step start).
 - [ ] Choose a license.
@@ -28,7 +28,7 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 ## Phase 1: Core and database
 
 - [ ] Data model from DESIGN §2: `Item` (`kind`, title, notes, summary, status, project, tags, `for`, audit fields), `Project`, `ContextVersion`, `ProgressEntry`, `Author`.
-- [ ] SQLite schema + migrations; data folder can be overridden for tests.
+- [ ] Database schema + migrations; data folder can be overridden for tests.
 - [ ] Rules enforced in the core, not in each interface:
   - summary required for agent writes, with a length limit
   - valid statuses per `kind`
@@ -146,7 +146,7 @@ For each agent: server URL + token, instructions, slash commands where supported
 
 ## Phase 7: Hardening and V1 release
 
-- [ ] Many clients at once: several agents and the CLI using the server together (load tests; SQLite WAL mode).
+- [ ] Many clients at once: several agents and the CLI using the server together (load tests).
 - [ ] Backup/export and restore.
 - [ ] Logging for the server, and a `todo server status` that shows problems clearly.
 - [ ] Security review: token handling, Origin/Host checks, listening on 127.0.0.1 only.

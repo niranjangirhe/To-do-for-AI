@@ -74,7 +74,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	}
 
 	var id, projectID string
-	err = s.db.Write(ctx, func(tx *sql.Tx) error {
+	err = s.db.Write(ctx, func(tx querier) error {
 		projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
 		if err != nil {
 			return err
@@ -94,17 +94,17 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		}
 		aj := authorJSON(in.Author)
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO items (id, kind, title, notes, summary, status, priority, project_id, for_agent,
+			INSERT INTO todo_for_ai.items (id, kind, title, notes, summary, status, priority, project_id, for_agent,
 			                   created_by, updated_by, created_at, updated_at, context_version)
-			VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)`,
 			id, in.Kind, in.Title, in.Notes, in.Summary, in.Priority, proj, strings.TrimSpace(in.For),
-			aj, aj, formatTime(now), formatTime(now), ver); err != nil {
+			aj, aj, dbTime(now), dbTime(now), ver); err != nil {
 			return err
 		}
 		if ver == 1 {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO context_versions (item_id, version, body, author, created_at) VALUES (?, 1, ?, ?, ?)`,
-				id, in.Context, aj, formatTime(now)); err != nil {
+				`INSERT INTO todo_for_ai.context_versions (item_id, version, body, author, created_at) VALUES (?, 1, ?, ?::jsonb, ?)`,
+				id, in.Context, aj, dbTime(now)); err != nil {
 				return err
 			}
 		}
@@ -114,7 +114,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		if err := s.addProgressTx(ctx, tx, id, now, in.Author, "created", ""); err != nil {
 			return err
 		}
-		return syncFTS(ctx, tx, id)
+		return syncSearch(ctx, tx, id)
 	})
 	if err != nil {
 		return nil, err
@@ -132,11 +132,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	return &CreateResult{Item: item, Similar: similar}, nil
 }
 
-func uniqueItemID(ctx context.Context, tx *sql.Tx) (string, error) {
+func uniqueItemID(ctx context.Context, tx querier) (string, error) {
 	for range 5 {
 		id := newID("td", 6)
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE id = ?`, id).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM todo_for_ai.items WHERE id = ?`, id).Scan(&n); err != nil {
 			return "", err
 		}
 		if n == 0 {
@@ -150,6 +150,10 @@ func uniqueItemID(ctx context.Context, tx *sql.Tx) (string, error) {
 type GetOptions struct {
 	Context  bool
 	Progress bool
+
+	// lock keeps other writers (other servers on the same database too) from
+	// changing the item until the transaction ends. Only inside Write.
+	lock bool
 }
 
 const itemColumns = `
@@ -163,13 +167,18 @@ func (s *Service) Get(ctx context.Context, id string, opt GetOptions) (*Item, er
 }
 
 func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOptions) (*Item, error) {
-	row := q.QueryRowContext(ctx, `SELECT `+itemColumns+`
-		FROM items i LEFT JOIN projects p ON p.id = i.project_id WHERE i.id = ?`, strings.TrimSpace(id))
+	query := `SELECT ` + itemColumns + `
+		FROM todo_for_ai.items i LEFT JOIN todo_for_ai.projects p ON p.id = i.project_id WHERE i.id = ?`
+	if opt.lock {
+		query += ` FOR UPDATE OF i`
+	}
+	row := q.QueryRowContext(ctx, query, strings.TrimSpace(id))
 	var it Item
-	var createdBy, updatedBy, createdAt, updatedAt string
-	var completedAt, pID, pName, pRemote, pCreated sql.NullString
+	var createdBy, updatedBy string
+	var completedAt, pCreated sql.NullTime
+	var pID, pName, pRemote sql.NullString
 	err := row.Scan(&it.ID, &it.Kind, &it.Title, &it.Notes, &it.Summary, &it.Status, &it.Priority, &it.For,
-		&createdBy, &updatedBy, &createdAt, &updatedAt, &completedAt, &it.ContextVersion,
+		&createdBy, &updatedBy, &it.CreatedAt, &it.UpdatedAt, &completedAt, &it.ContextVersion,
 		&pID, &pName, &pRemote, &pCreated)
 	if isNoRows(err) {
 		return nil, notFound("item", id)
@@ -178,16 +187,16 @@ func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOpti
 		return nil, err
 	}
 	it.CreatedBy, it.UpdatedBy = parseAuthor(createdBy), parseAuthor(updatedBy)
-	it.CreatedAt, it.UpdatedAt = parseTime(createdAt), parseTime(updatedAt)
+	it.CreatedAt, it.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
 	if completedAt.Valid {
-		t := parseTime(completedAt.String)
+		t := completedAt.Time.UTC()
 		it.CompletedAt = &t
 	}
 	if pID.Valid {
-		it.Project = &Project{ID: pID.String, Name: pName.String, GitRemote: pRemote.String, CreatedAt: parseTime(pCreated.String)}
+		it.Project = &Project{ID: pID.String, Name: pName.String, GitRemote: pRemote.String, CreatedAt: pCreated.Time.UTC()}
 	}
 
-	rows, err := q.QueryContext(ctx, `SELECT tag FROM tags WHERE item_id = ? ORDER BY tag`, it.ID)
+	rows, err := q.QueryContext(ctx, `SELECT tag FROM todo_for_ai.tags WHERE item_id = ? ORDER BY tag`, it.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +214,7 @@ func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOpti
 		body := ""
 		if it.ContextVersion > 0 {
 			if err := q.QueryRowContext(ctx,
-				`SELECT body FROM context_versions WHERE item_id = ? AND version = ?`,
+				`SELECT body FROM todo_for_ai.context_versions WHERE item_id = ? AND version = ?`,
 				it.ID, it.ContextVersion).Scan(&body); err != nil {
 				return nil, err
 			}
@@ -222,7 +231,7 @@ func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOpti
 }
 
 func progressFor(ctx context.Context, q querier, id string) ([]ProgressEntry, error) {
-	rows, err := q.QueryContext(ctx, `SELECT at, author, step, note FROM progress WHERE item_id = ? ORDER BY id`, id)
+	rows, err := q.QueryContext(ctx, `SELECT at, author, step, note FROM todo_for_ai.progress WHERE item_id = ? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -230,11 +239,11 @@ func progressFor(ctx context.Context, q querier, id string) ([]ProgressEntry, er
 	out := []ProgressEntry{}
 	for rows.Next() {
 		var e ProgressEntry
-		var at, author string
-		if err := rows.Scan(&at, &author, &e.Step, &e.Note); err != nil {
+		var author string
+		if err := rows.Scan(&e.At, &author, &e.Step, &e.Note); err != nil {
 			return nil, err
 		}
-		e.At, e.Author = parseTime(at), parseAuthor(author)
+		e.At, e.Author = e.At.UTC(), parseAuthor(author)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -311,7 +320,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 		where = append(where, "i.status NOT IN ('done', 'cancelled')")
 	}
 	if f.Tag != "" {
-		where = append(where, "EXISTS (SELECT 1 FROM tags t WHERE t.item_id = i.id AND t.tag = ?)")
+		where = append(where, "EXISTS (SELECT 1 FROM todo_for_ai.tags t WHERE t.item_id = i.id AND t.tag = ?)")
 		args = append(args, strings.ToLower(strings.TrimSpace(f.Tag)))
 	}
 	if f.For != "" {
@@ -319,15 +328,15 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 		args = append(args, f.For)
 	}
 	if v := strings.TrimSpace(f.Session); v != "" {
-		where = append(where, "("+sessionMatch("i.updated_by")+" OR EXISTS (SELECT 1 FROM progress pr WHERE pr.item_id = i.id AND "+sessionMatch("pr.author")+
-			") OR EXISTS (SELECT 1 FROM context_versions cv WHERE cv.item_id = i.id AND "+sessionMatch("cv.author")+"))")
+		where = append(where, "("+sessionMatch("i.updated_by")+" OR EXISTS (SELECT 1 FROM todo_for_ai.progress pr WHERE pr.item_id = i.id AND "+sessionMatch("pr.author")+
+			") OR EXISTS (SELECT 1 FROM todo_for_ai.context_versions cv WHERE cv.item_id = i.id AND "+sessionMatch("cv.author")+"))")
 		for range 3 {
 			args = append(args, sessionArgs(v)...)
 		}
 	}
-	if q := ftsQuery(f.Query, " "); q != "" {
-		where = append(where, "i.id IN (SELECT item_id FROM items_fts WHERE items_fts MATCH ?)")
-		args = append(args, q)
+	if q, qargs := matchAll(f.Query); q != "" {
+		where = append(where, "i.id IN (SELECT item_id FROM todo_for_ai.item_search WHERE everything @@ "+q+")")
+		args = append(args, qargs...)
 	}
 
 	limit := f.Limit
@@ -354,8 +363,8 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 
 	rows, err := r.QueryContext(ctx, `
 		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at,
-			(SELECT count(*) FROM progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`))
-		FROM items i LEFT JOIN projects p ON p.id = i.project_id
+			(SELECT count(*) FROM todo_for_ai.progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`))
+		FROM todo_for_ai.items i LEFT JOIN todo_for_ai.projects p ON p.id = i.project_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY i.updated_at DESC, i.id DESC
 		LIMIT ? OFFSET ?`, args...)
@@ -365,11 +374,10 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var it ItemSummary
-		var updated string
-		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &updated, &it.Steps); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &it.UpdatedAt, &it.Steps); err != nil {
 			return nil, err
 		}
-		it.UpdatedAt = parseTime(updated)
+		it.UpdatedAt = it.UpdatedAt.UTC()
 		res.Items = append(res.Items, it)
 	}
 	if err := rows.Err(); err != nil {
@@ -402,8 +410,8 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err := validateAuthor(in.Author); err != nil {
 		return nil, err
 	}
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{})
+	err := s.db.Write(ctx, func(tx querier) error {
+		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
@@ -498,13 +506,14 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 			}
 		}
 
-		set("updated_at", formatTime(now))
-		set("updated_by", authorJSON(in.Author))
+		set("updated_at", dbTime(now))
+		sets = append(sets, "updated_by = ?::jsonb")
+		args = append(args, authorJSON(in.Author))
 		args = append(args, cur.ID)
-		if _, err := tx.ExecContext(ctx, `UPDATE items SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE todo_for_ai.items SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
 			return err
 		}
-		return syncFTS(ctx, tx, cur.ID)
+		return syncSearch(ctx, tx, cur.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -519,16 +528,15 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		return err
 	}
 	id = strings.TrimSpace(id)
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, id)
+	err := s.db.Write(ctx, func(tx querier) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM todo_for_ai.items WHERE id = ?`, id)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return notFound("item", id)
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM items_fts WHERE item_id = ?`, id)
-		return err
+		return nil
 	})
 	if err == nil {
 		s.emit(EventItemDeleted, id, a)

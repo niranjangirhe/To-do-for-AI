@@ -3,11 +3,11 @@ package core
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
@@ -19,7 +19,7 @@ var (
 
 func newTestService(t *testing.T) *Service {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "todo.db"))
+	db, err := store.Open(context.Background(), pgtest.NewDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}

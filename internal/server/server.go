@@ -16,7 +16,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,7 +31,6 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 	"github.com/niranjangirhe/To-do-for-AI/internal/mcpserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 	"github.com/niranjangirhe/To-do-for-AI/internal/webui"
 )
 
@@ -70,8 +68,7 @@ func Handler(svc *core.Service, opt Options) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(localserver.Health{App: localserver.AppName, OK: true, Version: opt.Version, Schema: store.LatestVersion()})
+		writeHealth(w, opt.Version, "")
 	})
 	authm := auth.New(opt.Token)
 	mux.Handle("/mcp", authm.Require(false, mcpHandler))
@@ -161,17 +158,21 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 // ErrAlreadyRunning means our own server is already listening on the address.
 var ErrAlreadyRunning = errors.New("To-do for AI server is already running")
 
-// Serve listens on addr and serves until ctx is cancelled, then shuts down
-// gracefully. If the address is taken by another copy of this server it
-// returns ErrAlreadyRunning; if taken by something else, a clear error.
-func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) error {
+// Listen takes addr. If another copy of this server has it, Listen returns
+// ErrAlreadyRunning; if something else does, a clear error.
+func Listen(ctx context.Context, addr string) (net.Listener, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		if _, perr := localserver.Probe(ctx, "http://"+addr); perr == nil {
-			return ErrAlreadyRunning
+			return nil, ErrAlreadyRunning
 		}
-		return fmt.Errorf("can't listen on %s (another program may be using the port; change `port` in config.toml): %w", addr, err)
+		return nil, fmt.Errorf("can't listen on %s (another program may be using the port; change `port` in config.toml): %w", addr, err)
 	}
+	return ln, nil
+}
+
+// Serve serves on ln until ctx is cancelled, then shuts down gracefully.
+func Serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger) error {
 	// Cancelling this context on shutdown ends long-lived requests (live
 	// event streams), so shutdown doesn't wait for them.
 	baseCtx, cancelBase := context.WithCancel(context.Background())

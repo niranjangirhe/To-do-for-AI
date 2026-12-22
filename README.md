@@ -121,6 +121,23 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 - **HTTP API**: for integrations, other apps, and a sync server.
 - **Human UI**: a clean to-do app (web first, then mobile) where people manage the same list and read or edit the context.
 
+### Where your list is kept
+
+By default on your own computer: the app runs a small private Postgres database in its data folder (`postgres/`). There is nothing to set up, it works offline, and only programs on your computer can reach it.
+
+**Online database (optional).** To use one list on several of your devices, keep it in an online Postgres such as Supabase or Neon. Settings screens for this come later; for now, add the address your provider shows to `config.toml` in the data folder, on each device, and restart the server (`todo server restart`):
+
+```toml
+database_url = "postgres://user:password@host:5432/postgres"
+```
+
+- The connection is always encrypted. Percent-encode special characters in the password.
+- On Supabase's free plan, use the **session pooler** address unless your network has IPv6.
+- It is a separate list: nothing is copied from the one on your computer, which is kept. Remove the line to go back to it.
+- If the database can't be reached, `todo status` says so and the server keeps trying. It never falls back to the local list.
+- Changes made on another device show up when you reload the page, not live.
+- Anyone with the address can read and change the whole list, so this is for one person's devices.
+
 ### Uninstalling the Mac app
 
 Use **Settings › General › Uninstall…**. It stops the server and takes it out of Login Items, removes To-do for AI from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you tick "Also delete all my items, settings and logs".
@@ -135,7 +152,10 @@ Everything ships as **one Go program, `todo`**: it runs the local server, the MC
 cmd/todo/            The `todo` program's entry point and commands (serve, mcp, setup, open, …)
 internal/            The Go code behind it (only this repo can import it)
   core/                Business rules: items, projects, handoffs, search
-  store/               SQLite database and migrations
+  store/               Postgres schema, migrations and connections
+  localpg/             Runs the private Postgres that keeps the list on this computer
+  pgtest/              Gives tests a real Postgres
+  tools/fetchpg/       Downloads and trims the Postgres we bundle
   server/              HTTP server that wires everything together
   api/                 REST API at /api/v1 (viewer, CLI, Mac app)
   mcpserver/           MCP tools and instructions for agents
@@ -154,14 +174,15 @@ docs/                Design docs and plans
 scripts/             Build scripts (build-mac-app.sh)
 ```
 
-Build outputs are not committed: `todo` (the binary) and `dist/` (the Mac app) in the root, and `internal/webui/static/app/`.
+Build outputs are not committed: `build/` (Postgres), `todo` (the binary) and `dist/` (the Mac app) in the root, and `internal/webui/static/app/`.
 
 ### Building
 
 | Command | What it does |
 |---|---|
 | `make build` | Builds the viewer, then `./todo` with the viewer embedded |
-| `make test` | Runs the Go tests |
+| `make postgres` | Downloads the Postgres we bundle into `build/postgres/` (once) |
+| `make test` | Runs the Go tests, against that Postgres |
 | `make install` | Builds and installs `todo` to `~/.local/bin` |
 | `make dev-web` | Runs the viewer with live reload, using the local server's API |
 | `make mac-app` | Builds `dist/To-do for AI.app` |
@@ -197,7 +218,7 @@ I looked for existing tools as of December 2026. The space is active, and severa
 
 ## Roadmap (draft)
 
-- [ ] **v0.1 – Core:** data model, local SQLite store, CLI
+- [ ] **v0.1 – Core:** data model, local store, CLI
 - [ ] **v0.2 – MCP server:** create / list / get / pull / update / complete; setup guides for Claude Code, Codex, Antigravity
 - [ ] **v0.3 – Context packs:** schema, versioning, summary-first retrieval, Markdown export
 - [ ] **v0.4 – Human UI:** web app for managing to-dos and reading/editing context

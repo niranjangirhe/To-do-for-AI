@@ -9,3 +9,6 @@
 
 # Vite dependency cache (any web project in the repo)
 .vite/
+
+# Bundled Postgres (make postgres)
+/build/
