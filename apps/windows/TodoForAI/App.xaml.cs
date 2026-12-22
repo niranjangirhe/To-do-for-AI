@@ -89,6 +89,7 @@ public partial class App : Application
                 while (await r.ReadLineAsync(stop) is { } line)
                 {
                     var command = line.Trim();
+                    Updater.Log("from a second launch: " + command);
                     await Dispatcher.InvokeAsync(() => AppWindows.Run(command));
                 }
             }

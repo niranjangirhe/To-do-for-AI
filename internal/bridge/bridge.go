@@ -10,6 +10,8 @@
 package bridge
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -90,7 +92,7 @@ func Run(ctx context.Context, opt Options) error {
 	for _, p := range defs.prompts {
 		local.AddPrompt(p, b.forwardPrompt)
 	}
-	err = local.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(opt.In), Writer: nopWriteCloser{opt.Out}})
+	err = local.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(skipBOM(opt.In)), Writer: nopWriteCloser{opt.Out}})
 	b.closeSession()
 	if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 		return nil
@@ -324,4 +326,15 @@ func builtinDefs(ctx context.Context, version string) (*defs, error) {
 	}
 	defer cs.Close()
 	return listDefs(ctx, cs)
+}
+
+// skipBOM drops a UTF-8 byte order mark at the start of r. Some Windows
+// tools (Windows PowerShell 5.1, .NET Framework programs) write one before
+// the first message, and the JSON decoder would otherwise stop on it.
+func skipBOM(r io.Reader) io.Reader {
+	br := bufio.NewReader(r)
+	if b, err := br.Peek(3); err == nil && bytes.Equal(b, []byte{0xEF, 0xBB, 0xBF}) {
+		_, _ = br.Discard(3)
+	}
+	return br
 }

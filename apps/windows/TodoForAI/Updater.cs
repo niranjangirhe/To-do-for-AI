@@ -57,8 +57,27 @@ public static class Updater
         }
     }
 
+    /// <summary>Appends a line to logs\app.log in the data folder, so update
+    /// problems that show no window (the daily check) can be found.</summary>
+    public static void Log(string line)
+    {
+        try
+        {
+            var home = Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME") is { Length: > 0 } h
+                ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "todo-for-ai");
+            var dir = Path.Combine(home, "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "app.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Logging must never break the app.
+        }
+    }
+
     public static void StartChecking()
     {
+        Log($"app started, installed={IsInstalled}, version={InstalledVersion}, source={Environment.GetEnvironmentVariable(SourceEnv) ?? "GitHub"}");
         if (!IsInstalled) return;
         timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         timer.Tick += async (_, _) =>
@@ -71,8 +90,11 @@ public static class Updater
 
     /// <summary>Looks for a newer release and downloads it. Asks before
     /// installing, since installing restarts the app and the server.</summary>
+    static bool asking;
+
     public static async Task Check(bool userAsked)
     {
+        Log($"update check (asked: {userAsked})");
         if (!IsInstalled)
         {
             if (userAsked) Tell("Updates work in the installed app, not in a build folder.");
@@ -83,6 +105,7 @@ public static class Updater
             if (ready == null)
             {
                 var info = await Manager.CheckForUpdatesAsync();
+                Log("found: " + (info?.TargetFullRelease.Version.ToString() ?? "nothing newer"));
                 if (info == null)
                 {
                     if (userAsked) Tell($"To-do for AI {InstalledVersion} is the latest version.");
@@ -90,15 +113,30 @@ public static class Updater
                 }
                 await Manager.DownloadUpdatesAsync(info);
                 ready = info;
+                Log("downloaded");
             }
+            // One question at a time: the daily check can come round while
+            // the user is still looking at the window from "Check now".
+            if (asking) return;
+            asking = true;
             var version = ready.TargetFullRelease.Version;
-            var answer = MessageBox.Show(
-                $"To-do for AI {version} is ready to install. The app and its server restart, which takes a few seconds; agents reconnect by themselves.\n\nInstall now?",
-                "Update To-do for AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            MessageBoxResult answer;
+            try
+            {
+                answer = MessageBox.Show(
+                    $"To-do for AI {version} is ready to install. The app and its server restart, which takes a few seconds; agents reconnect by themselves.\n\nInstall now?",
+                    "Update To-do for AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            }
+            finally
+            {
+                asking = false;
+            }
+            Log("answer: " + answer);
             if (answer == MessageBoxResult.Yes) await Install(ready);
         }
         catch (Exception e)
         {
+            Log("update failed: " + e);
             if (userAsked) Tell("Couldn't check for updates: " + e.Message, error: true);
         }
     }
@@ -108,8 +146,9 @@ public static class Updater
         // Cleanly first: the database shuts down properly and the task is
         // gone, so nothing starts the server again from this folder. Remote
         // mode has no task and no local server; disable is harmless there.
-        try { await TodoCli.Run("server", "disable"); } catch { /* ended below */ }
+        try { await TodoCli.Run("server", "disable"); } catch (Exception e) { Log("server disable: " + e.Message); }
         EndProcessesInAppFolder();
+        Log("applying " + info.TargetFullRelease.Version);
         Manager.ApplyUpdatesAndRestart(info);
     }
 
