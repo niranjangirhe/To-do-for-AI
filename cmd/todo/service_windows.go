@@ -60,17 +60,38 @@ func schtasks(args ...string) ([]byte, error) {
 
 // Registered reports whether the task exists and is enabled.
 func (s taskService) Registered() bool {
-	out, err := schtasks("/Query", "/TN", s.name, "/XML")
-	if err != nil {
-		return false
-	}
-	enabled, err := taskEnabled(out)
-	return err == nil && enabled
+	t, err := s.query()
+	return err == nil && t.enabled
 }
 
-// taskEnabled reads Settings/Enabled from a task's XML. Status text from
-// schtasks is translated, so the XML is the reliable source.
-func taskEnabled(x []byte) (bool, error) {
+// Program is the program the task runs, or "" if there is no task. The
+// app compares it with its own todow.exe to find a task left by another
+// copy of the app.
+func (s taskService) Program() string {
+	t, err := s.query()
+	if err != nil {
+		return ""
+	}
+	return t.command
+}
+
+func (s taskService) query() (taskInfo, error) {
+	out, err := schtasks("/Query", "/TN", s.name, "/XML")
+	if err != nil {
+		return taskInfo{}, err
+	}
+	return parseTask(out)
+}
+
+type taskInfo struct {
+	enabled bool
+	command string
+}
+
+// parseTask reads Settings/Enabled and the first Exec command from a
+// task's XML. Status text from schtasks is translated, so the XML is the
+// reliable source.
+func parseTask(x []byte) (taskInfo, error) {
 	// schtasks prints the text in the console's code page but keeps the
 	// UTF-16 declaration, which encoding/xml refuses.
 	x = bytes.Replace(x, []byte(`encoding="UTF-16"`), nil, 1)
@@ -78,11 +99,18 @@ func taskEnabled(x []byte) (bool, error) {
 		Settings struct {
 			Enabled *bool `xml:"Enabled"`
 		} `xml:"Settings"`
+		Exec []struct {
+			Command string `xml:"Command"`
+		} `xml:"Actions>Exec"`
 	}
 	if err := xml.Unmarshal(x, &t); err != nil {
-		return false, err
+		return taskInfo{}, err
 	}
-	return t.Settings.Enabled == nil || *t.Settings.Enabled, nil
+	info := taskInfo{enabled: t.Settings.Enabled == nil || *t.Settings.Enabled}
+	if len(t.Exec) > 0 {
+		info.command = strings.Trim(strings.TrimSpace(t.Exec[0].Command), `"`)
+	}
+	return info, nil
 }
 
 // Kick starts the task now. If it is already running nothing changes

@@ -210,6 +210,7 @@ type statusReport struct {
 	ServerVersion string          `json:"server_version,omitempty"`
 	ServerSchema  int             `json:"server_schema,omitempty"`
 	Managed       bool            `json:"managed"` // the desktop app's service runs the local server
+	ServiceExe    string          `json:"service_exe,omitempty"` // Windows: the program the scheduled task runs
 	Problem       string          `json:"problem,omitempty"`
 	CLI           string          `json:"cli,omitempty"` // the `todo` link agents run, if installed
 	Agents        []agents.Status `json:"agents"`
@@ -231,6 +232,9 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 	}
 	if svc := appService(); svc != nil && cfg.Mode == config.ModeLocal {
 		r.Managed = svc.Registered()
+	}
+	if p, ok := appService().(interface{ Program() string }); ok {
+		r.ServiceExe = p.Program()
 	}
 	if h, err := localserver.Probe(ctx, base); err == nil {
 		r.Running, r.ServerVersion, r.ServerSchema = true, h.Version, h.Schema

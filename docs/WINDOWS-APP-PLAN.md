@@ -176,6 +176,23 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    Checked on this PC: the build script ran, the list window opened signed in, and status read "local, running, no problem". The test server and folders were removed afterwards. The tray menu was not clicked through on screen yet.
    Size is over the W1 estimate: the self-contained app folder is 186 MB, about 80 MB zipped, against 35-45 MB planned. The biggest parts are the .NET runtime, WPF, WinForms (13 MB, only for the tray icon) and two 15 MB copies of `todo`. .NET doesn't support trimming WPF apps. Ways to cut it, for step 8: replace WinForms with a small tray library (H.NotifyIcon) or our own `Shell_NotifyIcon` call, ship framework-dependent with Velopack installing the .NET Desktop Runtime, or make `todow.exe` a small launcher instead of a second full copy.
 5. **Server startup and recovery** (W2): register, kill test, reboot test, remote → local.
+   Done on branch `windows-app` (2026-12-22), except the reboot test. `todo status --json` now reports `service_exe`, the program the scheduled task runs. The app's `AppState` works like the Mac app's:
+   - In local mode it runs `todo server enable --exe <its own todow.exe>` when there is no task, or when the task runs another copy (an older install, a moved folder).
+   - In remote mode it runs `todo server disable`.
+   - Every 15 s it restarts a server of another version (once per version) and starts a stopped one (at most once a minute).
+   - If the task stops working, it registers the task again, once per launch.
+   - Unlike the Mac app, it doesn't start the server again after the user picks Stop server. On the Mac, the next status check (15 s later) starts it again, which looks like a bug there.
+   - Fallback: if Windows refuses the task, the app adds itself to `HKCU\...\Run`, so it starts at log on and keeps the server running while it is open. The menu then says "Server runs while this app is open". The entry is removed once the task works, and in remote mode.
+   Live test on this PC, run from a normal terminal:
+   - A task left pointing at another copy of `todow.exe` was replaced within 2 s of starting the app.
+   - Killing the server: the supervisor restarted it at once.
+   - Killing the supervisor: the server ended with it, and the app started the task again 11 s later.
+   - Switching to a second server on port 47900 as "remote": the app removed the task within 13 s. Switching back to local: the app registered it again within 15 s.
+   - Everything was removed afterwards.
+   Not tested yet:
+   - the reboot test (needs a sign-out or restart with the app installed);
+   - the fallback (needs a PC where policy blocks tasks);
+   - Stop server from the tray menu (needs a click on the tray icon).
 6. **First run, Settings, Quick Add.**
 7. **Uninstall:** removes agent entries, startup entry, PATH entry and app; keeps items unless asked.
 8. **Installer, updates, release:** Velopack package; extend `.github/workflows/release.yml` so one `v*` tag builds both the Mac and Windows apps into the same GitHub release; keep `appcast.xml` working for Mac users. Update `docs/RELEASING.md` and the README.

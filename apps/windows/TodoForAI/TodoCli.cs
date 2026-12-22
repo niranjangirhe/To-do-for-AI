@@ -87,6 +87,19 @@ public static class TodoCli
 
     public static Task<string> Run(params string[] args) => Run((IEnumerable<string>)args);
 
+    /// <summary>todow.exe next to todo.exe: the same program without a
+    /// console window, which the scheduled task runs.</summary>
+    public static string? ServiceProgram
+    {
+        get
+        {
+            var bin = Binary;
+            if (bin == null) return null;
+            var w = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(bin))!, "todow.exe");
+            return File.Exists(w) ? w : null;
+        }
+    }
+
     public static async Task<InstallStatus> Status()
     {
         var text = await Run("status", "--json");
@@ -117,6 +130,7 @@ public sealed record InstallStatus(
     bool Running,
     string? ServerVersion,
     bool Managed,
+    string? ServiceExe,
     string? Problem,
     string? Cli,
     List<AgentStatus>? Agents);

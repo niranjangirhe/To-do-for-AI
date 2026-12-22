@@ -61,6 +61,9 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripMenuItem(state.StatusLine) { Enabled = false });
         if (state.Problem is { } p)
             menu.Items.Add(new ToolStripMenuItem("⚠ " + Shorten(p, 80)) { Enabled = false, ToolTipText = p });
+        if (state.Fallback && state.IsLocal)
+            menu.Items.Add(new ToolStripMenuItem("Server runs while this app is open") { Enabled = false,
+                ToolTipText = "Windows didn't allow a scheduled task, so the app starts at log on and keeps the server running." });
 
         menu.Items.Add(new ToolStripSeparator());
         var open = new ToolStripMenuItem("Open list", null, (_, _) => AppWindows.ShowList())

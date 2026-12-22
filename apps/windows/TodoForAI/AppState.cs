@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -7,8 +8,10 @@ namespace TodoForAI;
 
 /// <summary>
 /// What the tray shows: the result of `todo status --json`, refreshed every
-/// 15 seconds and after every action. Same behaviour as the Mac app's
-/// AppState; server upkeep (the scheduled task) comes in build step 5.
+/// 15 seconds and after every action. It also keeps the server running
+/// (WINDOWS-APP-PLAN W2), the way the Mac app's AppState does with launchd:
+/// in local mode a scheduled task runs the app's own todow.exe; in remote
+/// mode there is no task.
 /// </summary>
 public sealed class AppState
 {
@@ -18,10 +21,27 @@ public sealed class AppState
     public string? LastError { get; private set; }
     public bool Busy { get; private set; }
 
-    /// <summary>Raised on the UI thread after Status, LastError or Busy change.</summary>
+    /// <summary>The scheduled task couldn't be registered, so the app starts
+    /// at log on and keeps the server running while it is open.</summary>
+    public bool Fallback { get; private set; }
+
+    /// <summary>Raised on the UI thread after any property changes.</summary>
     public event Action? Changed;
 
     readonly DispatcherTimer timer;
+    bool refreshing, refreshAgain;
+
+    /// <summary>The connection mode the task was last matched to.</summary>
+    string? serviceMode;
+    /// <summary>Server versions this launch already tried to replace, so a
+    /// server that keeps coming back as another version isn't restarted in
+    /// a loop.</summary>
+    readonly HashSet<string> replacedVersions = [];
+    DateTime? lastStartAttempt;
+    bool reregistered;
+    /// <summary>Set by Stop server, so the app doesn't start it again; an
+    /// agent that needs the server still starts it.</summary>
+    bool userStopped;
 
     AppState()
     {
@@ -57,6 +77,32 @@ public sealed class AppState
 
     public async Task Refresh()
     {
+        // One at a time: the timer can fire while an action's refresh runs.
+        // A refresh asked for meanwhile runs once more afterwards, so an
+        // action always shows its result.
+        if (refreshing)
+        {
+            refreshAgain = true;
+            return;
+        }
+        refreshing = true;
+        try
+        {
+            do
+            {
+                refreshAgain = false;
+                await RefreshOnce();
+            } while (refreshAgain);
+        }
+        finally
+        {
+            refreshing = false;
+            Changed?.Invoke();
+        }
+    }
+
+    async Task RefreshOnce()
+    {
         try
         {
             Status = await TodoCli.Status();
@@ -65,7 +111,144 @@ public sealed class AppState
         catch (Exception e)
         {
             LastError = e.Message;
+            return;
         }
+        if (Status.Mode != serviceMode) await MatchService(Status.Mode);
+        else if (Status.Mode == "local") await KeepServerCurrent(Status);
+    }
+
+    /// <summary>
+    /// Local mode: the scheduled task runs the server, from this app's own
+    /// todow.exe (a task left by another copy, say an older install, is
+    /// replaced). Remote mode: no local server, so no task. Runs at launch
+    /// and whenever the mode changes (here or with `todo config set mode`).
+    /// </summary>
+    async Task MatchService(string mode)
+    {
+        serviceMode = mode;
+        var s = Status!;
+        try
+        {
+            if (mode == "local")
+            {
+                var program = TodoCli.ServiceProgram;
+                if (program == null)
+                {
+                    // A development build without todow.exe next to todo.exe.
+                    UseFallback();
+                }
+                else if (!s.Managed || !SamePath(s.ServiceExe, program))
+                {
+                    try
+                    {
+                        await TodoCli.Run("server", "enable", "--exe", program);
+                        Fallback = false;
+                        StartupEntry.Remove();
+                    }
+                    catch (Exception e)
+                    {
+                        UseFallback();
+                        LastError = "Couldn't set up the server to start at log on, so it runs while this app is open: " + e.Message;
+                    }
+                }
+                else
+                {
+                    Fallback = false;
+                }
+            }
+            else
+            {
+                if (s.ServiceExe != null) await TodoCli.Run("server", "disable");
+                Fallback = false;
+                StartupEntry.Remove();
+            }
+        }
+        catch (Exception e)
+        {
+            LastError = $"Couldn't {(mode == "local" ? "start" : "stop")} the server task: {e.Message}";
+        }
+        var error = LastError;
+        try { Status = await TodoCli.Status(); } catch { }
+        LastError = error;
+        if (mode == "local" && Status != null) await KeepServerCurrent(Status);
+    }
+
+    void UseFallback()
+    {
+        Fallback = true;
+        try { StartupEntry.Set(); } catch { /* the app still runs the server while open */ }
+    }
+
+    /// <summary>
+    /// After an app update the old server keeps running until replaced; a
+    /// server started outside the task (an older `todo` on the PATH) can
+    /// also hold the port. `todo server restart` stops whichever it is and
+    /// starts this version through the task. A server that stopped (its
+    /// supervisor was ended, or the task was) is started again.
+    /// </summary>
+    async Task KeepServerCurrent(InstallStatus s)
+    {
+        if (!s.Managed && !Fallback) return;
+        if (s.Running) userStopped = false;
+        string[] args;
+        if (s.Running && s.ServerVersion is { } running && running != s.Version && replacedVersions.Add(running))
+        {
+            args = ["server", "restart"];
+        }
+        else if (!s.Running && !userStopped && (lastStartAttempt == null || DateTime.Now - lastStartAttempt > TimeSpan.FromMinutes(1)))
+        {
+            lastStartAttempt = DateTime.Now;
+            args = ["server", "start"];
+        }
+        else
+        {
+            return;
+        }
+        // Not Perform(): it calls Refresh(), which would come back here.
+        SetBusy(true);
+        try
+        {
+            await TodoCli.Run(args);
+            Status = await TodoCli.Status();
+        }
+        catch (Exception e)
+        {
+            LastError = e.Message;
+            if (s.Managed) await ReregisterOnce();
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>The task looks registered but can't start the server (say,
+    /// its program was moved or deleted): register it again, once per
+    /// launch.</summary>
+    async Task ReregisterOnce()
+    {
+        var program = TodoCli.ServiceProgram;
+        if (reregistered || program == null) return;
+        reregistered = true;
+        try
+        {
+            await TodoCli.Run("server", "disable");
+            await TodoCli.Run("server", "enable", "--exe", program);
+            Status = await TodoCli.Status();
+            LastError = null;
+        }
+        catch (Exception e)
+        {
+            LastError = "Couldn't restart the server task: " + e.Message;
+        }
+    }
+
+    static bool SamePath(string? a, string b) =>
+        a != null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    void SetBusy(bool busy)
+    {
+        Busy = busy;
         Changed?.Invoke();
     }
 
@@ -74,15 +257,24 @@ public sealed class AppState
         Perform(enabled ? ["setup", agent.Agent] : ["setup", "--remove", agent.Agent]);
 
     // Quit leaves the server running for agents; stopping is separate (Mac Q4).
-    public Task StopServer() => Perform(["server", "stop"]);
-    public Task StartServer() => Perform(["server", "start"]);
+    public Task StopServer()
+    {
+        userStopped = true;
+        return Perform(["server", "stop"]);
+    }
+
+    public Task StartServer()
+    {
+        userStopped = false;
+        lastStartAttempt = DateTime.Now;
+        return Perform(["server", "start"]);
+    }
 
     public Task UseLocal() => Perform(["config", "set", "mode", "local"]);
 
     async Task Perform(IEnumerable<string> args, string? input = null)
     {
-        Busy = true;
-        Changed?.Invoke();
+        SetBusy(true);
         string? failure = null;
         try
         {
