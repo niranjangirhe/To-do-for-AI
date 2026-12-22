@@ -195,7 +195,9 @@ public static class Updater
         // ping waits about 3 seconds without needing a console (timeout does).
         Process.Start(new ProcessStartInfo("cmd.exe")
         {
-            ArgumentList = { "/d", "/c", $"ping -n 4 127.0.0.1 >nul & \"{update}\" uninstall --silent" },
+            // Not ArgumentList: it writes inner quotes as \", which cmd doesn't
+            // understand. With /s, cmd removes only the outermost quotes.
+            Arguments = $"/d /s /c \"ping -n 4 127.0.0.1 >nul & \"{update}\" uninstall --silent\"",
             CreateNoWindow = true,
             UseShellExecute = false,
             WorkingDirectory = Path.GetTempPath(),

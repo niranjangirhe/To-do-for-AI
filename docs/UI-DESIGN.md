@@ -1,6 +1,6 @@
 # UI design: Mac, Windows and web
 
-Status: **approved by the user** on 2026-12-22. To-do: `td_tsjhmt`. No product code has changed.
+Status: **approved by the user** on 2026-12-22 and built on branch `redesign` (not released). To-do: `td_tsjhmt`.
 
 Mockups: https://claude.ai/artifact/X3FzLCZqEvcrLTpM72DW4a (pages: Mac, Windows, Web; the main screens are clickable)
 
