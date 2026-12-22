@@ -104,8 +104,8 @@ function ListHead() {
   const footer = (
     <>
       <span className={live ? 'dot dot-live' : 'dot'} />
-      {problem ? 'Not connected' : live ? 'Updates as agents work' : 'Connecting'}
-      <span className="menu-user">{me}</span>
+      {problem ? 'Not connected' : live ? 'Connected' : 'Connecting'}
+      <span className="menu-user clip">{me}</span>
     </>
   )
 
@@ -116,7 +116,7 @@ function ListHead() {
         <div className="title-tools">
           <span className="wide-only">
             <Menu
-              label={current ? `Project: ${current}` : 'Choose a project'}
+              label={`Project: ${current ?? (place.project ? 'Project' : 'All projects')}`}
               className={place.project ? 'quiet on' : 'quiet'}
               entries={projectEntries}
             >
@@ -355,7 +355,7 @@ export function Down({ error }: { error?: Error }) {
   if (problem === 'signed-out') return null // the banner says it
   const w = downWords(problem)
   return (
-    <Notice icon={w.icon} title={problem ? w.title : 'Can’t load your list'}>
+    <Notice down icon={w.icon} title={problem ? w.title : 'Can’t load your list'}>
       <p>{problem ? w.text : (error?.message ?? 'Something went wrong.')}</p>
       <button type="button" className="button primary" onClick={refresh}>
         Try again

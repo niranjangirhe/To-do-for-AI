@@ -16,9 +16,20 @@ export function Inline({ text }: { text: string }) {
 }
 
 /** A whole screen (or column) that has only one thing to say. */
-export function Notice({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
+export function Notice({
+  icon,
+  title,
+  down,
+  children,
+}: {
+  icon: IconName
+  title: string
+  /** It's about the connection, so the banner needn't say it too. */
+  down?: boolean
+  children?: ReactNode
+}) {
   return (
-    <div className="notice">
+    <div className={down ? 'notice down' : 'notice'}>
       <Icon name={icon} size={38} weight={1.6} />
       <h2>{title}</h2>
       {children}

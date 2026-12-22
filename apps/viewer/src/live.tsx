@@ -76,10 +76,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Try again by itself after a failed load.
+  // Try again by itself after a failed load. A hidden tab waits until it's
+  // looked at (see onVisible), so it doesn't keep an online database awake.
   useEffect(() => {
     if (!failed || failed === 'signed-out') return
-    const t = window.setTimeout(() => setTick((n) => n + 1), backoff(failures.current))
+    const t = window.setTimeout(() => !document.hidden && setTick((n) => n + 1), backoff(failures.current))
     return () => window.clearTimeout(t)
   }, [failed, tick])
 
@@ -155,7 +156,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           es?.close()
           es = undefined
           missed = true
-        }, 20_000)
+        }, 5000)
       } else if (!es) connect()
       else onFocus()
     }

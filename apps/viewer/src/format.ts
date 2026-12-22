@@ -13,6 +13,11 @@ const md = new Marked({
     html: ({ text }) => escapeHtml(text),
     // The page never loads anything from elsewhere: a picture becomes a link.
     image: ({ href, text }) => `<a href="${escapeHtml(href)}">${escapeHtml(text || href)}</a>`,
+    // They sit under the page's own third-level headings.
+    heading({ tokens, depth }) {
+      const h = `h${Math.min(6, depth + 3)}`
+      return `<${h}>${this.parser.parseInline(tokens)}</${h}>\n`
+    },
     checkbox: ({ checked }) => (checked ? '☑ ' : '☐ '),
   },
 })

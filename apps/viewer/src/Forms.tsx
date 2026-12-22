@@ -208,7 +208,7 @@ export function NewItem({ title: given, projectId }: { title?: string; projectId
       setErrors({ title: 'Say what needs doing.' })
       return field.current?.focus()
     }
-    if (who === 'other' && !name.trim()) return setErrors({ for: 'Write their name, or pick someone else above.' })
+    if (who === 'other' && !name.trim()) return setErrors({ for: 'Write their name.' })
     setBusy(true)
     try {
       const it = await createItem({
@@ -377,7 +377,7 @@ function EditForm({ start }: { start: Item }) {
   const save = async () => {
     if (busy) return
     if (!title.trim()) return setErrors({ title: 'A to-do needs a title.' })
-    if (who === 'other' && !name.trim()) return setErrors({ for: 'Write their name, or pick someone else above.' })
+    if (who === 'other' && !name.trim()) return setErrors({ for: 'Write their name.' })
     setBusy(true)
     setErrors({})
     let had = base

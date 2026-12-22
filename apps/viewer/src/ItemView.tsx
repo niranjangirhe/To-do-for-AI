@@ -5,7 +5,7 @@ import { ApiError, contextAt, contextVersions, errorText, getItem, type Author, 
 import { useActions } from './actions'
 import { Inline, Loading, Notice } from './bits'
 import { readDraft, saveDraft } from './drafts'
-import { takeFocus } from './focus'
+import { focusCard, takeFocus } from './focus'
 import { ago, chars, fullTime, renderMarkdown } from './format'
 import { Icon } from './icons'
 import { Down } from './List'
@@ -160,12 +160,6 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
         {id} <Icon name="copy" size={14} />
       </button>
     </>,
-  )
-}
-
-function focusCard(id: string) {
-  window.setTimeout(() =>
-    document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .card-link`)?.focus({ preventScroll: true }),
   )
 }
 

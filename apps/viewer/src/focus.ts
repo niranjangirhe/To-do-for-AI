@@ -12,3 +12,10 @@ export function takeFocus(el: HTMLElement | null) {
   wanted = false
   el.focus({ preventScroll: true })
 }
+
+/** Closing it gives the focus back to its card. */
+export function focusCard(id: string) {
+  window.setTimeout(() =>
+    document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .card-link`)?.focus({ preventScroll: true }),
+  )
+}

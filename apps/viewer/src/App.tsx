@@ -4,6 +4,7 @@ import { ActionsProvider, useActions } from './actions'
 import { getMe, isDown, SignedOutError } from './api'
 import { Dialog, Menu, Notice, SignedOut, Toasts } from './bits'
 import { CopyByHand, DeleteItem, EditItem, NewItem } from './Forms'
+import { focusCard } from './focus'
 import { clockTime } from './format'
 import { Icon } from './icons'
 import { ItemView } from './ItemView'
@@ -110,7 +111,11 @@ function Page() {
       e: act(tick),
       '/': () => show({ kind: 'palette' }),
       '?': () => show({ kind: 'keys' }),
-      Escape: () => item && !alone && navigate(list),
+      Escape: () => {
+        if (!item || alone) return
+        navigate(list)
+        focusCard(item)
+      },
     },
   })
 

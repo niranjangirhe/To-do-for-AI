@@ -363,6 +363,9 @@ kbd {
 }
 
 .banner {
+  position: sticky;
+  top: 65px;
+  z-index: 3;
   background: var(--needs-bg);
   border-bottom: 1px solid var(--needs-line);
   padding: 8px 24px;
@@ -370,6 +373,13 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 12px;
+}
+.app:has(.down) .banner {
+  display: none;
+}
+.app:has(.banner) .item.beside {
+  top: 151px;
+  max-height: calc(100vh - 151px - 26px);
 }
 .banner .icon {
   color: var(--needs);
@@ -799,6 +809,8 @@ kbd {
   top: 91px;
   max-height: calc(100vh - 91px - 26px);
   overflow-y: auto;
+  /* Stays below the header even at the very end of the page. */
+  margin-bottom: -54px;
 }
 .item.page {
   flex: 1 1 auto;
@@ -1387,6 +1399,9 @@ dialog.palette[open] {
   .has-page .item.page {
     max-width: 640px;
   }
+  .brand .dot {
+    margin-right: 0;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1469,6 +1484,7 @@ dialog.palette[open] {
     bottom: calc(24px + env(safe-area-inset-bottom));
   }
   .banner {
+    top: 0;
     padding: 8px 16px;
     align-items: flex-start;
     font-size: 14px;

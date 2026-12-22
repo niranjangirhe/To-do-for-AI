@@ -1,6 +1,6 @@
 # REST API + Local Web Viewer: Build Plan (draft for review)
 
-**Status:** decisions approved 2026-12-20 (all recommendations). Steps 0–7 built.
+**Status:** decisions approved 2026-12-20 (all recommendations). Steps 0–7 built. On 2026-12-22 the pages were rebuilt to the approved redesign (`UI-DESIGN.md`, to-do `td_h9ehqa`), which also adds the editing planned in D5. **Section 6 describes the viewer as it is now**; section 1 is the first version, kept for the record.
 
 **Goal:** see what is happening. A browser page served by the server already running on your Mac (`http://127.0.0.1:47821`) that shows every item, its summary, context and how it changed, its progress timeline, and which agent did what, **updating live as agents work**.
 
@@ -87,7 +87,7 @@ A browser can't send the access token by itself, and the server must not accept 
 ### D5. Scope of the first version: **read-only + live** (recommended)
 
 - **First:** list, filters, search, item page, context versions with diff, progress timeline, activity feed, live updates.
-- **Next step, right after:** human actions in the viewer: create an item, edit fields, change status, add a progress note, complete with a note.
+- **Next step, right after (built with the redesign, section 6):** human actions in the viewer: create an item, edit fields, change status, add a progress note, complete with a note.
 - Read-only first gets you visibility sooner and keeps the first version small. The API supports editing from day one, so adding it is UI work only.
 
 ---
@@ -144,3 +144,52 @@ Each step ends with something that runs and is tested.
 - **Q3. Sign-in:** `todo open` one-time link → session cookie. OK?
 - **Q4. Live updates:** Server-Sent Events (recommended), or simple polling?
 - **Q5. Your name on viewer actions:** default to your macOS user name (editable in config). OK?
+
+---
+
+## 6. The redesign (built 2026-12-22)
+
+One screen for everyone; the Simple / Advanced switch is gone. Views along the top, cards in groups, the to-do beside the list from 900 px wide and as its own page below that. Phones (640 px and less) get their own layout.
+
+### Addresses
+
+A to-do always has its own address. The query says which list is around it, so Back, reload and new tabs keep it. Old links keep working.
+
+| Address | Shows |
+|---|---|
+| `/` or `?view=open` | Overview: Needs you, Running, Ready to start |
+| `?view=blocked`, `active`, `ready`, `done` | One group |
+| `?view=all` | Everything, finished too |
+| `?view=activity` | What happened lately |
+| `?project=<id>` or `none`, `?kind=handoff`, `?q=`, `?session=` | Filters, which combine with any view |
+| `/items/<id>` + any of the above | The to-do beside that list, or as a page when narrow |
+| `/items/<id>?full=1` | Always as a page |
+
+### Decided for what the design didn't draw
+
+- **Projects:** a quiet button by the page title, and in the palette. "No project" is filtered in the page; the server has no such filter.
+- **Handoffs, everything, activity, shortcuts:** the "…" menu by the title, and the palette. On phones that menu also holds projects and theme.
+- **Phone views:** one row under the title that scrolls sideways.
+- **Notes for the agent** holds the version history and diffs. **Details** (closed at first) holds priority, project, tags, who created and changed it, and the chats that worked on it, with their "everything from this chat" link and resume command.
+- **Connection:** a small dot by the name. A banner appears only when the list is stopped, unreachable or signed out, says from when the copy is, and goes away by itself.
+- **Theme:** the sun button: same as this device, light or dark. `public/theme.js` applies it before the first paint.
+- **Edit** is a dialog, on phones too. It sends only what changed, asks before throwing changes away, and says so if an agent changed its notes in the meantime.
+- **Delete** is in the edit dialog and the palette, and asks first.
+- **Single letters** (N, C, E, / and ?) can be switched off in the shortcuts window. ⌘Z or Ctrl Z also works while Undo is offered.
+
+### How it works
+
+| File | Does |
+|---|---|
+| `words.ts` | The words for groups, names, steps and questions, the same on Mac and Windows |
+| `urls.ts` | Reads and writes the addresses above |
+| `live.tsx` | The event stream, retries, and `useQuery`: refetches on every change, focus and reconnect |
+| `actions.tsx` | Every change, shown at once and laid over the server's data until that is as new; Undo; messages |
+| `List.tsx`, `ItemView.tsx`, `Forms.tsx`, `Palette.tsx` | The screens |
+
+- **Cards** are one real link stretched over the card, with the circle and copy button above it, so new-tab clicks work and nothing interactive is nested.
+- **Last step, question and handoff name** aren't in list results, so those rows are fetched one by one, four at a time, and again only when they change.
+- **Hidden tabs** close their event stream after 5 seconds. Browsers allow about six connections to one plain-http address across all tabs, so a seventh tab would otherwise never load. It also keeps an online database from being kept awake.
+- **Copying** tries the clipboard API, then the old copy command (which works on plain `http`), then shows the text selected.
+- **Typed text is kept** when something fails: answers and new to-dos are drafts in the tab's session storage.
+- **Agent text** is shown as text, or as Markdown with raw HTML shown literally and the result sanitized. Links open only http and https addresses; pictures become links, so nothing loads from elsewhere.
