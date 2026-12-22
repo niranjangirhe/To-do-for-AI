@@ -1,10 +1,46 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'wouter'
 import type { Author, Kind, Priority, Status } from './api'
-import { statusLabel } from './format'
+import { plainProgress, plainProgressLabel, statusLabel } from './format'
 
 export function StatusChip({ status }: { status: Status }) {
   return <span className={`chip status-${status}`}>{statusLabel[status]}</span>
+}
+
+/** Progress in plain words ("Not started", "Just started", …) for the simple view. */
+export function ProgressChip({ status, steps }: { status: Status; steps?: number }) {
+  const p = plainProgress(status, steps)
+  return <span className={`chip progress-${p}`}>{plainProgressLabel[p]}</span>
+}
+
+/** Text cut to a couple of lines, with "Read more" when it doesn't fit. */
+export function ReadMore({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [overflows, setOverflows] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || open) return
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open, children])
+
+  return (
+    <div className={`read-more ${className}`}>
+      <div ref={ref} className={open ? '' : 'clamped'}>
+        {children}
+      </div>
+      {(overflows || open) && (
+        <button className="link" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function PriorityChip({ priority }: { priority: Priority }) {
@@ -69,8 +105,8 @@ export function SignedOut() {
     <div className="signed-out">
       <h1>Open the viewer from To-do for AI</h1>
       <p>
-        For your security, this page only works after it's opened from the app, or with{' '}
-        <code>todo open</code> in a terminal. That signs this browser in.
+        For your security, this page only works after it's opened from the app, or with <code>todo open</code> in a
+        terminal. That signs this browser in.
       </p>
     </div>
   )

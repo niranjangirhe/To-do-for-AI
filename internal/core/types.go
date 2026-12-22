@@ -96,7 +96,15 @@ type ItemSummary struct {
 	Status    Status    `json:"status"`
 	Priority  Priority  `json:"priority"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Steps counts progress entries written about the work itself, leaving
+	// out the automatic ones (see AutomaticSteps). Set by List only; the
+	// viewer uses it to tell "just started" from "in progress".
+	Steps int `json:"steps,omitempty"`
 }
+
+// AutomaticSteps are progress steps the service writes on its own when an
+// item is created or changes state. They say nothing about the work done.
+var AutomaticSteps = []string{"created", "pulled", "picked up", "status", "converted", "done"}
 
 // Item is the full record.
 type Item struct {

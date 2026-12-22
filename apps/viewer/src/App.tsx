@@ -5,6 +5,7 @@ import { SignedOut } from './bits'
 import { ItemList } from './ItemList'
 import { ItemPage } from './ItemPage'
 import { isSignedOut, LiveProvider, useLive, useLoad } from './live'
+import { ModeProvider, useMode } from './mode'
 import { Sidebar } from './Sidebar'
 
 export default function App() {
@@ -15,29 +16,32 @@ export default function App() {
 
   return (
     <LiveProvider>
-      <div className="app">
-        <TopBar user={me.data.author.name} />
-        <Sidebar />
-        <main>
-          <Switch>
-            <Route path="/items/:id">{(p) => <ItemPage id={p.id} />}</Route>
-            <Route path="/">
-              <ItemList />
-            </Route>
-            <Route>
-              <p className="muted">
-                Page not found. <Link href="/">Back to all items</Link>
-              </p>
-            </Route>
-          </Switch>
-        </main>
-      </div>
+      <ModeProvider>
+        <div className="app">
+          <TopBar user={me.data.author.name} />
+          <Sidebar />
+          <main>
+            <Switch>
+              <Route path="/items/:id">{(p) => <ItemPage key={p.id} id={p.id} />}</Route>
+              <Route path="/">
+                <ItemList />
+              </Route>
+              <Route>
+                <p className="muted">
+                  Page not found. <Link href="/">Back to all items</Link>
+                </p>
+              </Route>
+            </Switch>
+          </main>
+        </div>
+      </ModeProvider>
     </LiveProvider>
   )
 }
 
 function TopBar({ user }: { user: string }) {
   const { state } = useLive()
+  const { mode, setMode } = useMode()
   const [location, navigate] = useLocation()
   const search = useSearch()
   const [q, setQ] = useState(() => new URLSearchParams(search).get('q') ?? '')
@@ -69,9 +73,21 @@ function TopBar({ user }: { user: string }) {
         onChange={(e) => setQ(e.target.value)}
         aria-label="Search items"
       />
-      <span className={`live live-${state}`} title={state === 'live' ? 'Updates appear as they happen' : 'Reconnecting…'}>
+      <span
+        className={`live live-${state}`}
+        title={state === 'live' ? 'Updates appear as they happen' : 'Reconnecting…'}
+      >
         ● {state === 'live' ? 'live' : state === 'connecting' ? 'connecting' : 'reconnecting'}
       </span>
+      <label className="mode-toggle small" title="Show item IDs, agents, context history and the full timeline">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={mode === 'advanced'}
+          onChange={(e) => setMode(e.target.checked ? 'advanced' : 'simple')}
+        />
+        Advanced
+      </label>
       <span className="muted small">{user}</span>
     </header>
   )

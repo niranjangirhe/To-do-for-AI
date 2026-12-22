@@ -345,10 +345,16 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 		}
 		offset = n
 	}
-	args = append(args, limit+1, offset)
+	auto := strings.TrimSuffix(strings.Repeat("?,", len(AutomaticSteps)), ",")
+	stepArgs := make([]any, 0, len(AutomaticSteps))
+	for _, st := range AutomaticSteps {
+		stepArgs = append(stepArgs, st)
+	}
+	args = append(append(stepArgs, args...), limit+1, offset)
 
 	rows, err := r.QueryContext(ctx, `
-		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at
+		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at,
+			(SELECT count(*) FROM progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`))
 		FROM items i LEFT JOIN projects p ON p.id = i.project_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY i.updated_at DESC, i.id DESC
@@ -360,7 +366,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	for rows.Next() {
 		var it ItemSummary
 		var updated string
-		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &updated); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &updated, &it.Steps); err != nil {
 			return nil, err
 		}
 		it.UpdatedAt = parseTime(updated)

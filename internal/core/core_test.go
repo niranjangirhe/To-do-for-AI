@@ -598,3 +598,34 @@ func TestChatAuthorship(t *testing.T) {
 		t.Errorf("clean: %q, %d runes", id, len([]rune(name)))
 	}
 }
+
+func TestListCountsWorkStepsOnly(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService(t)
+	it := mustCreate(t, s, CreateInput{Title: "Ship the simple view", Summary: "A plain view for the viewer.", Author: claude})
+	steps := func() int {
+		t.Helper()
+		res, err := s.List(ctx, ListFilter{IncludeClosed: true, Query: "simple"})
+		if err != nil || len(res.Items) != 1 {
+			t.Fatalf("list: %v, %+v", err, res)
+		}
+		return res.Items[0].Steps
+	}
+
+	// Created and pulled are automatic: nothing done yet.
+	if _, err := s.Pull(ctx, it.ID, claude); err != nil {
+		t.Fatal(err)
+	}
+	if n := steps(); n != 0 {
+		t.Fatalf("after pull: steps = %d, want 0", n)
+	}
+	if _, err := s.AddProgress(ctx, it.ID, "investigated", "", claude); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Complete(ctx, it.ID, "shipped", claude); err != nil {
+		t.Fatal(err)
+	}
+	if n := steps(); n != 1 {
+		t.Fatalf("after work and complete: steps = %d, want 1", n)
+	}
+}

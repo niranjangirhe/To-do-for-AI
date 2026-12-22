@@ -542,6 +542,102 @@ button.link:hover {
   white-space: pre-wrap;
 }
 
+/* ---------- simple view ---------- */
+
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ink-70);
+  cursor: pointer;
+  user-select: none;
+}
+.mode-toggle input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.progress-not_started {
+  background: var(--ink-08);
+  color: var(--ink-70);
+}
+.progress-just_started,
+.progress-in_progress {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.progress-blocked {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.progress-completed {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+.progress-cancelled {
+  color: var(--ink-50);
+}
+
+.items.simple li {
+  padding: 1rem 1.2rem;
+}
+.items.simple li:hover {
+  background: var(--paper);
+}
+.items.simple .item-line {
+  display: flex;
+  padding: 0;
+}
+.items.simple li a.item-line:hover {
+  background: none;
+}
+.items.simple .item-title {
+  font-size: 1.08rem;
+}
+.items.simple li.closed .item-title {
+  color: var(--ink-50);
+}
+.items.simple .item-summary {
+  margin: 0.3rem 0 0;
+}
+.read-more .clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.read-more button.link {
+  margin-top: 0.15rem;
+}
+
+.item-page.simple header h1 {
+  margin-bottom: 0.6rem;
+}
+.item-page.simple .chips {
+  align-items: center;
+}
+.item-page.simple .summary p {
+  font-size: 1.05rem;
+}
+.details-toggle {
+  margin-top: 1.5rem;
+  border: 1px solid var(--ink-20);
+  background: var(--paper-2);
+  border-radius: 8px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.88rem;
+  color: var(--ink-70);
+}
+.details-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+.advanced-details {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--ink-20);
+}
+
 /* ---------- signed out ---------- */
 
 .signed-out {

@@ -50,3 +50,38 @@ export const statusLabel: Record<Status, string> = {
   done: 'Done',
   cancelled: 'Cancelled',
 }
+
+// Steps the server writes on its own (mirrors core.AutomaticSteps). They
+// don't count as work having been done.
+const automaticSteps = new Set(['created', 'pulled', 'picked up', 'status', 'converted', 'done'])
+
+export const workSteps = (progress: { step: string }[] = []) =>
+  progress.filter((p) => !automaticSteps.has(p.step)).length
+
+export type PlainProgress = 'not_started' | 'just_started' | 'in_progress' | 'blocked' | 'completed' | 'cancelled'
+
+/** Progress in plain words, from the status and how many work steps exist. */
+export function plainProgress(status: Status, steps = 0): PlainProgress {
+  switch (status) {
+    case 'open':
+      return steps > 0 ? 'in_progress' : 'not_started'
+    case 'in_progress':
+    case 'picked_up':
+      return steps > 0 ? 'in_progress' : 'just_started'
+    case 'blocked':
+      return 'blocked'
+    case 'done':
+      return 'completed'
+    case 'cancelled':
+      return 'cancelled'
+  }
+}
+
+export const plainProgressLabel: Record<PlainProgress, string> = {
+  not_started: 'Not started',
+  just_started: 'Just started',
+  in_progress: 'In progress',
+  blocked: 'Blocked',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+}

@@ -29,6 +29,8 @@ export interface ItemSummary {
   status: Status
   priority: Priority
   updated_at: string
+  /** Progress steps about the work itself (automatic ones left out). */
+  steps?: number
 }
 
 export interface ProgressEntry {
