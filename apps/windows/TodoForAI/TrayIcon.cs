@@ -71,6 +71,7 @@ public sealed class TrayIcon : IDisposable
             Font = new Font(menu.Font, FontStyle.Bold), // the left-click action
         };
         menu.Items.Add(open);
+        menu.Items.Add(new ToolStripMenuItem("Quick add…", null, (_, _) => AppWindows.ShowQuickAdd()));
 
         menu.Items.Add(new ToolStripSeparator());
         var agents = new ToolStripMenuItem("Agents");
@@ -94,11 +95,11 @@ public sealed class TrayIcon : IDisposable
         var local = new ToolStripMenuItem("Local") { Checked = state.IsLocal, Enabled = !state.Busy && !state.IsLocal };
         local.Click += async (_, _) => await state.UseLocal();
         connection.DropDownItems.Add(local);
-        // Switching to remote needs a URL and token: Settings (build step 6).
-        connection.DropDownItems.Add(new ToolStripMenuItem(state.IsLocal ? "Remote…" : "Remote · " + s?.ServerUrl)
+        // Switching to remote needs a URL and token: Settings.
+        connection.DropDownItems.Add(new ToolStripMenuItem(state.IsLocal ? "Remote…" : "Remote · " + s?.ServerUrl, null,
+            (_, _) => AppWindows.ShowSettings(SettingsTab.Connection))
         {
             Checked = !state.IsLocal,
-            Enabled = false,
         });
         menu.Items.Add(connection);
 
@@ -113,6 +114,7 @@ public sealed class TrayIcon : IDisposable
         }
 
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("Settings…", null, (_, _) => AppWindows.ShowSettings()));
         menu.Items.Add(new ToolStripMenuItem("Quit To-do for AI", null, (_, _) => Application.Current.Shutdown()));
     }
 

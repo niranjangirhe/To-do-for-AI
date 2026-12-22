@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -19,6 +20,8 @@ public sealed class AppState
 
     public InstallStatus? Status { get; private set; }
     public string? LastError { get; private set; }
+    /// <summary>The last action's result, shown in the window that started it.</summary>
+    public string? Message { get; private set; }
     public bool Busy { get; private set; }
 
     /// <summary>The scheduled task couldn't be registered, so the app starts
@@ -270,10 +273,84 @@ public sealed class AppState
         return Perform(["server", "start"]);
     }
 
-    public Task UseLocal() => Perform(["config", "set", "mode", "local"]);
+    public Task RestartServer() => Perform(["server", "restart"]);
+
+    /// <summary>How the server starts at log on, for Settings.</summary>
+    public string StartsAtLogOn =>
+        Status?.Managed == true ? "Yes (scheduled task)"
+        : Fallback ? "Yes, through this app (Windows didn't allow a scheduled task)"
+        : "No";
+
+    /// <summary>Sets up every installed agent that isn't yet. Named one by
+    /// one, not `todo setup all`, which would also rewrite agents already
+    /// set up, including one the user pointed at a server URL on purpose.</summary>
+    public async Task SetUpNewAgents()
+    {
+        var ids = (Status?.Agents ?? []).Where(a => a.Installed && !a.Configured).Select(a => a.Agent).ToList();
+        if (ids.Count == 0) return;
+        await Perform(["setup", .. ids]);
+        if (LastError == null) Note("Agents set up.");
+    }
+
+    // Connection
+
+    public async Task UseLocal()
+    {
+        await Perform(["config", "set", "mode", "local"]);
+        if (LastError == null) Note("Using the local server.");
+    }
+
+    /// <summary>Checks a remote server without saving anything. An empty
+    /// token uses the saved one.</summary>
+    public async Task<(bool Ok, string Text)> TestRemote(string url, string token)
+    {
+        var args = new List<string> { "config", "test", "--url", url };
+        if (token.Length > 0) args.Add("--token-stdin");
+        try
+        {
+            return (true, (await TodoCli.Run(args, token.Length > 0 ? token : null)).Trim());
+        }
+        catch (Exception e)
+        {
+            return (false, e.Message);
+        }
+    }
+
+    /// <summary>Switches to a remote server (checked first by `todo config
+    /// set`). An empty token keeps the saved one.</summary>
+    public async Task<bool> UseRemote(string url, string token)
+    {
+        var args = new List<string> { "config", "set", "mode", "remote", "--url", url };
+        if (token.Length > 0) args.Add("--token-stdin");
+        await Perform(args, token.Length > 0 ? token : null);
+        if (LastError == null) Note($"Using {url}. Agents follow on their next request.");
+        return LastError == null;
+    }
+
+    // Command-line tool (Windows: a copy in %LOCALAPPDATA%\Programs\todo-for-ai\bin
+    // on the user PATH; no admin needed).
+
+    public async Task InstallCommandLineTool()
+    {
+        await Perform(["cli", "install"]);
+        if (LastError == null) Note("Installed: run todo in any new terminal.");
+    }
+
+    public void ClearMessage()
+    {
+        Message = null;
+        Changed?.Invoke();
+    }
+
+    public void Note(string text, bool appending = false)
+    {
+        Message = appending && Message != null && !Message.Contains(text) ? Message + " " + text : text;
+        Changed?.Invoke();
+    }
 
     async Task Perform(IEnumerable<string> args, string? input = null)
     {
+        Message = null;
         SetBusy(true);
         string? failure = null;
         try

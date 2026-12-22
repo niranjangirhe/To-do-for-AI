@@ -1,0 +1,26 @@
+<Window x:Class="TodoForAI.QuickAddWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Quick add" Icon="AppIcon.ico"
+        Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="20">
+        <TextBlock Text="Title" Margin="0,0,0,4" />
+        <TextBox x:Name="TitleBox" Padding="4" TextChanged="Title_Changed" />
+        <TextBlock Text="Summary (optional: what and why)" Margin="0,12,0,4" />
+        <TextBox x:Name="SummaryBox" Padding="4" Height="70" TextWrapping="Wrap" AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto" />
+        <TextBlock Text="Priority" Margin="0,12,0,4" />
+        <StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="Low" Content="Low" Margin="0,0,16,0" />
+            <RadioButton x:Name="Normal" Content="Normal" Margin="0,0,16,0" IsChecked="True" />
+            <RadioButton x:Name="High" Content="High" />
+        </StackPanel>
+        <TextBlock x:Name="ErrorText" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="DarkOrange" Visibility="Collapsed" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <ProgressBar x:Name="Saving" IsIndeterminate="True" Width="50" Height="4" Margin="0,0,12,0" Visibility="Collapsed" />
+            <Button Content="Cancel" Padding="14,5" Margin="0,0,8,0" IsCancel="True" />
+            <Button x:Name="AddButton" Content="Add" Padding="18,5" IsDefault="True" IsEnabled="False" Click="Add_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

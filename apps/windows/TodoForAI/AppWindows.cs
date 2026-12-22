@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 
 namespace TodoForAI;
@@ -6,17 +8,45 @@ namespace TodoForAI;
 /// the app keeps running in the tray.</summary>
 public static class AppWindows
 {
-    static ListWindow? list;
+    static readonly Dictionary<Type, Window> open = [];
 
-    public static void ShowList()
+    public static void ShowList() => Show<ListWindow>();
+
+    public static void ShowQuickAdd() => Show<QuickAddWindow>();
+
+    public static void ShowSetup() => Show<SetupWindow>();
+
+    public static void ShowSettings(SettingsTab? tab = null)
     {
-        if (list == null)
+        var w = Show<SettingsWindow>();
+        if (tab is { } t) w.Select(t);
+    }
+
+    /// <summary>Runs a launch argument: --show-list, --show-settings,
+    /// --show-setup or --quick-add. Returns false for anything else.</summary>
+    public static bool Run(string command)
+    {
+        switch (command.ToLowerInvariant())
         {
-            list = new ListWindow();
-            list.Closed += (_, _) => list = null;
-            list.Show();
+            case "--show-list": ShowList(); return true;
+            case "--show-settings": ShowSettings(); return true;
+            case "--show-setup": ShowSetup(); return true;
+            case "--quick-add": ShowQuickAdd(); return true;
+            default: return false;
         }
-        Bring(list);
+    }
+
+    static T Show<T>() where T : Window, new()
+    {
+        if (!open.TryGetValue(typeof(T), out var w))
+        {
+            w = new T();
+            w.Closed += (_, _) => open.Remove(typeof(T));
+            open[typeof(T)] = w;
+            w.Show();
+        }
+        Bring(w);
+        return (T)w;
     }
 
     static void Bring(Window w)
