@@ -272,4 +272,4 @@ In this order: the first ones are the most likely to be wrong. If a window doesn
 12. **States.** Stop the server (Start brings the list back), a wrong token, a shared server that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
 13. **Theme changes while running:** light to dark, a high-contrast theme and back.
 14. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.
-15. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the `CLSID` and `AppUserModelId` keys, the settings and the app folder are gone; the to-dos are kept.
+15. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the app folder is really gone after Settings → Uninstall too (`Updater.RemoveAppAfterQuit`, from before the redesign, passes `cmd.exe` quotes it probably can't read), the `CLSID` and `AppUserModelId` keys and the settings are gone; the to-dos are kept.

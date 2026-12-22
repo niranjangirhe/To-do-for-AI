@@ -129,15 +129,18 @@
             <Border Style="{StaticResource Dialog}">
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
-                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16"
+                            KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
                         <DockPanel LastChildFill="False">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Cancel" MinWidth="96"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Cancel" MinWidth="96" TabIndex="1"
                                     Margin="8,0,0,0" Click="CancelDialog_Click" />
-                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{Binding SaveLabel}" MinWidth="96"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{Binding SaveLabel}" TabIndex="0" MinWidth="96"
                                     IsEnabled="{Binding CanSave}" IsDefault="True" Click="SaveDialog_Click" />
                         </DockPanel>
                     </Border>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <!-- The buttons come first in the DockPanel, but last for Tab. -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"
+                                  KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
                         <StackPanel Margin="24,20,24,22">
                             <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,14"
                                        AutomationProperties.HeadingLevel="Level1" />
@@ -217,7 +220,8 @@
             <Border Style="{StaticResource Dialog}">
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
-                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16"
+                            KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Style="{StaticResource AccentButton}" Content="{Binding ConfirmLabel}" MinWidth="96"
                                     Click="AcceptDialog_Click" />
@@ -225,7 +229,7 @@
                                     Margin="8,0,0,0" Click="CancelDialog_Click" />
                         </StackPanel>
                     </Border>
-                    <StackPanel Margin="24,20,24,22">
+                    <StackPanel Margin="24,20,24,22" KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
                         <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"
                                    TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
@@ -238,11 +242,12 @@
             <Border Style="{StaticResource Dialog}">
                 <DockPanel>
                     <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
-                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16"
+                            KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
                         <Button Style="{StaticResource StandardButton}" Content="Close" MinWidth="96" HorizontalAlignment="Right"
                                 Click="CancelDialog_Click" />
                     </Border>
-                    <StackPanel Margin="24,20,24,22">
+                    <StackPanel Margin="24,20,24,22" KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
                         <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"
                                    AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,0,0,12" />

@@ -22,6 +22,7 @@ public static class AppSettings
         }
         set
         {
+            if (removed) return;
             using var k = Registry.CurrentUser.CreateSubKey(Key);
             k.SetValue("SetupShown", value ? 1 : 0, RegistryValueKind.DWord);
         }

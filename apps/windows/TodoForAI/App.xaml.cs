@@ -123,6 +123,9 @@ public partial class App : Application
         {
             using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             pipe.Connect(3000);
+            // This copy was just started by the user, so it may come to the
+            // front; pass that on, or the window opens without the keyboard.
+            Native.AllowSetForegroundWindow(-1);
             using var w = new StreamWriter(pipe);
             foreach (var c in commands) w.WriteLine(c);
         }

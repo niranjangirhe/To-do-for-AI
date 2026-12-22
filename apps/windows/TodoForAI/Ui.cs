@@ -136,7 +136,8 @@ public static class Ui
         for (var o = from as DependencyObject; o != null;)
         {
             if (o is T found) return found;
-            o = o is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
+            // A drop-down's own root has only a logical parent: its owner.
+            o = (o is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : null) ?? LogicalTreeHelper.GetParent(o);
         }
         return null;
     }

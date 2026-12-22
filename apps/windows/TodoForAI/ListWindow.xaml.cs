@@ -164,6 +164,15 @@ public partial class ListWindow : Window
         if (!main.ShowsList || !FocusSelected(Rows)) Body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
+    /// <summary>WPF gives the focus to the window itself when the row or box
+    /// that had it goes away (ticked off, moved, sent); then no key would
+    /// work in the list.</summary>
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        if (e.NewFocus == this) Later(() => { if (IsKeyboardFocused) FocusList(); });
+    }
+
     static bool FocusSelected(ListBox list)
     {
         if (list.SelectedItem == null) return list.Items.Count > 0 && list.Focus();
@@ -277,14 +286,22 @@ public partial class ListWindow : Window
     /// the arrow keys only look through them.</summary>
     void Nav_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (Ui.Above<ListBoxItem>(e.OriginalSource) != null) main.NavOpen = false;
+        if (Ui.Above<ListBoxItem>(e.OriginalSource) != null) PickNav();
+    }
+
+    /// <summary>The list box says nothing when its chosen view is picked
+    /// again, which ends a search.</summary>
+    void PickNav()
+    {
+        if (main.IsSearching && NavList.SelectedItem is NavEntry view) main.CurrentNav = view;
+        main.NavOpen = false;
     }
 
     void Nav_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
         e.Handled = true;
-        main.NavOpen = false;
+        PickNav();
         Later(FocusList);
     }
 

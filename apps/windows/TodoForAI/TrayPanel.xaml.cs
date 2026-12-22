@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TodoForAI.Core;
 
 namespace TodoForAI;
@@ -23,7 +24,8 @@ public partial class TrayPanel : Window
         InitializeComponent();
         DataContext = Hub.Shared.Tray;
         Deactivated += (_, _) => Close_();
-        SizeChanged += (_, _) => Place();
+        // Later: the window itself gets its new size only after this event.
+        SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Place);
         DpiChanged += (_, _) => Place();
     }
 
@@ -44,8 +46,8 @@ public partial class TrayPanel : Window
         Hub.Shared.UpdateTray();
         Hub.Shared.WindowActivated();
         Native.GetCursorPos(out clicked);
-        Place();
         Show();
+        UpdateLayout();
         Place();
         Activate();
         OpenButton.Focus();
