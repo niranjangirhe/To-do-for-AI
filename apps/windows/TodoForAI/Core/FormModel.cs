@@ -194,17 +194,21 @@ public sealed class FormModel : Observable
         return f;
     }
 
+    /// <summary>The last save failed because no server answered.</summary>
+    public bool Unreachable { get; private set; }
+
     /// <summary>Null, with the errors set, when it wasn't saved.</summary>
     public async Task<Item?> Save()
     {
         if (!CanSave) return null;
+        Unreachable = false;
         TitleError = SummaryError = NotesError = ContextError = TagsError = ForError = Error = "";
         // Before the first load the app doesn't know the user's name, and
         // would file a to-do for them as one for any agent.
         if (forWhom == ForWhom.Me && store.Me.Length == 0 && store.Client is { })
         {
             await store.Refresh();
-            if (store.Me.Length == 0) { Error = store.Problem ?? "The list isn't connected yet. Try again in a moment."; return null; }
+            if (store.Me.Length == 0) { Unreachable = store.State == StoreState.Unreachable; Error = store.Problem ?? "The list isn't connected yet. Try again in a moment."; return null; }
         }
         Busy = true;
         try
@@ -247,6 +251,7 @@ public sealed class FormModel : Observable
     void Show(ApiException e)
     {
         var text = Sentence(e.Message);
+        Unreachable = e.Kind == ApiFailure.Unreachable;
         switch (e.Field)
         {
             case "title": TitleError = text; break;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Input;
 
 namespace TodoForAI;
 
@@ -9,8 +10,15 @@ namespace TodoForAI;
 public static class AppWindows
 {
     static readonly Dictionary<Type, Window> open = [];
+    static TrayPanel? panel;
 
     public static void ShowList() => Show<ListWindow>();
+
+    public static bool ListIsOpen => open.ContainsKey(typeof(ListWindow));
+
+    /// <summary>The user is looking at the list, so a notification would
+    /// only repeat what is on the screen.</summary>
+    public static bool ListIsActive => open.TryGetValue(typeof(ListWindow), out var w) && w is { IsActive: true, WindowState: not WindowState.Minimized };
 
     public static void ShowQuickAdd() => Show<QuickAddWindow>();
 
@@ -20,6 +28,13 @@ public static class AppWindows
     {
         var w = Show<SettingsWindow>();
         if (tab is { } t) w.Select(t);
+    }
+
+    /// <summary>The panel over the tray icon; a second click closes it.</summary>
+    public static void ToggleTrayPanel()
+    {
+        panel ??= new TrayPanel();
+        panel.Toggle();
     }
 
     /// <summary>Runs a launch argument: --show-list, --show-settings,
@@ -45,7 +60,13 @@ public static class AppWindows
             w = new T();
             w.Closed += (_, _) => open.Remove(typeof(T));
             open[typeof(T)] = w;
-            w.Show();
+            try { w.Show(); }
+            catch
+            {
+                // Otherwise a window that failed once could never open again.
+                open.Remove(typeof(T));
+                throw;
+            }
         }
         Bring(w);
         return (T)w;
@@ -53,12 +74,12 @@ public static class AppWindows
 
     static void Bring(Window w)
     {
-        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        if (w.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(w);
         w.Activate();
         // Windows won't let a background app steal focus; flashing Topmost
         // brings it forward after a tray click or a second launch.
         w.Topmost = true;
         w.Topmost = false;
-        w.Focus();
+        if (!w.IsKeyboardFocusWithin) w.Focus();
     }
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace TodoForAI;
@@ -28,7 +27,61 @@ public static class AppSettings
         }
     }
 
+    /// <summary>A notification when an agent asks something.</summary>
+    public static bool Notifications { get => Read("Notifications", 1) != 0; set => Write("Notifications", value ? 1 : 0); }
+
+    /// <summary>Win+Alt+N opens Quick add from any app.</summary>
+    public static bool QuickAddKey { get => Read("QuickAddKey", 1) != 0; set => Write("QuickAddKey", value ? 1 : 0); }
+
+    /// <summary>The list window's last size; 0 before it was ever closed.</summary>
+    public static (double Width, double Height, bool Maximised) ListSize
+    {
+        get => (Read("ListWidth", 0), Read("ListHeight", 0), Read("ListMaximised", 0) != 0);
+        set
+        {
+            Write("ListWidth", (int)value.Width);
+            Write("ListHeight", (int)value.Height);
+            Write("ListMaximised", value.Maximised ? 1 : 0);
+        }
+    }
+
+    /// <summary>A copy running beside the normal one for testing keeps its
+    /// settings apart too.</summary>
+    static string Name(string name) => AppState.SideBySide ? "Test " + name : name;
+
+    static int Read(string name, int otherwise)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(Key);
+            return k?.GetValue(Name(name)) as int? ?? otherwise;
+        }
+        catch (Exception) { return otherwise; }
+    }
+
+    static void Write(string name, int value)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(Key);
+            k.SetValue(Name(name), value, RegistryValueKind.DWord);
+        }
+        catch (Exception e) { Updater.Log("settings: " + e.Message); }
+    }
+
     public static void Remove() => Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
+}
+
+/// <summary>Text made in code, in one of the theme's colours; it follows
+/// when the theme changes.</summary>
+static class Colours
+{
+    public static TextBlock Text(string text, string brush, double size = 14)
+    {
+        var t = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
+        t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return t;
+    }
 }
 
 /// <summary>One check box per agent; shared by Settings and the setup
@@ -49,7 +102,7 @@ public sealed class AgentList : StackPanel
         var agents = state.Status?.Agents;
         if (agents == null)
         {
-            Children.Add(new TextBlock { Text = "Checking…", Foreground = Brushes.Gray });
+            Children.Add(Colours.Text("Checking…", "SecondaryTextBrush"));
             return;
         }
         foreach (var a in agents)
@@ -68,13 +121,7 @@ public sealed class AgentList : StackPanel
                     Children =
                     {
                         new TextBlock { Text = agent.Name },
-                        new TextBlock
-                        {
-                            Text = detail,
-                            FontSize = 12,
-                            TextWrapping = TextWrapping.Wrap,
-                            Foreground = agent.Problem != null ? Brushes.DarkOrange : Brushes.Gray,
-                        },
+                        Colours.Text(detail, agent.Problem != null ? "NeedsBrush" : "SecondaryTextBrush", 12),
                     },
                 },
             };
@@ -102,13 +149,13 @@ public sealed class ResultLine : TextBlock
         if (state.LastError is { } e)
         {
             Text = "⚠ " + e;
-            Foreground = Brushes.DarkOrange;
+            SetResourceReference(ForegroundProperty, "ErrorBrush");
             Visibility = Visibility.Visible;
         }
         else if (state.Message is { } m)
         {
             Text = "✓ " + m;
-            Foreground = Brushes.SeaGreen;
+            SetResourceReference(ForegroundProperty, "DoneBrush");
             Visibility = Visibility.Visible;
         }
         else

@@ -6,9 +6,9 @@ using Application = System.Windows.Application;
 namespace TodoForAI;
 
 /// <summary>
-/// The tray icon, the app's main surface (WINDOWS-APP-PLAN §1). Left click
-/// opens the list; right click shows the menu, rebuilt from AppState each
-/// time it opens.
+/// The tray icon (WINDOWS-APP-PLAN §1). Left click opens the panel with what
+/// needs the user, double click the list; right click shows the menu with
+/// every command, rebuilt from AppState each time it opens.
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
@@ -36,11 +36,27 @@ public sealed class TrayIcon : IDisposable
         };
         icon.MouseClick += (_, e) =>
         {
+            if (e.Button == MouseButtons.Left) AppWindows.ToggleTrayPanel();
+        };
+        icon.MouseDoubleClick += (_, e) =>
+        {
             if (e.Button == MouseButtons.Left) AppWindows.ShowList();
         };
+        icon.BalloonTipClicked += (_, _) => { balloon?.Invoke(); balloon = null; };
+        Hub.Shared.Balloon = ShowBalloon;
         state.Changed += Update;
         Update();
         Build();
+    }
+
+    Action? balloon;
+
+    /// <summary>For a Windows where the app's own notifications don't
+    /// work (Notifications.cs).</summary>
+    void ShowBalloon(string title, string text, Action clicked)
+    {
+        balloon = clicked;
+        icon.ShowBalloonTip(10_000, Shorten(title, 60), Shorten(text, 250), ToolTipIcon.None);
     }
 
     void Update()
@@ -68,10 +84,14 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         var open = new ToolStripMenuItem("Open list", null, (_, _) => AppWindows.ShowList())
         {
-            Font = new Font(menu.Font, FontStyle.Bold), // the left-click action
+            Font = new Font(menu.Font, FontStyle.Bold), // the double-click action
         };
         menu.Items.Add(open);
-        menu.Items.Add(new ToolStripMenuItem("Quick add…", null, (_, _) => AppWindows.ShowQuickAdd()));
+        menu.Items.Add(new ToolStripMenuItem("Quick add…", null, (_, _) => AppWindows.ShowQuickAdd())
+        {
+            ShortcutKeyDisplayString = Hub.Shared.QuickAddKeyWorks ? "Win+Alt+N" : null,
+        });
+        menu.Items.Add(new ToolStripMenuItem("Open in browser", null, (_, _) => Hub.Shared.OpenInBrowser()));
 
         menu.Items.Add(new ToolStripSeparator());
         var agents = new ToolStripMenuItem("Agents");

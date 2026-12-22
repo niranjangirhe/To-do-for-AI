@@ -8,7 +8,7 @@
 
     <BooleanToVisibilityConverter x:Key="Show" />
     <local:HideConverter x:Key="Hide" />
-    <local:TextToVisibilityConverter x:Key="ShowText" />
+    <local:NotConverter x:Key="Not" />
 
     <FontFamily x:Key="AppFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="CodeFont">Consolas, Courier New</FontFamily>
@@ -72,6 +72,17 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Padding" Value="16,13,16,15" />
+    </Style>
+
+    <!-- A dialog drawn inside the list window -->
+    <Style x:Key="Dialog" TargetType="Border">
+        <Setter Property="MaxWidth" Value="460" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PopupLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="AutomationProperties.IsDialog" Value="True" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
     <!-- Buttons -->
@@ -373,6 +384,83 @@
                             <Setter TargetName="Back" Property="Background" Value="{DynamicResource SelectedBrush}" />
                             <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource SelectedLineBrush}" />
                             <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The navigation pane's rows; the line between views and projects is
+         one of them, which can't be chosen. -->
+    <Style x:Key="NavRow" TargetType="ListBoxItem" BasedOn="{StaticResource ListRow}">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="ToolTip" Value="{Binding ReadAs}" />
+        <Setter Property="ToolTipService.IsEnabled" Value="{Binding DataContext.NavCompact, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                <Setter Property="IsEnabled" Value="False" />
+                <Setter Property="Height" Value="13" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border Height="1" VerticalAlignment="Center" Margin="0,2,0,0"
+                                    Background="{DynamicResource ControlLineBrush}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The list's rows; a group's heading is one of them. -->
+    <Style x:Key="EntryRow" TargetType="ListBoxItem" BasedOn="{StaticResource ListRow}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                <Setter Property="IsEnabled" Value="False" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <ContentPresenter Margin="12,14,12,4" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The check box in front of a to-do. Ctrl+Enter does the same from the
+         keyboard, so Tab doesn't stop at each one. -->
+    <Style x:Key="RowCheck" TargetType="CheckBox">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Border x:Name="Box" CornerRadius="4" BorderThickness="1.5"
+                            BorderBrush="{DynamicResource CheckLineBrush}" Background="{DynamicResource CardBrush}">
+                        <local:Glyph x:Name="Mark" Kind="Check" IconSize="13" Line="3" Visibility="Hidden"
+                                     Foreground="{DynamicResource OnAccentBrush}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Box" Property="Opacity" Value="0.45" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

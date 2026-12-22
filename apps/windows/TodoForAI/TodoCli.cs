@@ -100,17 +100,6 @@ public static class TodoCli
         }
     }
 
-    /// <summary>Adds a to-do (`todo add --json`) and returns its id.</summary>
-    public static async Task<string> Add(string title, string summary, string priority)
-    {
-        var args = new List<string> { "add", "--json", "--priority", priority };
-        if (summary.Length > 0) { args.Add("--summary"); args.Add(summary); }
-        args.Add("--");
-        args.Add(title);
-        using var doc = JsonDocument.Parse(await Run(args));
-        return doc.RootElement.GetProperty("item").GetProperty("id").GetString() ?? "";
-    }
-
     public static async Task<InstallStatus> Status()
     {
         var text = await Run("status", "--json");

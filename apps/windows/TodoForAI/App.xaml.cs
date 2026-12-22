@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace TodoForAI;
 
@@ -35,19 +37,30 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Windows started the app because a notification was used; it tells
+        // which one through COM (Notifications.cs), so no window opens here.
+        var forNotification = e.Args.Contains(Notifications.LaunchArgument, StringComparer.OrdinalIgnoreCase);
+
         single = new Mutex(initiallyOwned: true, MutexName, out var first);
         if (!first)
         {
-            SendToRunningCopy(e.Args);
+            if (!forNotification) SendToRunningCopy(e.Args);
             Shutdown();
             return;
         }
         stopListening = new CancellationTokenSource();
         _ = Listen(stopListening.Token);
 
+        var appId = AppIdentity();
+        Theme.Start(this);
         tray = new TrayIcon();
+        Hub.Shared.Start(appId);
         AppState.Shared.Start();
         Updater.StartChecking();
+        AddJumpList();
+        _ = Task.Run(Hub.RemoveOldWebData);
+        DispatcherUnhandledException += KeepRunning;
+        if (forNotification) return;
 
         // The first launch shows the setup window. Launch arguments (same as
         // the Mac app's) open the others.
@@ -55,6 +68,49 @@ public partial class App : Application
             AppWindows.ShowSetup();
         foreach (var arg in e.Args.Where(a => !a.Equals("--show-setup", StringComparison.OrdinalIgnoreCase)))
             AppWindows.Run(arg);
+    }
+
+    int mistakes;
+
+    /// <summary>A mistake in one window shouldn't take down the tray app,
+    /// which keeps the server running. It is said once and logged; when
+    /// they don't stop, the app does.</summary>
+    void KeepRunning(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Updater.Log("unexpected: " + e.Exception);
+        if (++mistakes > 20) return;
+        e.Handled = true;
+        if (mistakes == 1)
+            Dispatcher.BeginInvoke(() => MessageBox.Show(
+                "Something went wrong in To-do for AI. Your to-dos are safe.\n\n" + e.Exception.Message + "\n\nThe details are in logs\\app.log in the data folder (Settings, General, Data).",
+                "To-do for AI", MessageBoxButton.OK, MessageBoxImage.Warning));
+    }
+
+    /// <summary>A test copy beside the installed app must not share its
+    /// taskbar button or notifications.</summary>
+    static string AppIdentity()
+    {
+        var own = "TodoForAI" + (Instance.Length > 0 ? Instance : ".Development");
+        return Native.AppId(own, always: AppState.SideBySide);
+    }
+
+    /// <summary>Right click on the taskbar button: New to-do. It starts the
+    /// app again, which passes the argument to this copy.</summary>
+    void AddJumpList()
+    {
+        if (AppState.SideBySide || Environment.ProcessPath is not { } program) return;
+        try
+        {
+            var list = new JumpList { ShowFrequentCategory = false, ShowRecentCategory = false };
+            list.JumpItems.Add(new JumpTask
+            {
+                Title = "New to-do", Description = "Opens Quick add",
+                ApplicationPath = program, IconResourcePath = program, Arguments = "--quick-add",
+            });
+            JumpList.SetJumpList(this, list);
+            list.Apply();
+        }
+        catch (Exception e) { Updater.Log("jump list: " + e.Message); }
     }
 
     /// <summary>A second launch: hand the arguments (or --show-list) to the
@@ -108,6 +164,7 @@ public partial class App : Application
     {
         // Quit leaves the server running: agents keep using it (Mac Q4).
         AppState.Shared.Stop();
+        if (tray != null) Hub.Shared.Stop();
         stopListening?.Cancel();
         tray?.Dispose();
         single?.Dispose();

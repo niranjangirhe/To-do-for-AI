@@ -1,0 +1,81 @@
+<Window x:Class="TodoForAI.TrayPanel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        xmlns:local="clr-namespace:TodoForAI"
+        xmlns:core="clr-namespace:TodoForAI.Core"
+        d:DataContext="{d:DesignInstance core:TrayModel}"
+        Title="To-do for AI" Icon="AppIcon.ico"
+        Width="380" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"
+        FontFamily="{DynamicResource AppFont}" FontSize="14"
+        Foreground="{DynamicResource TextBrush}" Background="{DynamicResource PopupBrush}"
+        UseLayoutRounding="True" PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <DataTemplate x:Key="CardTemplate" DataType="{x:Type core:TrayCard}">
+            <Button Style="{StaticResource StandardButton}" Height="Auto" Padding="12,10" Margin="0,0,0,7" Click="Card_Click"
+                    HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding ReadAs}">
+                <DockPanel>
+                    <local:Glyph Kind="{Binding Icon}" Style="{StaticResource ToneGlyph}" VerticalAlignment="Top" Margin="0,2,12,0" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" />
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" MaxHeight="60"
+                                   Visibility="{Binding HasText, Converter={StaticResource Show}}" />
+                    </StackPanel>
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Border x:Name="Edge" BorderBrush="{DynamicResource PopupLineBrush}" BorderThickness="1">
+        <DockPanel>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,12">
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="OpenButton" Style="{StaticResource AccentButton}" Content="Open" Click="Open_Click" />
+                    <Button Style="{StaticResource StandardButton}" Margin="8,0,0,0" Click="New_Click" AutomationProperties.Name="New to-do">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Glyph Kind="Plus" IconSize="15" />
+                            <TextBlock Text="New to-do" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource BaseButton}" Width="38" Padding="0" Click="Settings_Click"
+                            AutomationProperties.Name="Settings" ToolTip="Settings">
+                        <local:Glyph Kind="Settings" />
+                    </Button>
+                </DockPanel>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel Margin="14,14,14,9">
+                    <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,12"
+                            Background="{DynamicResource AskBackBrush}" BorderBrush="{DynamicResource AskLineBrush}"
+                            Visibility="{Binding HasProblem, Converter={StaticResource Show}}">
+                        <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="13" />
+                    </Border>
+
+                    <StackPanel Visibility="{Binding HasNeeds, Converter={StaticResource Show}}" Margin="0,0,0,9">
+                        <TextBlock Text="Needs you" Style="{StaticResource SectionTitle}" />
+                        <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource CardTemplate}" Focusable="False" />
+                        <Button Style="{StaticResource LinkButton}" Height="28" Margin="0,-3,0,0" HorizontalAlignment="Left" Content="{Binding MoreNeeds}"
+                                Visibility="{Binding HasMoreNeeds, Converter={StaticResource Show}}" Click="MoreNeeds_Click" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding HasRunning, Converter={StaticResource Show}}">
+                        <TextBlock Text="Running" Style="{StaticResource SectionTitle}" />
+                        <ItemsControl ItemsSource="{Binding Running}" ItemTemplate="{StaticResource CardTemplate}" Focusable="False" />
+                        <Button Style="{StaticResource LinkButton}" Height="28" Margin="0,-3,0,0" HorizontalAlignment="Left" Content="{Binding MoreRunning}"
+                                Visibility="{Binding HasMoreRunning, Converter={StaticResource Show}}" Click="MoreRunning_Click" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding Message}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,4"
+                               Visibility="{Binding HasMessage, Converter={StaticResource Show}}" />
+                    <TextBlock Text="{Binding MessageDetail}" Style="{StaticResource Secondary}" Margin="0,0,0,8"
+                               Visibility="{Binding HasMessageDetail, Converter={StaticResource Show}}" />
+                    <Button Style="{StaticResource StandardButton}" Content="{Binding Button}" HorizontalAlignment="Left" Margin="0,2,0,8"
+                            Visibility="{Binding HasButton, Converter={StaticResource Show}}" Click="Message_Click" />
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

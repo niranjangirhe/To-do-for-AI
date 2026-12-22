@@ -59,7 +59,9 @@ public sealed class DetailModel(string id) : Observable
     public ObservableCollection<StepRow> Steps { get; } = [];
 
     bool contextOpen;
-    public bool ContextOpen { get => contextOpen; set { if (Set(ref contextOpen, value)) Raise(nameof(ContextLabel)); } }
+    public bool ContextOpen { get => contextOpen; set { if (Set(ref contextOpen, value)) { Raise(nameof(ContextLabel)); Raise(nameof(ShownContext)); } } }
+    /// <summary>Drawn only once asked for: it can be long.</summary>
+    public string ShownContext => contextOpen ? Context : "";
     public string ContextLabel => contextOpen ? "Hide" : "Show";
 
     // The reply box

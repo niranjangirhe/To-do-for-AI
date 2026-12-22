@@ -54,5 +54,7 @@ public static class Program
         }
         Updater.EndProcessesInAppFolder();
         try { StartupEntry.Remove(); AppSettings.Remove(); } catch { }
+        try { Notifications.Unregister(); } catch { }
+        Hub.RemoveOldWebData();
     }
 }

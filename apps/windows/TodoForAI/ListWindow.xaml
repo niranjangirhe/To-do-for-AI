@@ -1,25 +1,627 @@
 <Window x:Class="TodoForAI.ListWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        xmlns:local="clr-namespace:TodoForAI"
+        xmlns:core="clr-namespace:TodoForAI.Core"
+        d:DataContext="{d:DesignInstance core:MainModel}"
         Title="To-do for AI"
         Icon="AppIcon.ico"
-        Width="1000" Height="720" MinWidth="760" MinHeight="480"
-        WindowStartupLocation="CenterScreen">
-    <Grid>
-        <wv2:WebView2 x:Name="Web" Visibility="Collapsed" />
+        Width="1280" Height="800" MinWidth="400" MinHeight="420"
+        FontFamily="{DynamicResource AppFont}" FontSize="14"
+        Foreground="{DynamicResource TextBrush}"
+        UseLayoutRounding="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
-        <TextBlock x:Name="Starting" Text="Starting…"
-                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                   FontSize="14" Foreground="Gray" />
+    <!-- The title bar is the window's own (WindowFrame.cs): Windows still
+         moves, sizes and snaps the window. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="-1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
-        <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" MaxWidth="520"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="Can't open the list" FontSize="18" FontWeight="SemiBold"
-                       HorizontalAlignment="Center" Margin="0,0,0,10" />
-            <TextBox x:Name="ErrorText" IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                     TextWrapping="Wrap" TextAlignment="Center" Foreground="Gray" Margin="0,0,0,16" />
-            <Button Content="Try again" Padding="16,4" HorizontalAlignment="Center" Click="TryAgain_Click" />
-        </StackPanel>
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo />
+    </Window.TaskbarItemInfo>
+
+    <Window.Resources>
+
+        <!-- Navigation pane -->
+        <DataTemplate x:Key="NavTemplate" DataType="{x:Type core:NavEntry}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <local:Glyph Kind="{Binding Icon}" Style="{StaticResource ToneGlyph}" />
+                <Grid Grid.Column="1" Grid.ColumnSpan="2" Margin="13,0,0,0"
+                      Visibility="{Binding DataContext.NavCompact, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Hide}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Count}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <!-- The list -->
+        <DataTemplate DataType="{x:Type core:HeaderRow}">
+            <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type core:ItemRow}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <CheckBox Style="{StaticResource RowCheck}" Margin="0,1,11,0"
+                          IsChecked="{Binding IsDone, Mode=OneWay}" Click="Check_Click"
+                          IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                          ToolTip="{Binding CheckLabel}" AutomationProperties.Name="{Binding CheckLabel}" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" MaxHeight="21"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
+                    <Grid Margin="0,2,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:Glyph Kind="{Binding Icon}" IconSize="14" Style="{StaticResource ToneGlyph}" />
+                        <DockPanel Grid.Column="1" Margin="6,0,8,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Handoff}" FontSize="12" Margin="8,0,0,0"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Visibility="{Binding IsHandoff, Converter={StaticResource Show}}" />
+                            <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       Style="{StaticResource ToneText}" />
+                        </DockPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One progress step -->
+        <DataTemplate x:Key="StepTemplate" DataType="{x:Type core:StepRow}">
+            <Grid Margin="0,4,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{DynamicResource DotBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNewest}" Value="True">
+                                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="13"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Visibility="{Binding HasNote, Converter={StaticResource Show}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding By}" FontSize="12" Margin="14,2,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- Dialogs, drawn over the window -->
+
+        <DataTemplate DataType="{x:Type core:FormModel}">
+            <Border Style="{StaticResource Dialog}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                        <DockPanel LastChildFill="False">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Cancel" MinWidth="96"
+                                    Margin="8,0,0,0" Click="CancelDialog_Click" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="{Binding SaveLabel}" MinWidth="96"
+                                    IsEnabled="{Binding CanSave}" IsDefault="True" Click="SaveDialog_Click" />
+                        </DockPanel>
+                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="24,20,24,22">
+                            <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,14"
+                                       AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock Style="{StaticResource Small}" Margin="0,-6,0,14"
+                                       Text="An agent is working on this now. It sees your changes the next time it reads the to-do."
+                                       Visibility="{Binding AgentIsWorking, Converter={StaticResource Show}}" />
+
+                            <TextBlock Text="What needs doing?" Style="{StaticResource FieldLabel}" />
+                            <TextBox Style="{StaticResource Field}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="What needs doing?" />
+                            <TextBlock Text="{Binding TitleError}" Style="{StaticResource FieldError}" />
+
+                            <TextBlock Text="Who is it for?" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                            <UniformGrid Rows="1" Margin="-3,0">
+                                <RadioButton Style="{StaticResource Segment}" Content="Me" Margin="3,0" IsChecked="{Binding IsMe}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="An agent" Margin="3,0" IsChecked="{Binding IsAgent}" />
+                                <RadioButton Style="{StaticResource Segment}" Content="Someone else" Margin="3,0" IsChecked="{Binding IsOther}" />
+                            </UniformGrid>
+                            <TextBox Style="{StaticResource Field}" Text="{Binding OtherName, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0"
+                                     local:Ui.Placeholder="Their name" AutomationProperties.Name="Their name" MaxLength="40"
+                                     Visibility="{Binding IsOther, Converter={StaticResource Show}}" />
+                            <TextBlock Text="{Binding ForError}" Style="{StaticResource FieldError}" />
+
+                            <Button Style="{StaticResource LinkButton}" Content="Add details" HorizontalAlignment="Left" Margin="-11,10,0,-8"
+                                    Visibility="{Binding ShowDetails, Converter={StaticResource Hide}}" Click="AddDetails_Click" />
+
+                            <StackPanel Visibility="{Binding ShowDetails, Converter={StaticResource Show}}">
+                                <DockPanel Margin="0,16,0,6">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SummaryLeft}" Style="{StaticResource Small}" VerticalAlignment="Bottom" />
+                                    <TextBlock Text="Summary" />
+                                </DockPanel>
+                                <TextBox Style="{StaticResource LongField}" MinHeight="64" MaxHeight="140"
+                                         Text="{Binding Summary, UpdateSourceTrigger=PropertyChanged}"
+                                         local:Ui.Placeholder="What and why, in a sentence or two" AutomationProperties.Name="Summary" />
+                                <TextBlock Text="{Binding SummaryError}" Style="{StaticResource FieldError}" />
+
+                                <TextBlock Text="Priority" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                <UniformGrid Rows="1" Margin="-3,0">
+                                    <RadioButton Style="{StaticResource Segment}" Content="Low" Margin="3,0" IsChecked="{Binding IsLow}" />
+                                    <RadioButton Style="{StaticResource Segment}" Content="Normal" Margin="3,0" IsChecked="{Binding IsNormal}" />
+                                    <RadioButton Style="{StaticResource Segment}" Content="High" Margin="3,0" IsChecked="{Binding IsHigh}" />
+                                </UniformGrid>
+
+                                <TextBlock Text="Project" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" DisplayMemberPath="Name"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Project" />
+
+                                <StackPanel Visibility="{Binding IsNew, Converter={StaticResource Hide}}">
+                                    <TextBlock Text="Tags" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                    <TextBox Style="{StaticResource Field}" Text="{Binding Tags, UpdateSourceTrigger=PropertyChanged}"
+                                             local:Ui.Placeholder="Separated by commas" AutomationProperties.Name="Tags" />
+                                    <TextBlock Text="{Binding TagsError}" Style="{StaticResource FieldError}" />
+
+                                    <TextBlock Text="Notes" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                    <TextBox Style="{StaticResource LongField}" MinHeight="64" MaxHeight="180"
+                                             Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                             local:Ui.Placeholder="For you and other people" AutomationProperties.Name="Notes" />
+                                    <TextBlock Text="{Binding NotesError}" Style="{StaticResource FieldError}" />
+
+                                    <TextBlock Text="Notes for the agent" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                    <TextBox Style="{StaticResource LongField}" MinHeight="120" MaxHeight="280"
+                                             FontFamily="{StaticResource CodeFont}" FontSize="13"
+                                             Text="{Binding Context, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Notes for the agent" />
+                                    <TextBlock Text="{Binding ContextError}" Style="{StaticResource FieldError}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding Error}" Style="{StaticResource FieldError}" Margin="0,14,0,0" FontSize="14" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type core:ConfirmDialog}">
+            <Border Style="{StaticResource Dialog}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource AccentButton}" Content="{Binding ConfirmLabel}" MinWidth="96"
+                                    Click="AcceptDialog_Click" />
+                            <Button Style="{StaticResource StandardButton}" Content="Cancel" MinWidth="96"
+                                    Margin="8,0,0,0" Click="CancelDialog_Click" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Margin="24,20,24,22">
+                        <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"
+                                   TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type core:CopyDialog}">
+            <Border Style="{StaticResource Dialog}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+                        <Button Style="{StaticResource StandardButton}" Content="Close" MinWidth="96" HorizontalAlignment="Right"
+                                Click="CancelDialog_Click" />
+                    </Border>
+                    <StackPanel Margin="24,20,24,22">
+                        <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"
+                                   AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding Text, Mode=OneWay}" IsReadOnly="True"
+                                 AutomationProperties.Name="Text to copy" Loaded="CopyText_Loaded" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Title bar -->
+        <Grid>
+            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" HorizontalAlignment="Left">
+                <local:Logo IconSize="18" />
+                <TextBlock Text="To-do for AI" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <Grid MaxWidth="460" Margin="150,0" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
+                  IsEnabled="{Binding HasDialog, Converter={StaticResource Not}}"
+                  Visibility="{Binding ShowsTitleSearch, Converter={StaticResource Show}}">
+                <TextBox x:Name="SearchBox" Style="{StaticResource Field}" Padding="33,6,34,6"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         local:Ui.Placeholder="Search to-dos" AutomationProperties.Name="Search to-dos"
+                         ToolTip="Search to-dos (Ctrl F)" PreviewKeyDown="Search_PreviewKeyDown" />
+                <local:Glyph Kind="Search" IconSize="14" HorizontalAlignment="Left" Margin="13,0,0,0"
+                             Foreground="{DynamicResource SecondaryTextBrush}" />
+                <Button Style="{StaticResource BaseButton}" Width="28" Height="26" Padding="0" Margin="0,0,3,0" HorizontalAlignment="Right"
+                        Visibility="{Binding IsSearching, Converter={StaticResource Show}}" Click="ClearSearch_Click"
+                        AutomationProperties.Name="Clear the search" ToolTip="Clear the search (Esc)">
+                    <local:Glyph Kind="Close" IconSize="13" />
+                </Button>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource CaptionButton}" WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="Minimize" Click="Minimize_Click">
+                    <local:Glyph Kind="Minimize" IconSize="15" Line="1.6" />
+                </Button>
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="Maximize" Click="Maximize_Click">
+                    <local:Glyph x:Name="MaximizeIcon" Kind="Maximize" IconSize="15" Line="1.6" />
+                </Button>
+                <Button Style="{StaticResource CloseButton}" WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="Close" Click="Close_Click">
+                    <local:Glyph Kind="Close" IconSize="15" Line="1.6" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Everything under it -->
+        <Grid x:Name="Body" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="NavColumn" Width="232" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- A click beside the open navigation pane closes it. -->
+            <Border x:Name="NavScrim" Grid.ColumnSpan="2" Panel.ZIndex="1" Visibility="Collapsed"
+                    Background="{DynamicResource ScrimBrush}" MouseLeftButtonDown="NavScrim_Click" />
+            <Border x:Name="NavPane" Grid.ColumnSpan="2" Panel.ZIndex="2" HorizontalAlignment="Left" Width="232"
+                    BorderBrush="{DynamicResource LineBrush}">
+                <DockPanel Margin="6,5">
+                    <Button DockPanel.Dock="Bottom" Style="{StaticResource BaseButton}" Height="36" Margin="0,8,0,0" Padding="12,0"
+                            HorizontalContentAlignment="Left" Click="Settings_Click"
+                            AutomationProperties.Name="Settings" ToolTip="Settings">
+                        <StackPanel Orientation="Horizontal">
+                            <local:Glyph Kind="Settings" />
+                            <TextBlock Text="Settings" Margin="13,0,0,0"
+                                       Visibility="{Binding NavCompact, Converter={StaticResource Hide}}" />
+                        </StackPanel>
+                    </Button>
+                    <ListBox x:Name="NavList" Style="{StaticResource PlainList}"
+                             ItemsSource="{Binding Nav}" SelectedItem="{Binding CurrentNav, Mode=TwoWay}"
+                             ItemTemplate="{StaticResource NavTemplate}" ItemContainerStyle="{StaticResource NavRow}"
+                             AutomationProperties.Name="Views and projects" />
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="ContentPanel" Grid.Column="1" CornerRadius="8,0,0,0" BorderThickness="1,1,0,0"
+                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Command bar -->
+                    <Border x:Name="CommandBar" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                        <DockPanel Margin="20,0,18,0">
+                            <Button DockPanel.Dock="Left" Style="{StaticResource CommandButton}" Margin="-10,0,4,0"
+                                    Visibility="{Binding ShowsMenu, Converter={StaticResource Show}}" Click="Menu_Click"
+                                    AutomationProperties.Name="Views and projects" ToolTip="Views and projects">
+                                <local:Glyph Kind="Menu" />
+                            </Button>
+                            <Button x:Name="BackButton" DockPanel.Dock="Left" Style="{StaticResource CommandButton}" Margin="-10,0,4,0"
+                                    Visibility="{Binding ShowsBack, Converter={StaticResource Show}}" Click="Back_Click"
+                                    AutomationProperties.Name="Back to the list" ToolTip="Back to the list (Esc)">
+                                <local:Glyph Kind="Back" />
+                            </Button>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="SearchButton" Style="{StaticResource CommandButton}" Margin="0,0,8,0"
+                                        Visibility="{Binding ShowsMenu, Converter={StaticResource Show}}" Click="SearchButton_Click"
+                                        AutomationProperties.Name="Search to-dos" ToolTip="Search to-dos (Ctrl F)">
+                                    <local:Glyph Kind="Search" />
+                                </Button>
+                                <Button Style="{StaticResource AccentButton}" Margin="0,0,8,0" Click="New_Click"
+                                        IsEnabled="{Binding CanChange}" Visibility="{Binding ShowsNew, Converter={StaticResource Show}}"
+                                        AutomationProperties.Name="New to-do" ToolTip="New to-do (Ctrl N)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <local:Glyph Kind="Plus" Line="2" />
+                                        <TextBlock Text="{Binding NewLabel}" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal"
+                                            Visibility="{Binding ShowsItemCommands, Converter={StaticResource Show}}">
+                                    <Button Style="{StaticResource CommandButton}" Click="CopyPrompt_Click" IsEnabled="{Binding HasDetail}"
+                                            AutomationProperties.Name="Copy prompt" ToolTip="Copy the prompt that starts this to-do in an agent (Ctrl Shift C)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <local:Glyph Kind="Copy" />
+                                            <TextBlock Text="Copy prompt" Margin="8,0,0,0"
+                                                       Visibility="{Binding ShowsLabels, Converter={StaticResource Show}}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource CommandButton}" Click="Done_Click" IsEnabled="{Binding CanAct}"
+                                            AutomationProperties.Name="{Binding Detail.DoneLabel, FallbackValue='Mark as done'}"
+                                            ToolTip="Mark as done, or not done (Ctrl Enter)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <local:Glyph Kind="Check" />
+                                            <TextBlock Text="{Binding Detail.DoneLabel, FallbackValue='Mark as done'}" Margin="8,0,0,0"
+                                                       Visibility="{Binding ShowsLabels, Converter={StaticResource Show}}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource CommandButton}" Click="Edit_Click" IsEnabled="{Binding CanAct}"
+                                            AutomationProperties.Name="Edit" ToolTip="Edit (F2)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <local:Glyph Kind="Edit" />
+                                            <TextBlock Text="Edit" Margin="8,0,0,0"
+                                                       Visibility="{Binding ShowsLabels, Converter={StaticResource Show}}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="MoreButton" Style="{StaticResource CommandButton}" Click="More_Click" IsEnabled="{Binding HasDetail}"
+                                            AutomationProperties.Name="More" ToolTip="More">
+                                        <local:Glyph Kind="More" Line="3" />
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Copy ID" Click="CopyId_Click" />
+                                                <MenuItem Header="Open in browser" Click="OpenInBrowser_Click" />
+                                                <MenuItem Header="Refresh" InputGestureText="F5" Click="Refresh_Click" />
+                                                <Separator />
+                                                <MenuItem x:Name="MoreDelete" Header="Delete…" InputGestureText="Del" Click="Delete_Click" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ViewTitle}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
+                                       AutomationProperties.HeadingLevel="Level1" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Search in a narrow window -->
+                    <Grid Grid.Row="1" Margin="16,0,16,8" Visibility="{Binding ShowsBarSearch, Converter={StaticResource Show}}">
+                        <TextBox x:Name="BarSearchBox" Style="{StaticResource Field}" Padding="33,6,9,6"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="Search to-dos" AutomationProperties.Name="Search to-dos"
+                                 PreviewKeyDown="Search_PreviewKeyDown" />
+                        <local:Glyph Kind="Search" IconSize="14" HorizontalAlignment="Left" Margin="13,0,0,0"
+                                     Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </Grid>
+
+                    <!-- The shared list went away, but its last copy is here -->
+                    <Border Grid.Row="2" Background="{DynamicResource AskBackBrush}" BorderBrush="{DynamicResource AskLineBrush}"
+                            BorderThickness="0,0,0,1" Padding="20,8" Visibility="{Binding HasBanner, Converter={StaticResource Show}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Try again" Margin="12,0,0,0"
+                                    Click="TryAgain_Click" />
+                            <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
+                    </Border>
+
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ListColumn" Width="380" />
+                            <ColumnDefinition x:Name="DetailColumn" Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- The list -->
+                        <Border x:Name="ListPane" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0"
+                                Visibility="{Binding ShowsList, Converter={StaticResource Show}}">
+                            <Grid>
+                                <ListBox x:Name="Rows" Style="{StaticResource PlainList}" Padding="8,0,8,12"
+                                         ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                         ItemContainerStyle="{StaticResource EntryRow}"
+                                         AutomationProperties.Name="To-dos"
+                                         MouseLeftButtonUp="Rows_MouseLeftButtonUp" KeyDown="Rows_KeyDown"
+                                         ContextMenuOpening="Rows_ContextMenuOpening">
+                                    <ListBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Copy prompt" InputGestureText="Ctrl+Shift+C" Click="CopyPrompt_Click" />
+                                            <MenuItem x:Name="RowDone" Header="Mark as done" InputGestureText="Ctrl+Enter" Click="Done_Click" />
+                                            <MenuItem x:Name="RowEdit" Header="Edit" InputGestureText="F2" Click="Edit_Click" />
+                                            <Separator />
+                                            <MenuItem Header="Copy ID" Click="CopyId_Click" />
+                                            <MenuItem Header="Open in browser" Click="OpenInBrowser_Click" />
+                                            <Separator />
+                                            <MenuItem x:Name="RowDelete" Header="Delete…" InputGestureText="Del" Click="Delete_Click" />
+                                        </ContextMenu>
+                                    </ListBox.ContextMenu>
+                                </ListBox>
+                                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Secondary}" TextAlignment="Center"
+                                           Margin="24,40" VerticalAlignment="Top" IsHitTestVisible="False"
+                                           Visibility="{Binding HasEmptyText, Converter={StaticResource Show}}" />
+                            </Grid>
+                        </Border>
+
+                        <!-- The open to-do -->
+                        <Grid x:Name="DetailPane" Grid.Column="1" Visibility="{Binding ShowsDetail, Converter={StaticResource Show}}">
+                            <TextBlock Text="Choose a to-do to see it here." Style="{StaticResource Secondary}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                       Visibility="{Binding HasDetail, Converter={StaticResource Hide}}" />
+                            <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" Focusable="False"
+                                          PanningMode="VerticalOnly" PreviewMouseWheel="Detail_PreviewMouseWheel"
+                                          Visibility="{Binding HasDetail, Converter={StaticResource Show}}">
+                                <StackPanel x:Name="DetailBody" DataContext="{Binding Detail}" d:DataContext="{d:DesignInstance core:DetailModel}" Margin="28,22">
+                                    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               AutomationProperties.HeadingLevel="Level2" />
+                                    <TextBlock Text="{Binding Meta}" Style="{StaticResource Secondary}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="21"
+                                               Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
+
+                                    <!-- The question -->
+                                    <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="16,14,16,16"
+                                            Background="{DynamicResource AskBackBrush}" BorderBrush="{DynamicResource AskLineBrush}"
+                                            Visibility="{Binding IsAsking, Converter={StaticResource Show}}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <local:Glyph Kind="Ask" Foreground="{DynamicResource NeedsBrush}" Margin="0,2,8,0" VerticalAlignment="Top" />
+                                                <TextBlock Text="{Binding AskingTitle}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource NeedsBrush}" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Question}" TextWrapping="Wrap" Margin="0,5,0,0" LineHeight="21"
+                                                       Visibility="{Binding HasQuestion, Converter={StaticResource Show}}" />
+                                            <DockPanel Margin="0,10,0,0">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Send" Margin="8,0,0,0"
+                                                        VerticalAlignment="Bottom" IsEnabled="{Binding CanSend}" Click="Send_Click"
+                                                        AutomationProperties.Name="Send the answer" />
+                                                <TextBox x:Name="ReplyBox" Style="{StaticResource LongField}" MaxHeight="180"
+                                                         Text="{Binding Reply, UpdateSourceTrigger=PropertyChanged}"
+                                                         local:Ui.Placeholder="Write an answer" AutomationProperties.Name="Write an answer"
+                                                         ToolTip="Enter sends, Shift Enter starts a new line"
+                                                         PreviewKeyDown="Reply_PreviewKeyDown" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding ReplyError}" Style="{StaticResource FieldError}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- After it was answered -->
+                                    <Border Style="{StaticResource Card}" Margin="0,18,0,0"
+                                            Visibility="{Binding IsAnswered, Converter={StaticResource Show}}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Copy prompt" Margin="12,0,0,0"
+                                                    VerticalAlignment="Center" Click="CopyPrompt_Click" />
+                                            <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource DoneBrush}"
+                                                       Text="Your answer is saved. The agent reads it when you give it the start prompt." />
+                                        </DockPanel>
+                                    </Border>
+
+                                    <!-- It couldn't be loaded -->
+                                    <Border Style="{StaticResource Card}" Margin="0,18,0,0"
+                                            Visibility="{Binding HasProblem, Converter={StaticResource Show}}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Try again" Margin="12,0,0,0"
+                                                    VerticalAlignment="Center" Click="ReloadDetail_Click" />
+                                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+
+                                    <StackPanel Visibility="{Binding Loaded, Converter={StaticResource Show}}">
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0"
+                                                Visibility="{Binding HasNotes, Converter={StaticResource Show}}">
+                                            <StackPanel>
+                                                <TextBlock Text="Notes" Style="{StaticResource SectionTitle}" />
+                                                <RichTextBox Style="{StaticResource ReadOnlyText}" local:Ui.Markdown="{Binding Notes}"
+                                                             AutomationProperties.Name="Notes" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14,16,12">
+                                            <StackPanel>
+                                                <TextBlock Text="Progress" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepTemplate}"
+                                                              Focusable="False" AutomationProperties.Name="Progress" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,0,5,0"
+                                                Visibility="{Binding HasContext, Converter={StaticResource Show}}">
+                                            <StackPanel>
+                                                <DockPanel Height="46">
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ContextLabel}"
+                                                            Click="ContextToggle_Click" ToolTip="Show or hide the notes for the agent" />
+                                                    <TextBlock Text="Notes for the agent" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               AutomationProperties.HeadingLevel="Level3" />
+                                                </DockPanel>
+                                                <RichTextBox Style="{StaticResource ReadOnlyText}" Margin="0,2,11,16" local:Ui.Markdown="{Binding ShownContext}"
+                                                             Visibility="{Binding ContextOpen, Converter={StaticResource Show}}"
+                                                             AutomationProperties.Name="Notes for the agent" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,6,5,6">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Copy ID" Click="CopyId_Click" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Id}" FontFamily="{StaticResource CodeFont}" FontSize="13"
+                                                           VerticalAlignment="Center" Margin="12,0,4,0" />
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Margin="0,0,20,0"><Run Text="Priority" Foreground="{DynamicResource SecondaryTextBrush}" /><Run Text=" " /><Run Text="{Binding Priority, Mode=OneWay}" /></TextBlock>
+                                                    <TextBlock TextWrapping="Wrap" Visibility="{Binding HasTags, Converter={StaticResource Show}}"><Run Text="Tags" Foreground="{DynamicResource SecondaryTextBrush}" /><Run Text=" " /><Run Text="{Binding Tags, Mode=OneWay}" /></TextBlock>
+                                                </WrapPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- No list to show -->
+                        <TextBlock Grid.ColumnSpan="2" Text="Loading…" Style="{StaticResource Secondary}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding IsLoadingScreen, Converter={StaticResource Show}}" />
+                        <ScrollViewer Grid.ColumnSpan="2" VerticalScrollBarVisibility="Auto" Focusable="False"
+                                      Visibility="{Binding ShowsState, Converter={StaticResource Show}}">
+                            <StackPanel MaxWidth="420" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <local:Glyph Kind="{Binding StateIcon}" IconSize="40" Line="1.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding StateTitle}" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"
+                                           Margin="0,14,0,6" AutomationProperties.HeadingLevel="Level2" />
+                                <TextBlock Text="{Binding StateText}" Style="{StaticResource Secondary}" TextAlignment="Center" LineHeight="21" />
+                                <Button Style="{StaticResource AccentButton}" Content="{Binding StateButton}" HorizontalAlignment="Center"
+                                        MinWidth="110" Margin="0,18,0,0" Click="State_Click" />
+                                <Button Style="{StaticResource LinkButton}" Content="{Binding StateLink}" HorizontalAlignment="Center"
+                                        Margin="0,4,0,0" Visibility="{Binding HasStateLink, Converter={StaticResource Show}}" Click="StateLink_Click" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Message at the bottom -->
+        <Border x:Name="ToastPanel" Grid.Row="1" Background="{DynamicResource ToastBackBrush}" CornerRadius="6"
+                BorderBrush="{DynamicResource PopupLineBrush}" BorderThickness="1"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,24" Padding="16,0,6,0" MinHeight="44"
+                Visibility="{Binding HasToast, Converter={StaticResource Show}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ToastText" Text="{Binding Toast.Text}" Foreground="{DynamicResource ToastTextBrush}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" MaxWidth="420" Margin="0,8,10,8" AutomationProperties.LiveSetting="Polite" />
+                <Button Style="{StaticResource BaseButton}" Content="{Binding Toast.ActionLabel}" FontWeight="SemiBold"
+                        Foreground="{DynamicResource ToastActionBrush}" Click="Toast_Click"
+                        Visibility="{Binding Toast.HasAction, Converter={StaticResource Show}, FallbackValue=Collapsed}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Dialogs. The title bar's buttons still work under the shade. -->
+        <Border Grid.RowSpan="2" Background="{DynamicResource ScrimBrush}" IsHitTestVisible="False"
+                Visibility="{Binding HasDialog, Converter={StaticResource Show}}" />
+        <Border Grid.Row="1" Background="Transparent" Visibility="{Binding HasDialog, Converter={StaticResource Show}}"
+                KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
+                KeyboardNavigation.DirectionalNavigation="Contained">
+            <ContentControl x:Name="DialogHost" Content="{Binding Dialog}" Focusable="False" Margin="16,8,16,32"
+                            VerticalAlignment="Center" />
+        </Border>
     </Grid>
 </Window>

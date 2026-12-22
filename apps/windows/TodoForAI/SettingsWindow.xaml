@@ -3,15 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TodoForAI"
         Title="To-do for AI Settings" Icon="AppIcon.ico"
-        Width="600" Height="560" MinWidth="520" MinHeight="460"
+        Width="680" Height="640" MinWidth="540" MinHeight="460"
         WindowStartupLocation="CenterScreen">
     <DockPanel Margin="16">
         <local:ResultLine DockPanel.Dock="Bottom" />
         <TabControl x:Name="Tabs">
             <TabItem Header="General">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12">
-                        <TextBlock Text="Server" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <StackPanel Margin="16">
+                        <TextBlock Text="Server" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
@@ -20,41 +20,48 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition /><RowDefinition />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="Status" Foreground="Gray" />
+                            <TextBlock Text="Status" Foreground="{DynamicResource SecondaryTextBrush}" />
                             <TextBlock x:Name="ServerStatus" Grid.Column="1" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="1" Text="Starts at log on" Foreground="Gray" Margin="0,6,0,0" />
+                            <TextBlock Grid.Row="1" Text="Starts at log on" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,0" />
                             <TextBlock x:Name="StartsAtLogOn" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Margin="0,6,0,0" />
                         </Grid>
                         <StackPanel x:Name="ServerButtons" Orientation="Horizontal" Margin="0,4,0,18">
-                            <Button x:Name="StartButton" Content="Start server" Padding="12,4" Margin="0,0,8,0" Click="Start_Click" />
-                            <Button x:Name="StopButton" Content="Stop server" Padding="12,4" Margin="0,0,8,0" Click="Stop_Click" />
-                            <Button x:Name="RestartButton" Content="Restart" Padding="12,4" Click="Restart_Click" />
+                            <Button x:Name="StartButton" Content="Start server" Padding="14,5" Margin="0,0,8,0" Click="Start_Click" />
+                            <Button x:Name="StopButton" Content="Stop server" Padding="14,5" Margin="0,0,8,0" Click="Stop_Click" />
+                            <Button x:Name="RestartButton" Content="Restart" Padding="14,5" Click="Restart_Click" />
                         </StackPanel>
 
-                        <TextBlock Text="Command-line tool" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="Notifications and shortcut" Style="{StaticResource SectionTitle}" />
+                        <CheckBox x:Name="NotificationsBox" Content="Notify me when an agent asks something"
+                                  Click="Notifications_Click" />
+                        <CheckBox x:Name="QuickAddKeyBox" Content="Win Alt N opens Quick add from any app" Margin="0,4,0,0"
+                                  Click="QuickAddKey_Click" />
+                        <TextBlock x:Name="QuickAddKeyText" Style="{StaticResource FieldError}" Margin="28,0,0,0" />
+
+                        <TextBlock Text="Command-line tool" Style="{StaticResource SectionTitle}" Margin="0,18,0,8" />
                         <DockPanel Margin="0,0,0,18">
-                            <Button x:Name="InstallCliButton" DockPanel.Dock="Right" Content="Install" Padding="12,4"
+                            <Button x:Name="InstallCliButton" DockPanel.Dock="Right" Content="Install" Padding="14,5"
                                     Click="InstallCli_Click" />
                             <TextBlock x:Name="CliText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                         </DockPanel>
 
-                        <TextBlock Text="Data" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="Data" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <DockPanel Margin="0,0,0,18">
-                            <Button DockPanel.Dock="Right" Content="Show" Padding="12,4" Click="ShowData_Click" />
+                            <Button DockPanel.Dock="Right" Content="Show" AutomationProperties.Name="Show the data folder" Padding="14,5" Click="ShowData_Click" />
                             <TextBlock x:Name="DataFolder" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" />
                         </DockPanel>
 
-                        <TextBlock Text="Updates" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="Updates" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <DockPanel Margin="0,0,0,18">
-                            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Check now" Padding="12,4" Click="CheckUpdates_Click" />
+                            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Check now" Padding="14,5" Click="CheckUpdates_Click" />
                             <TextBlock x:Name="VersionText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                         </DockPanel>
 
-                        <TextBlock Text="Uninstall" FontWeight="SemiBold" Margin="0,0,0,8" />
-                        <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,6"
+                        <TextBlock Text="Uninstall" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"
                                    Text="Removes the app, the server task, the todo command and the To-do for AI entry in each agent. Your items are kept unless you tick the box." />
                         <DockPanel>
-                            <Button x:Name="UninstallButton" DockPanel.Dock="Right" Content="Uninstall…" Padding="12,4" Click="Uninstall_Click" />
+                            <Button x:Name="UninstallButton" DockPanel.Dock="Right" Content="Uninstall…" Padding="14,5" Click="Uninstall_Click" />
                             <CheckBox x:Name="DeleteDataBox" Content="Also delete all items, settings and logs" VerticalAlignment="Center" />
                         </DockPanel>
                     </StackPanel>
@@ -63,44 +70,46 @@
 
             <TabItem Header="Agents">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="12">
+                    <StackPanel Margin="16">
                         <local:AgentList />
-                        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="Gray"
+                        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
                                    Text="Each agent runs `todo mcp`, which follows the connection mode, so switching to a remote server needs no change here. Restart an agent after turning it on." />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem x:Name="ConnectionTab" Header="Connection">
-                <StackPanel Margin="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16">
                     <RadioButton x:Name="LocalRadio" Content="Local: this PC runs the server" Margin="0,0,0,6" Checked="Mode_Changed" />
                     <RadioButton x:Name="RemoteRadio" Content="Remote: a shared server" Checked="Mode_Changed" />
-                    <TextBlock Margin="0,6,0,16" Foreground="Gray" TextWrapping="Wrap"
+                    <TextBlock Margin="0,6,0,16" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
                                Text="Agents and the todo command follow this setting on their next request." />
 
                     <StackPanel x:Name="RemotePanel">
                         <TextBlock Text="URL" Margin="0,0,0,4" />
-                        <TextBox x:Name="UrlBox" Padding="4" TextChanged="Input_Changed" />
+                        <TextBox x:Name="UrlBox" AutomationProperties.Name="URL" TextChanged="Input_Changed" />
                         <TextBlock x:Name="TokenLabel" Text="Token" Margin="0,10,0,4" />
-                        <PasswordBox x:Name="TokenBox" Padding="4" PasswordChanged="Input_Changed" />
+                        <PasswordBox x:Name="TokenBox" AutomationProperties.Name="Token" PasswordChanged="Input_Changed" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="TestButton" Content="Test connection" Padding="12,4" Click="Test_Click" />
+                            <Button x:Name="TestButton" Content="Test connection" Padding="14,5" Click="Test_Click" />
                             <ProgressBar x:Name="Testing" IsIndeterminate="True" Width="50" Height="4" Margin="12,0,0,0"
                                          Visibility="Collapsed" />
                         </StackPanel>
                         <TextBlock x:Name="TestResult" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <Button x:Name="UseRemoteButton" Content="Use this server" Padding="14,5" Margin="0,14,0,0"
+                        <Button x:Name="UseRemoteButton" Style="{StaticResource AccentButton}" Content="Use this server" Padding="14,5" Margin="0,14,0,0"
                                 HorizontalAlignment="Right" Click="UseRemote_Click" />
                     </StackPanel>
-                    <Button x:Name="UseLocalButton" Content="Use local server" Padding="14,5"
+                    <Button x:Name="UseLocalButton" Style="{StaticResource AccentButton}" Content="Use local server" Padding="14,5"
                             HorizontalAlignment="Right" Click="UseLocal_Click" />
 
                     <!-- Where the local server keeps the list. A setting to
                          choose "This computer" or an online database comes
                          with td_dwx17n and goes here. -->
-                    <TextBlock Text="Database" FontWeight="SemiBold" Margin="0,24,0,8" />
+                    <TextBlock Text="Database" Style="{StaticResource SectionTitle}" Margin="0,24,0,8" />
                     <TextBlock x:Name="DatabaseText" TextWrapping="Wrap" />
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </DockPanel>

@@ -7,21 +7,21 @@
         WindowStartupLocation="CenterScreen">
     <StackPanel Margin="24">
         <TextBlock x:Name="Heading" Text="Set up To-do for AI" FontSize="22" FontWeight="SemiBold" />
-        <TextBlock Margin="0,6,0,18" TextWrapping="Wrap" Foreground="Gray"
+        <TextBlock Margin="0,6,0,18" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
                    Text="A to-do list you share with your AI agents. Each item keeps the context needed to pick the work up later, in any agent." />
 
         <StackPanel x:Name="Steps" />
 
-        <TextBlock Text="Agents" FontWeight="SemiBold" Margin="0,14,0,8" />
+        <TextBlock Text="Agents" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
         <local:AgentList Margin="4,0,0,0" />
 
         <local:ResultLine />
 
         <DockPanel Margin="0,18,0,0" LastChildFill="False">
-            <Button DockPanel.Dock="Left" Content="Open list" Padding="14,5" Click="OpenList_Click" />
-            <Button x:Name="SetUpButton" DockPanel.Dock="Right" Content="Set up" Padding="18,5" Margin="8,0,0,0"
+            <Button DockPanel.Dock="Left" Style="{StaticResource StandardButton}" Content="Open list" Click="OpenList_Click" />
+            <Button x:Name="SetUpButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Set up" MinWidth="90" Margin="8,0,0,0"
                     IsDefault="True" Click="SetUp_Click" />
-            <Button x:Name="LaterButton" DockPanel.Dock="Right" Content="Later" Padding="14,5" IsCancel="True"
+            <Button x:Name="LaterButton" DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Later" IsCancel="True"
                     Click="Close_Click" />
             <ProgressBar x:Name="Working" DockPanel.Dock="Right" IsIndeterminate="True" Width="60" Height="4"
                          Margin="0,0,12,0" Visibility="Collapsed" />

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using System.Windows.Media;
 
 namespace TodoForAI;
 
@@ -17,6 +16,10 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        Theme.Dress(this);
+        NotificationsBox.IsChecked = AppSettings.Notifications;
+        QuickAddKeyBox.IsChecked = AppSettings.QuickAddKey;
+        ShowQuickAddKey();
         Loaded += (_, _) =>
         {
             state.Changed += Update;
@@ -57,6 +60,17 @@ public partial class SettingsWindow : Window
 
         UpdateConnection();
     }
+
+    void Notifications_Click(object sender, RoutedEventArgs e) => AppSettings.Notifications = NotificationsBox.IsChecked == true;
+
+    void QuickAddKey_Click(object sender, RoutedEventArgs e)
+    {
+        Hub.Shared.SetQuickAddKey(QuickAddKeyBox.IsChecked == true);
+        ShowQuickAddKey();
+    }
+
+    void ShowQuickAddKey() => QuickAddKeyText.Text = QuickAddKeyBox.IsChecked == true && !Hub.Shared.QuickAddKeyWorks
+        ? "Another app already uses Win Alt N. Close that app, then turn this off and on again." : "";
 
     // Server
 
@@ -149,7 +163,7 @@ public partial class SettingsWindow : Window
     void ShowTest(bool ok, string text)
     {
         TestResult.Text = (ok ? "✓ " : "✗ ") + text;
-        TestResult.Foreground = ok ? Brushes.SeaGreen : Brushes.Firebrick;
+        TestResult.SetResourceReference(ForegroundProperty, ok ? "DoneBrush" : "ErrorBrush");
     }
 
     async void UseRemote_Click(object sender, RoutedEventArgs e)

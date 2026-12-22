@@ -2,7 +2,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace TodoForAI;
 
@@ -18,6 +17,7 @@ public partial class SetupWindow : Window
     public SetupWindow()
     {
         InitializeComponent();
+        Theme.Dress(this);
         Loaded += (_, _) => { state.Changed += Update; Update(); };
         Closed += (_, _) =>
         {
@@ -49,25 +49,12 @@ public partial class SetupWindow : Window
 
     void AddStep(bool done, string title, string detail, string? warning = null)
     {
-        var mark = new TextBlock
-        {
-            Text = warning != null ? "⚠" : done ? "✓" : "○",
-            Foreground = warning != null ? Brushes.DarkOrange : done ? Brushes.SeaGreen : Brushes.Gray,
-            FontSize = 16,
-            Width = 26,
-        };
-        var text = new StackPanel
-        {
-            Children =
-            {
-                new TextBlock { Text = title },
-                new TextBlock
-                {
-                    Text = warning ?? detail, FontSize = 12, Foreground = Brushes.Gray,
-                    TextWrapping = TextWrapping.Wrap, MaxWidth = 490,
-                },
-            },
-        };
+        var mark = Colours.Text(warning != null ? "⚠" : done ? "✓" : "○",
+            warning != null ? "NeedsBrush" : done ? "DoneBrush" : "SecondaryTextBrush", 16);
+        mark.Width = 26;
+        var more = Colours.Text(warning ?? detail, "SecondaryTextBrush", 12);
+        more.MaxWidth = 490;
+        var text = new StackPanel { Children = { new TextBlock { Text = title }, more } };
         Steps.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal,

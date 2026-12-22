@@ -26,6 +26,40 @@ static class LogicTests
         Icons();
         Sync();
         Screens();
+        Toasts();
+        Layouts();
+    }
+
+    static void Toasts()
+    {
+        var ask = new Ask("td_a&b", "Claude \"Code\" is asking", "Fix <b>this</b> & that \u0001\uD800 😀?");
+        var x = System.Xml.Linq.XElement.Parse(ToastText.Question(ask));
+        Same(string.Join("|", x.Descendants("text").Select(t => t.Value)), "Claude \"Code\" is asking|Fix <b>this</b> & that  😀?");
+        Same(ToastText.Parse((string)x.Attribute("launch")!), new ToastCommand("open", "td_a&b"));
+        var send = x.Descendants("action").Single();
+        Same(ToastText.Parse((string)send.Attribute("arguments")!), new ToastCommand("reply", "td_a&b"));
+        Same((string?)send.Attribute("hint-inputId"), (string?)x.Descendants("input").Single().Attribute("id"));
+        Same(ToastText.Parse((string)System.Xml.Linq.XElement.Parse(ToastText.Answered("td_1", "T")).Descendants("action").Single().Attribute("arguments")!), new ToastCommand("copy", "td_1"));
+        foreach (var bad in new[] { "", "action=run&item=x", "action=open", "item=x", "&&=" }) Check(ToastText.Parse(bad) == null, bad);
+        // Cut between the halves of an emoji would be no XML.
+        for (var i = 395; i < 403; i++)
+            System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Text = new string('x', i) + "😀😀😀😀" }));
+    }
+
+    static void Layouts()
+    {
+        Check(Layout.For(520).Narrow && Layout.For(719).Narrow);
+        var last = 0.0;
+        for (double w = Layout.NarrowBelow; w < 2600; w += 7)
+        {
+            var l = Layout.For(w);
+            var detail = w - l.NavWidth - l.ListWidth;
+            // Copy prompt, Mark as not done, Edit, More and New to-do.
+            Check(w - l.NavWidth >= (l.Labels ? 700 : 480), $"commands at {w}");
+            if (detail < 370) Check(false, $"to-do {detail} wide at {w}");
+            last = detail;
+        }
+        Check(last > 1000);
     }
 
     static void Config()
