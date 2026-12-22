@@ -29,6 +29,14 @@ if [[ "$identity" == "-" ]]; then
   harden=0
 fi
 
+# Liquid Glass comes from the macOS 26 SDK. With an older one the app would not
+# compile, and older apps get no glass even on macOS 26.
+sdk="$(xcrun --sdk macosx --show-sdk-version)"
+if [[ "${sdk%%.*}" -lt 26 ]]; then
+  echo "This needs the macOS 26 SDK (Xcode 26 or its Command Line Tools); found $sdk." >&2
+  exit 1
+fi
+
 dist="${DIST_DIR:-$root/dist}"
 app="$dist/To-do for AI.app"
 work="$dist/.build"

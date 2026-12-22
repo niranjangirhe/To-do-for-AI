@@ -23,7 +23,7 @@ struct SettingsView: View {
                 .tag(SettingsTab.connection)
         }
         .padding(20)
-        .frame(width: 560, height: 500)
+        .frame(width: 580, height: 560)
         .onDisappear { state.clearMessage() }
     }
 }
@@ -35,12 +35,12 @@ struct ResultLine: View {
     var body: some View {
         if let error = state.lastError {
             Label(error, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.needs)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let message = state.message {
             Label(message, systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Theme.link)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -51,6 +51,11 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            if Instance.isSideBySide {
+                Text(Instance.explanation).foregroundStyle(.secondary)
+            }
+            NotificationSettings()
+            QuickAddSettings()
             Section("Server") {
                 LabeledContent("Status", value: state.statusLine)
                 if state.isLocal {
@@ -58,6 +63,7 @@ private struct GeneralSettings: View {
                         HStack {
                             Text(loginText)
                             Button("Login Items…") { state.allowInLoginItems() }
+                                .disabled(Instance.isSideBySide)
                         }
                     }
                     HStack {
@@ -77,7 +83,7 @@ private struct GeneralSettings: View {
                 } else {
                     LabeledContent("Not installed") {
                         Button("Install…") { Task { await state.installCommandLineTool() } }
-                            .disabled(state.busy)
+                            .disabled(state.busy || Instance.isSideBySide)
                     }
                 }
             }
@@ -93,10 +99,11 @@ private struct GeneralSettings: View {
                     }
                 }
             }
+            if Updater.shared.isAvailable { UpdateSettings() }
             Section {
                 LabeledContent("Remove To-do for AI from this Mac") {
                     Button("Uninstall…", role: .destructive) { showUninstall = true }
-                        .disabled(state.busy)
+                        .disabled(state.busy || Instance.isSideBySide)
                 }
             }
             ResultLine()
@@ -112,7 +119,63 @@ private struct GeneralSettings: View {
         case .on: "On"
         case .needsApproval: "Turned off"
         case .off: "Off"
-        case .unavailable: "Only in the built app"
+        case .unavailable: Instance.isSideBySide ? "Not for this copy" : "Only in the built app"
+        }
+    }
+}
+
+private struct UpdateSettings: View {
+    @State private var automatic = Updater.shared.checksAutomatically
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Check for updates every day", isOn: $automatic)
+                .onChange(of: automatic) { Updater.shared.checksAutomatically = automatic }
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            Button("Check Now") { Updater.shared.checkForUpdates() }
+        }
+    }
+}
+
+private struct NotificationSettings: View {
+    @Bindable private var notifier = Notifier.shared
+
+    var body: some View {
+        Section("Notifications") {
+            Toggle(isOn: $notifier.isOn) {
+                Text("When an agent asks something")
+                Text("You can answer from the notification. Finished work never sends one.")
+            }
+            .disabled(notifier.permission == .unavailable)
+            if notifier.isOn, notifier.permission == .denied {
+                LabeledContent {
+                    Button("Open System Settings") { notifier.openSystemSettings() }
+                } label: {
+                    Label("Turned off for this app in System Settings", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.needs)
+                }
+            }
+        }
+        .task { await notifier.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await notifier.check() }
+        }
+    }
+}
+
+private struct QuickAddSettings: View {
+    private var hotKey: HotKey { .shared }
+
+    var body: some View {
+        Section("Quick Add") {
+            Picker("Shortcut that works in every app", selection: Binding(get: { hotKey.choice }, set: { hotKey.choose($0) })) {
+                ForEach(HotKey.Choice.allCases) { Text($0.label).tag($0) }
+            }
+            if let problem = hotKey.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.needs)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -150,11 +213,11 @@ struct AgentRow: View {
                 Text(agent.name)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(agent.problem == nil ? Color.secondary : Color.orange)
+                    .foregroundStyle(agent.problem == nil ? Color.secondary : Theme.needs)
                     .lineLimit(2)
             }
         }
-        .disabled(state.busy || (!agent.installed && !agent.configured))
+        .disabled(state.busy || Instance.isSideBySide || (!agent.installed && !agent.configured))
     }
 
     private var detail: String {
@@ -195,7 +258,7 @@ private struct ConnectionSettings: View {
                         if testing { ProgressView().controlSize(.small) }
                         if let test {
                             Label(test.text, systemImage: test.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .foregroundStyle(test.ok ? .green : .red)
+                                .foregroundStyle(test.ok ? Theme.link : Theme.needs)
                                 .lineLimit(3)
                                 .textSelection(.enabled)
                         }

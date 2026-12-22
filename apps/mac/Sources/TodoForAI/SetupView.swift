@@ -34,6 +34,7 @@ struct SetupView: View {
                         ProgressView().controlSize(.small)
                     }
                 }
+                NotificationSetup()
             }
             .formStyle(.grouped)
 
@@ -50,7 +51,7 @@ struct SetupView: View {
                     Button("Later") { Windows.shared.close(.setup) }
                     Button("Set Up") { Task { await setUp() } }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(state.busy || state.status == nil)
+                        .disabled(state.busy || state.status == nil || Instance.isSideBySide)
                 }
             }
         }
@@ -80,6 +81,27 @@ struct SetupView: View {
     }
 }
 
+/// Offered here with its reason, instead of asking by surprise later.
+private struct NotificationSetup: View {
+    private var notifier: Notifier { .shared }
+
+    var body: some View {
+        Section("Notifications") {
+            HStack {
+                Step(done: notifier.permission == .allowed, title: "Tell me when an agent asks something",
+                     detail: notifier.permission == .denied ? "Turned off in System Settings" : "Only for questions, and you can answer right there")
+                Spacer()
+                switch notifier.permission {
+                case .notAsked, .unknown: Button("Allow…") { Task { await notifier.ask() } }
+                case .denied: Button("Open System Settings") { notifier.openSystemSettings() }
+                case .allowed, .unavailable: EmptyView()
+                }
+            }
+        }
+        .task { await notifier.check() }
+    }
+}
+
 private struct Step: View {
     let done: Bool
     let title: String
@@ -89,7 +111,7 @@ private struct Step: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: warning != nil ? "exclamationmark.triangle.fill" : done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(warning != nil ? Color.orange : done ? Color.green : Color.secondary)
+                .foregroundStyle(warning != nil ? Theme.needs : done ? Theme.link : Color.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(warning ?? detail)

@@ -1,0 +1,761 @@
+import AppKit
+import Observation
+import TodoCore
+
+/// The to-dos, read from the server's REST API and kept current by its live
+/// updates. One for the whole app: the windows, the menu-bar panel, Quick
+/// Add and notifications all use it.
+@MainActor
+@Observable
+final class ListStore {
+    static let shared = ListStore()
+
+    enum Phase: Equatable {
+        case loading
+        case ready
+        case stopped              // the local server isn't running
+        case unreachable          // the shared server doesn't answer
+        case signedOut            // the access token was refused
+        case problem(String)
+    }
+
+    private(set) var phase: Phase = .loading
+    private(set) var projects: [Project] = []
+    /// The person's name, from GET /me: who "Me" is.
+    private(set) var me = ""
+    private(set) var toast: Toast?
+
+    /// Every known row, and which lists they are in. Views filter by the
+    /// row's status, so a row changes group the moment its status does.
+    private var rows: [String: ItemSummary] = [:]
+    private var openIDs: [String] = []
+    private var doneIDs: [String]?
+    private var projectIDs: [String: [String]] = [:]
+    private var resultIDs: [String]?
+    private var details: [String: Item] = [:]
+    /// Items that need the person or are running, with their progress.
+    private var live: [String: Item] = [:]
+    /// Statuses being saved, shown before the server confirms them.
+    private var pending: [String: String] = [:]
+
+    // MARK: What the list window shows
+
+    var scope: ListScope = .overview {
+        didSet {
+            guard scope != oldValue else { return }
+            if !query.isEmpty { query = "" }
+            justChanged = nil
+            fixSelection()
+            refresh()
+        }
+    }
+    var selection: String? {
+        didSet { if let selection, selection != oldValue { load(selection) } }
+    }
+    var query = "" {
+        didSet { if query != oldValue { queryChanged() } }
+    }
+    private(set) var searching = false
+    /// Goes up whenever the lists were fetched again, for other views.
+    private(set) var changeCount = 0
+
+    /// Answers being written, kept until they are saved.
+    var replies: [String: String] = [:]
+    private(set) var sending: Set<String> = []
+    /// The item whose answer box has the keyboard, so ⌘Return sends it.
+    @ObservationIgnored var replyFocus: String?
+
+    /// What was typed in New To-do and Quick Add, kept until it is saved.
+    var newDraft = NewDraft()
+    var quickDraft = NewDraft()
+
+    /// Undo and redo for changes to to-dos (⌘Z in the list's windows).
+    @ObservationIgnored let undoManager = UndoManager()
+
+    @ObservationIgnored private var api: APIClient?
+    @ObservationIgnored private var eventsTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshAgain = false
+    @ObservationIgnored private var refreshSoon: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    /// Counts saves starting and ending: a list fetched across one may be
+    /// older than what is on screen, so it is fetched again.
+    @ObservationIgnored private var saves = 0
+    @ObservationIgnored private var lastSave: [String: Task<Bool, Never>] = [:]
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var needsYou = NeedsYouTracker()
+    @ObservationIgnored private var watched: [String: Int] = [:]
+
+    private init() {}
+
+    // MARK: Reading
+
+    func row(_ id: String) -> ItemSummary? {
+        guard var r = rows[id] ?? details[id]?.asSummary else { return nil }
+        if let s = pending[id] { r.status = s }
+        return r
+    }
+
+    /// The full item, once loaded.
+    func detail(_ id: String) -> Item? {
+        guard var d = details[id] else { return nil }
+        if let s = pending[id] { d.status = s }
+        return d
+    }
+
+    func lastStep(_ id: String) -> String? { live[id]?.lastStep }
+    func question(_ id: String) -> Question? { live[id]?.question }
+
+    func items(in group: ItemGroup) -> [ItemSummary] {
+        (group == .done ? doneIDs ?? [] : openIDs).compactMap(row).filter { $0.group == group }
+    }
+
+    var isSearching: Bool { !trimmedQuery.isEmpty }
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The groups on screen for the chosen view, or for the search.
+    var visible: [GroupedItems] {
+        if isSearching { return GroupedItems.split((resultIDs ?? []).compactMap(row)) }
+        return switch scope {
+        case .overview: GroupedItems.split(openIDs.compactMap(row).filter { $0.group != .done })
+        case .group(let g): GroupedItems.split(items(in: g))
+        case .project(let id, _): GroupedItems.split((projectIDs[id] ?? []).compactMap(row).filter { $0.group != .done })
+        case .noProject: GroupedItems.split(openIDs.compactMap(row).filter { $0.group != .done && ($0.project ?? "").isEmpty })
+        }
+    }
+
+    /// The shared list can't be reached, but there is a copy from before: it
+    /// stays on screen, without changes.
+    var isOffline: Bool { phase == .unreachable && loadedAt != nil }
+    var showsList: Bool { phase == .ready || isOffline }
+    private(set) var loadedAt: Date?
+
+    /// False until the chosen view has been fetched once.
+    var isLoaded: Bool {
+        if isSearching { return resultIDs != nil }
+        return switch scope {
+        case .group(.done): doneIDs != nil
+        case .project(let id, _): projectIDs[id] != nil
+        default: true
+        }
+    }
+
+    /// Nothing open and nothing done: the first-use screen.
+    var isEmpty: Bool {
+        phase == .ready && !isSearching && doneIDs?.isEmpty == true && openIDs.allSatisfy { row($0) == nil }
+    }
+
+    // MARK: Connection. AppState calls these after every status check.
+
+    func statusChanged(_ status: InstallStatus?) {
+        guard let status else { return }
+        if status.mode == "local", !status.running {
+            disconnect()
+            phase = .stopped
+            return
+        }
+        do {
+            let endpoint = try ConfigFile.endpoint(dataFolder: status.dataFolder)
+            if endpoint != api?.endpoint || phase == .stopped {
+                connect(endpoint)
+            } else if status.running ? ![.ready, .loading, .signedOut].contains(phase) : phase == .ready {
+                refresh()  // it answers again, or no longer does
+            }
+        } catch {
+            disconnect()
+            phase = error as? ConfigFile.Problem == .noToken ? .signedOut : .problem(error.localizedDescription)
+        }
+    }
+
+    func statusFailed(_ message: String) {
+        if phase != .ready { phase = .problem(message) }
+    }
+
+    private func connect(_ endpoint: Endpoint) {
+        let sameList = endpoint.baseURL == api?.endpoint.baseURL
+        disconnect()
+        if !sameList {
+            // Another list: nothing here belongs to it.
+            rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; resultIDs = nil
+            details = [:]; live = [:]; projects = []; me = ""; loadedAt = nil
+            selection = nil
+            scope = .overview
+            undoManager.removeAllActions()
+            needsYou.reset()
+        }
+        phase = .loading
+        let client = APIClient(endpoint: endpoint)
+        api = client
+        eventsTask = Task { await self.listen(client) }
+        refresh()
+    }
+
+    private func disconnect() {
+        eventsTask?.cancel()
+        refreshTask?.cancel()
+        refreshSoon?.cancel()
+        eventsTask = nil
+        refreshTask = nil
+        refreshAgain = false
+        failures = 0
+        api?.close()
+        api = nil
+    }
+
+    /// Follows the live updates; connects again when they end.
+    private func listen(_ client: APIClient) async {
+        var backoff = Backoff()
+        var before = false
+        while !Task.isCancelled {
+            do {
+                for try await event in client.events() {
+                    switch event {
+                    case .connected:
+                        backoff.reset()
+                        if before { refresh() }  // catch up on what was missed
+                        before = true
+                    case .change(let c):
+                        changed(c.itemId)
+                    }
+                }
+            } catch {}
+            if Task.isCancelled { return }
+            // Has the server stopped, or its address or token changed?
+            await AppState.shared.refresh()
+            if Task.isCancelled { return }
+            try? await Task.sleep(for: .seconds(backoff.next()))
+        }
+    }
+
+    private func changed(_ id: String?) {
+        // An agent often writes several times in a row: one fetch is enough.
+        refreshSoon?.cancel()
+        refreshSoon = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { refresh() }
+        }
+    }
+
+    /// Try Again on the stopped and disconnected screens.
+    func retry() {
+        if phase != .stopped, !isOffline { phase = .loading }
+        failures = 0
+        let api = api
+        Task {
+            await AppState.shared.refresh()
+            if phase == .loading || isOffline, api != nil, self.api != nil { refresh() }
+        }
+    }
+
+    // MARK: Fetching
+
+    /// Fetches everything on screen again. Calls during a fetch are joined
+    /// into one more.
+    func refresh() {
+        guard api != nil else { return }
+        guard refreshTask == nil else { refreshAgain = true; return }
+        refreshTask = Task {
+            repeat {
+                refreshAgain = false
+                await fetch()
+            } while refreshAgain && !Task.isCancelled
+            if !Task.isCancelled { refreshTask = nil }
+        }
+    }
+
+    private func fetch() async {
+        guard let api else { return }
+        let atSaves = saves
+        let scope = scope, search = isSearching ? trimmedQuery : nil
+        do {
+            async let open = api.list()
+            async let projects = api.projects()
+            async let me = api.me()
+            var inProject: (String, [ItemSummary])?
+            if case .project(let id, _) = scope { inProject = (id, try await api.list(projectID: id)) }
+            let results: [ItemSummary]? = if let search { try await self.search(search, api) } else { nil }
+            let (o, p, m) = try await (open, projects, me)
+            // Finished items pile up, so they are fetched only for their own
+            // view, or to tell an empty list from a finished one.
+            let d: [ItemSummary]? = scope == .group(.done) || o.isEmpty ? try await api.list(statuses: ItemGroup.done.statuses) : nil
+            guard !Task.isCancelled else { return }
+            guard atSaves == saves else { refreshAgain = true; return }
+
+            let wanted = (o.filter { [.needs, .running].contains($0.group) } + (results ?? []) + (inProject?.1 ?? []))
+                .filter { [.needs, .running].contains($0.group) }
+            let progress = await self.progress(of: wanted, api)
+            var shown: [String: Item?] = [:]
+            for id in Set([selection].compactMap { $0 } + watched.keys) { shown[id] = try await loadDetail(id, api) }
+            guard !Task.isCancelled else { return }
+            guard atSaves == saves else { refreshAgain = true; return }
+
+            var newRows: [String: ItemSummary] = [:]
+            for r in o + (d ?? []) + (inProject?.1 ?? []) + (results ?? []) { newRows[r.id] = r }
+            // Keep rows this fetch wasn't about.
+            let kept = Set((d == nil ? doneIDs ?? [] : []) + watched.keys + [selection].compactMap { $0 })
+            for id in kept where newRows[id] == nil { newRows[id] = rows[id] }
+            for (id, item) in shown {
+                details[id] = item
+                guard item == nil else { continue }
+                newRows[id] = nil  // deleted elsewhere
+                if watched[id] != nil { Windows.shared.closeItem(id); show(Toast("A to-do you had open was deleted")) }
+            }
+            rows = newRows
+            openIDs = o.map(\.id)
+            if let d { doneIDs = d.map(\.id) }
+            self.projects = p.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            self.me = m.name
+            if let inProject { projectIDs = [inProject.0: inProject.1.map(\.id)] }
+            if let results, search == trimmedQuery { resultIDs = results.map(\.id); searching = false }
+            live = progress
+            changeCount += 1
+            failures = 0
+            loadedAt = .now
+            phase = .ready
+            if case .project(let id, _) = self.scope, !p.contains(where: { $0.id == id }) { self.scope = .overview }
+            fixSelection()
+            notifyAboutNew()
+        } catch is CancellationError {
+        } catch let e as APIError {
+            await failed(e)
+        } catch {
+            await failed(.unreachable(error.localizedDescription))
+        }
+    }
+
+    private func failed(_ error: APIError) async {
+        guard !Task.isCancelled else { return }
+        searching = false
+        switch error {
+        case .signedOut:
+            // The token may just have changed: read the settings again.
+            if let status = AppState.shared.status, let now = try? ConfigFile.endpoint(dataFolder: status.dataFolder),
+               now != api?.endpoint {
+                statusChanged(status)
+            } else {
+                phase = .signedOut
+            }
+        case .notFound:
+            refreshAgain = true  // something was deleted between two requests
+            failures += 1
+            if failures > 3 { refreshAgain = false }
+        case .database(let m), .refused(let m, _):
+            phase = .problem(m.prefix(1).uppercased() + m.dropFirst())
+        case .unreachable(let m):
+            failures += 1
+            if phase == .ready, failures < 3 {
+                // Maybe only a blip; keep the list on screen meanwhile.
+                try? await Task.sleep(for: .seconds(1))
+                refreshAgain = true
+            } else if AppState.shared.isLocal {
+                await AppState.shared.refresh()
+                if phase != .stopped { phase = .problem(m) }
+            } else {
+                phase = .unreachable
+            }
+        }
+    }
+
+    /// Progress for the rows that show a last step or a question, fetching
+    /// only what changed since the last time.
+    private func progress(of items: [ItemSummary], _ api: APIClient) async -> [String: Item] {
+        var out: [String: Item] = [:]
+        var missing: [String] = []
+        for i in items where out[i.id] == nil {
+            if let have = live[i.id], have.updatedAt == i.updatedAt, have.status == i.status { out[i.id] = have }
+            else if !missing.contains(i.id) { missing.append(i.id) }
+        }
+        await withTaskGroup(of: Item?.self) { group in
+            var next = missing.makeIterator()
+            func add() {
+                if let id = next.next() { group.addTask { try? await api.item(id, progressOnly: true) } }
+            }
+            for _ in 0..<6 { add() }
+            for await item in group {
+                if let item { out[item.id] = item }
+                add()
+            }
+        }
+        return out
+    }
+
+    private func loadDetail(_ id: String, _ api: APIClient) async throws -> Item? {
+        do { return try await api.item(id) } catch APIError.notFound { return nil }
+    }
+
+    private func load(_ id: String) {
+        guard let api else { return }
+        Task {
+            let at = saves
+            guard let item = try? await api.item(id), at == saves else { return }
+            details[id] = item
+            if rows[id] == nil { rows[id] = item.asSummary }
+        }
+    }
+
+    /// A to-do's own window keeps its item loaded while open.
+    func watch(_ id: String) {
+        watched[id, default: 0] += 1
+        load(id)
+    }
+
+    func unwatch(_ id: String) {
+        watched[id, default: 1] -= 1
+        if watched[id] == 0 { watched[id] = nil }
+    }
+
+    // MARK: Search
+
+    private func queryChanged() {
+        searchTask?.cancel()
+        guard isSearching else {
+            resultIDs = nil
+            searching = false
+            fixSelection()
+            return
+        }
+        searching = true
+        let text = trimmedQuery
+        searchTask = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let api else { return }
+            guard let found = try? await search(text, api), !Task.isCancelled, text == trimmedQuery else {
+                if !Task.isCancelled { searching = false; refresh() }
+                return
+            }
+            for r in found { rows[r.id] = r }
+            resultIDs = found.map(\.id)
+            searching = false
+            fixSelection()
+            refresh()  // for the last steps of rows seen here first
+        }
+    }
+
+    /// The server's word search, plus the to-do whose ID was typed.
+    private func search(_ text: String, _ api: APIClient) async throws -> [ItemSummary] {
+        var found = try await api.list(query: text, includeDone: true)
+        if text.range(of: "^td_[a-z0-9]+$", options: [.regularExpression, .caseInsensitive]) != nil,
+           let item = try await loadDetail(text.lowercased(), api), !found.contains(where: { $0.id == item.id }) {
+            found.insert(item.asSummary, at: 0)
+        }
+        return found
+    }
+
+    /// Something is always selected when the list has rows.
+    private func fixSelection() {
+        guard phase == .ready, isLoaded else { return }
+        let ids = visible.flatMap(\.items).map(\.id)
+        if let selection, row(selection) != nil {
+            // A finished item stays on screen until another is chosen.
+            if ids.contains(selection) || justChanged == selection { return }
+        }
+        selection = ids.first
+    }
+
+    /// The item last changed here; it stays selected although it left the view.
+    @ObservationIgnored private var justChanged: String?
+
+    // MARK: Changing
+
+    func toggleDone(_ id: String) {
+        guard let r = row(id) else { return }
+        setStatus(id, to: r.group == .done ? "open" : "done")
+    }
+
+    /// Marks done (or moves back), at once on screen, with Undo for six
+    /// seconds and through ⌘Z. `undoable` is false when undoing by the toast.
+    func setStatus(_ id: String, to target: String, undoable: Bool = true) {
+        guard let from = row(id)?.status, from != target else { return }
+        justChanged = id
+        pending[id] = target
+        if ItemGroup(status: target) == .needs { needsYou.remember(id) }
+        if target != "done", !openIDs.contains(id), rows[id] != nil { openIDs.insert(id, at: 0) }
+        if target == "done", doneIDs?.contains(id) == false { doneIDs?.insert(id, at: 0) }
+
+        let undo = UndoToken()
+        if undoable {
+            undoManager.registerUndo(withTarget: undo) { _ in
+                MainActor.assumeIsolated { ListStore.shared.setStatus(id, to: from) }
+            }
+            undoTokens.append(undo)
+            if !undoManager.isUndoing, !undoManager.isRedoing {
+                undoManager.setActionName(target == "done" ? "Mark as Done" : "Move Back to List")
+            }
+            let text = target == "done" ? "Marked as done" : from == "done" || from == "cancelled" ? "Moved back to your list" : "Changed back"
+            show(Toast(text, action: "Undo") { [undoManager] in
+                undoManager.removeAllActions(withTarget: undo)
+                ListStore.shared.setStatus(id, to: from, undoable: false)
+            })
+        } else {
+            hideToast()
+        }
+
+        save(id) { api in
+            _ = target == "done" ? try await api.complete(id) : try await api.update(id, ItemChanges(status: target))
+        } failed: { [undoManager] error in
+            undoManager.removeAllActions(withTarget: undo)
+            self.show(Toast(target == "done" ? "Couldn't mark it as done. \(error)" : "Couldn't move it back. \(error)"))
+        }
+    }
+
+    /// NSUndoManager doesn't keep its targets alive.
+    @ObservationIgnored private var undoTokens: [UndoToken] = [] {
+        didSet { if undoTokens.count > 100 { undoTokens.removeFirst() } }
+    }
+
+    /// Runs one change after the item's earlier ones, so a quick Undo can't
+    /// reach the server before the Done it takes back.
+    private func save(_ id: String, _ change: @escaping (APIClient) async throws -> Void, failed: @escaping (String) -> Void) {
+        guard let api else {
+            pending[id] = nil
+            return failed("The list isn't connected.")
+        }
+        let earlier = lastSave[id]
+        let mine = pending[id]
+        saves += 1
+        let task = Task {
+            _ = await earlier?.value
+            var ok = true
+            do { try await change(api) } catch {
+                ok = false
+                failed(error.localizedDescription)
+            }
+            if ok, let mine {
+                rows[id]?.status = mine
+                details[id]?.status = mine
+            }
+            if pending[id] == mine { pending[id] = nil }
+            saves += 1
+            refresh()
+            return ok
+        }
+        lastSave[id] = task
+    }
+
+    /// Saves the answer as a progress step and makes the item ready to start
+    /// again (UI-DESIGN "Answering an agent").
+    func sendAnswer(_ id: String) async -> Bool {
+        let text = (replies[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !sending.contains(id) else { return false }
+        guard text.unicodeScalars.count <= Limits.note else {
+            show(Toast("Keep the answer under \(Limits.note) characters."))
+            return false
+        }
+        guard let api else {
+            show(Toast("Your answer wasn't saved. The list isn't connected."))
+            return false
+        }
+        sending.insert(id)
+        defer { sending.remove(id) }
+        justChanged = id
+        do {
+            // If only the second step failed last time, don't answer twice.
+            if answered[id] != text {
+                try await api.addProgress(id, step: "answer", note: text)
+                answered[id] = text
+            }
+            let item = try await api.update(id, ItemChanges(status: "open"))
+            answered[id] = nil
+            if replies[id]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { replies[id] = nil }
+            saves += 1
+            rows[id]?.status = item.status
+            details[id]?.status = item.status
+            show(Toast("Answer saved for the agent", action: "Copy prompt") { ListStore.shared.copyPrompt(id) })
+            refresh()
+            return true
+        } catch {
+            show(Toast("Your answer wasn't saved. \(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    @ObservationIgnored private var answered: [String: String] = [:]
+
+    /// Adds a to-do. Throws so the form can keep the text and say why.
+    func add(_ draft: NewDraft) async throws -> Item {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        let who = draft.assignee.value(me: me)
+        let summary = draft.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = try await api.create(NewItem(
+            title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            summary: summary.isEmpty ? nil : summary, priority: draft.priority,
+            for: who.isEmpty ? nil : who, projectId: draft.projectID.isEmpty ? nil : draft.projectID))
+        saves += 1
+        rows[item.id] = item.asSummary
+        details[item.id] = item
+        openIDs.insert(item.id, at: 0)
+        refresh()
+        return item
+    }
+
+    /// After New To-do: show it, wherever the list was.
+    func reveal(_ id: String) {
+        query = ""
+        if case .project(let p, _) = scope, details[id]?.project?.id == p {} else { scope = .overview }
+        justChanged = id
+        selection = id
+    }
+
+    func toastAdded(_ item: Item) {
+        if (item.for ?? "").isEmpty || Names.isKnownAgent(item.for ?? "") {
+            show(Toast("Added", action: "Copy prompt") { ListStore.shared.copyPrompt(item.id) })
+        } else {
+            show(Toast("Added"))
+        }
+    }
+
+    /// The newest version of an item, for the Edit form.
+    func fresh(_ id: String) async throws -> Item {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        let item = try await api.item(id)
+        details[id] = item
+        return item
+    }
+
+    func update(_ id: String, _ changes: ItemChanges, context: String?) async throws {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        defer { saves += 1; refresh() }
+        if !changes.isEmpty { details[id] = try await api.update(id, changes) }
+        if let context { try await api.replaceContext(id, context) }
+    }
+
+    func delete(_ id: String) async {
+        guard let api else { return }
+        do {
+            try await api.delete(id)
+            saves += 1
+            rows[id] = nil
+            details[id] = nil
+            replies[id] = nil
+            fixSelection()
+            Windows.shared.closeItem(id)
+            show(Toast("Deleted"))
+        } catch {
+            show(Toast("Couldn't delete it. \(error.localizedDescription)"))
+        }
+        refresh()
+    }
+
+    private var notConnected: String {
+        phase == .stopped ? "The list is stopped. Start it, then try again." : "The list isn't connected. Try again in a moment."
+    }
+
+    // MARK: Copying
+
+    func copyPrompt(_ id: String) { copy(Wording.prompt(for: id)) }
+    func copyID(_ id: String) { copy(id) }
+
+    /// A driven test copy must not replace what the person has copied.
+    #if DEBUG
+    static let pasteboard = Instance.isSideBySide ? NSPasteboard(name: .init("ai.todo-for-ai.test")) : .general
+    #else
+    static let pasteboard = NSPasteboard.general
+    #endif
+
+    private func copy(_ text: String) {
+        let pasteboard = Self.pasteboard
+        pasteboard.clearContents()
+        if pasteboard.setString(text, forType: .string) { show(Toast("Copied")) }
+        else { show(Toast("Couldn't copy. The text is: \(text)")) }
+    }
+
+    // MARK: Other reads, for their own views
+
+    func versions(_ id: String) async throws -> [ContextVersion] {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        return try await api.contextVersions(id).sorted { $0.version > $1.version }
+    }
+
+    func context(_ id: String, version: Int) async throws -> String {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        return try await api.context(id, version: version)
+    }
+
+    func activity(before: Date? = nil) async throws -> [Activity] {
+        guard let api else { throw TodoCLI.Failure(message: notConnected) }
+        return try await api.activity(before: before)
+    }
+
+    /// The web viewer, signed in, in the default browser.
+    func openInBrowser(item: String? = nil) {
+        guard let api else { return show(Toast(notConnected)) }
+        Task {
+            do { NSWorkspace.shared.open(try await api.signInLink(path: item.map { "/items/\($0)" } ?? "/")) }
+            catch { show(Toast("Couldn't open the browser. \(error.localizedDescription)")) }
+        }
+    }
+
+    // MARK: Toast
+
+    func show(_ t: Toast) {
+        toastTask?.cancel()
+        toast = t
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: t.text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { toast = nil }
+        }
+    }
+
+    func hideToast() {
+        toastTask?.cancel()
+        toast = nil
+    }
+
+    // MARK: Notifications
+
+    private func notifyAboutNew() {
+        let ids = openIDs.filter { rows[$0]?.group == .needs }
+        for id in needsYou.update(ids) {
+            guard let r = row(id) else { continue }
+            Notifier.shared.needsYou(r, question: live[id]?.question)
+        }
+    }
+
+    /// A notification's reply, possibly before the list is connected.
+    func answer(_ id: String, _ text: String) async -> Bool {
+        replies[id] = text
+        for _ in 0..<40 where api == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        return await sendAnswer(id)
+    }
+}
+
+private final class UndoToken {}
+
+/// A short message at the bottom of the window, with one action.
+struct Toast: Identifiable {
+    let id = UUID()
+    let text: String
+    let action: String?
+    let perform: (@MainActor () -> Void)?
+
+    init(_ text: String, action: String? = nil, perform: (@MainActor () -> Void)? = nil) {
+        self.text = text
+        self.action = action
+        self.perform = perform
+    }
+}
+
+/// What New To-do and Quick Add hold while being filled in.
+struct NewDraft: Equatable {
+    var title = ""
+    var assignee: Assignee = .agent
+    var summary = ""
+    var priority = "normal"
+    var projectID = ""
+
+    var hasTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Why it can't be saved yet, once there is a title.
+    var problem: String? {
+        if title.unicodeScalars.count > Limits.title { return "Keep the title under \(Limits.title) characters." }
+        if summary.unicodeScalars.count > Limits.summary { return "Keep the summary under \(Limits.summary) characters." }
+        if case .someone(let n) = assignee {
+            if n.trimmingCharacters(in: .whitespaces).isEmpty { return "Type who it is for." }
+            if n.unicodeScalars.count > Limits.who { return "Keep the name under \(Limits.who) characters." }
+        }
+        return nil
+    }
+}

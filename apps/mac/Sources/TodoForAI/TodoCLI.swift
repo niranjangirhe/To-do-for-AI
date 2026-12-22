@@ -1,5 +1,18 @@
 import Foundation
 
+/// A copy run with its own data folder (TODO_FOR_AI_HOME), as in testing.
+/// The launchd service, login items, the todo command, agent configs and
+/// updates belong to the installed app, so such a copy leaves them alone.
+enum Instance {
+    static let isSideBySide = !(ProcessInfo.processInfo.environment["TODO_FOR_AI_HOME"] ?? "").isEmpty
+
+    static let explanation = "This copy runs with its own data folder (TODO_FOR_AI_HOME), so agents, Login Items, the todo command and updates are left alone."
+
+    static func refuseIfSideBySide() throws {
+        if isSideBySide { throw TodoCLI.Failure(message: explanation) }
+    }
+}
+
 /// Runs the bundled `todo` binary. The app keeps no logic of its own for
 /// agents, config or the server: it calls `todo` commands, which the CLI and
 /// the Windows app share (docs/MAC-APP-PLAN.md D1).
@@ -63,14 +76,27 @@ enum TodoCLI {
         }.value
     }
 
-    /// Adds a to-do (`todo add --json`) and returns its id.
-    static func add(title: String, summary: String, priority: String) async throws -> String {
-        var args = ["add", "--json", "--priority", priority]
-        if !summary.isEmpty { args += ["--summary", summary] }
-        args += ["--", title]
-        let data = try await run(args)
-        struct Created: Decodable { struct Item: Decodable { let id: String }; let item: Item }
-        return try JSONDecoder().decode(Created.self, from: data).item.id
+    /// Starts this copy's own server. Only for a side-by-side copy: there
+    /// `todo server start` and `restart` would act on the launchd service of
+    /// the installed app. The server keeps running after the app quits.
+    static func startOwnServer() async throws {
+        guard Instance.isSideBySide else { throw Failure(message: "Only for a side-by-side copy.") }
+        guard let bin = binary else {
+            throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
+        }
+        let p = Process()
+        p.executableURL = bin
+        p.arguments = ["serve", "--quiet"]
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        for _ in 0..<60 {
+            if try await status().running { return }
+            if !p.isRunning { break }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        throw Failure(message: "The server didn't start. See the logs folder in the data folder.")
     }
 
     struct Cancelled: Error {}
@@ -79,6 +105,7 @@ enum TodoCLI {
     /// password with the standard macOS prompt (MAC-APP-PLAN D4). Throws
     /// Cancelled if the user declines.
     static func linkInUsrLocalBin() async throws {
+        try Instance.refuseIfSideBySide()
         guard let bin = binary?.resolvingSymlinksInPath() else {
             throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
         }
@@ -103,6 +130,7 @@ enum TodoCLI {
     /// Throws Cancelled if the user declines the prompt.
     @discardableResult
     static func unlinkFromUsrLocalBin() async throws -> Bool {
+        try Instance.refuseIfSideBySide()
         let link = "/usr/local/bin/todo"
         let fm = FileManager.default
         guard let target = try? fm.destinationOfSymbolicLink(atPath: link),
@@ -133,19 +161,6 @@ enum TodoCLI {
         let dec = JSONDecoder()
         dec.keyDecodingStrategy = .convertFromSnakeCase
         return try dec.decode(InstallStatus.self, from: data)
-    }
-
-    /// A one-time sign-in link for the viewer. `todo open` also makes sure
-    /// the local server is running first.
-    static func signInLink(item: String? = nil) async throws -> URL {
-        var args = ["open", "--print"]
-        if let item { args.append(item) }
-        let text = String(decoding: try await run(args), as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: text), url.scheme?.hasPrefix("http") == true else {
-            throw Failure(message: "Unexpected sign-in link: \(text)")
-        }
-        return url
     }
 }
 

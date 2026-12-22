@@ -14,7 +14,7 @@ enum ServerService {
         case on
         case needsApproval  // turned off in System Settings > Login Items
         case off
-        case unavailable    // not running from a built .app (e.g. `swift run`)
+        case unavailable    // not running from a built .app (e.g. `swift run`), or side by side
     }
 
     private static var plistURL: URL {
@@ -24,6 +24,8 @@ enum ServerService {
     private static var agent: SMAppService { .agent(plistName: plistName) }
 
     static var state: State {
+        // The service always serves the default data folder.
+        guard !Instance.isSideBySide else { return .unavailable }
         guard FileManager.default.fileExists(atPath: plistURL.path) else { return .unavailable }
         switch agent.status {
         case .enabled: return .on
@@ -76,6 +78,7 @@ enum ServerService {
     }
 
     static func openLoginItemsSettings() {
+        guard !Instance.isSideBySide else { return }
         SMAppService.openSystemSettingsLoginItems()
     }
 }
