@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using TodoForAI.Core;
+using static TodoForAI.Tests.Program;
+
+namespace TodoForAI.Tests;
+
+/// <summary>
+/// The client and the models against a real server. Its data folder is
+/// passed on the command line and must hold a list made for testing: this
+/// creates and deletes items. Refuses the port of a normal install.
+/// </summary>
+static class ServerTests
+{
+    static Endpoint endpoint = null!;
+    static readonly HttpClient agentHttp = new();
+
+    public static async Task All(string home)
+    {
+        endpoint = ServerConfig.Load(home) ?? throw new Exception("no server in " + home);
+        if (!endpoint.IsLocal || endpoint.BaseUrl.EndsWith(":" + ServerConfig.DefaultPort))
+            throw new Exception("this looks like a real list, not a test one");
+        agentHttp.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + endpoint.Token);
+        agentHttp.DefaultRequestHeaders.Add("X-Todo-Author", "agent:claude-code");
+        await Client();
+        await Window();
+        await Paging();
+    }
+
+    /// <summary>A request as an agent makes it, through the bridge.</summary>
+    static async Task<JsonElement> Agent(string method, string path, object? body = null)
+    {
+        using var req = new HttpRequestMessage(new HttpMethod(method), endpoint.BaseUrl + "/api/v1" + path);
+        if (body != null) req.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        using var res = await agentHttp.SendAsync(req);
+        var text = await res.Content.ReadAsStringAsync();
+        if (!res.IsSuccessStatusCode) throw new Exception($"{method} {path}: {text}");
+        return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+    }
+
+    static async Task<string> AgentItem(string title, string? repo = "https://github.com/example/To-do-for-AI") =>
+        (await Agent("POST", "/items", new { title, summary = "Made by a test.", repo })).GetProperty("item").GetProperty("id").GetString()!;
+
+    static async Task Client()
+    {
+        using var c = new ApiClient(endpoint);
+        Check((await c.MyName()).Length > 0);
+        Check((await c.Projects()).Count > 0);
+
+        using var wrong = new ApiClient(endpoint with { Token = "wrong\u00e9\n" });
+        await Fails(ApiFailure.SignIn, () => wrong.MyName());
+        using var down = new ApiClient(endpoint with { BaseUrl = "http://127.0.0.1:9" });
+        await Fails(ApiFailure.Unreachable, () => down.MyName());
+        await Fails(ApiFailure.NotFound, () => c.GetItem("td_nothing"));
+        await Fails(ApiFailure.NotFound, () => c.GetItem("../me?x=1"));
+
+        var i = await c.Create(new Dictionary<string, object?> { ["title"] = "Client – ünïcode “test” 日本", ["tags"] = new List<string> { "b", "a" }, ["priority"] = "low", ["context"] = "# Hi" });
+        try
+        {
+            Same(i.Title, "Client – ünïcode “test” 日本");
+            i = await c.GetItem(i.Id);
+            Same(i.Context, "# Hi");
+            Same(string.Join(",", i.Tags!), "a,b");
+            Same(i.Progress!.Single().Step, "created");
+            Check(!i.CreatedBy.IsAgent);
+            var e = await Fails(ApiFailure.Invalid, () => c.Update(i.Id, new Dictionary<string, object?> { ["title"] = new string('x', 201) }));
+            Same(e?.Field, "title");
+            Check(e?.Message.Contains("200") == true, e?.Message);
+        }
+        finally { await c.Delete(i.Id); }
+        await Fails(ApiFailure.NotFound, () => c.GetItem(i.Id));
+    }
+
+    static async Task<ApiException?> Fails(ApiFailure kind, Func<Task> work)
+    {
+        try { await work(); }
+        catch (ApiException e) { Same(e.Kind, kind); return e; }
+        Check(false, "expected " + kind);
+        return null;
+    }
+
+    static async Task Window()
+    {
+        var made = new List<string>();
+        var store = new TodoStore { FirstRetry = TimeSpan.FromMilliseconds(50) };
+        var shell = new FakeShell();
+        var m = new MainModel(store, shell);
+        var watcher = new NeedsYouWatcher();
+        var asks = new List<Ask>();
+        var ended = new List<string>();
+        store.Changed += () => { var (n, e) = watcher.Look(store); asks.AddRange(n); ended.AddRange(e); };
+        ItemRow? Row(string id) => m.Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
+        try
+        {
+            m.SetServer(new ServerInfo(true, true, true, false, false, null));
+            store.ConnectTo(endpoint);
+            await Until(() => m.Screen == Screen.List);
+            Same(string.Join(",", m.Entries.OfType<HeaderRow>().Select(h => h.Label)), "Needs you,Running,Ready to start");
+            Check(m.Entries[0].IsHeader && !m.Entries[1].IsHeader);
+            Check(m.Selected is ItemRow && m.Selected == m.Entries[1], "the first to-do is open");
+            await Until(() => m.Detail?.Loaded == true);
+            Check(m.Detail!.IsAsking && m.Detail.Question.EndsWith('?'), m.Detail.Question);
+            Same(asks.Count, 0); // those already waiting don't notify
+
+            // An agent adds one; it appears by itself.
+            var id = await AgentItem("Added by an agent");
+            made.Add(id);
+            await Until(() => Row(id) != null);
+            Same(Row(id)!.Status, "Not started");
+            Same(Row(id)!.Group, Group.Ready);
+
+            // It starts, works and asks.
+            await Agent("POST", $"/items/{id}/pull");
+            await Agent("POST", $"/items/{id}/progress", new { step = "Half way", note = "" });
+            await Until(() => Row(id)?.Status == "Half way");
+            Same(Row(id)!.Group, Group.Running);
+            m.Selected = Row(id);
+            await Until(() => m.Detail?.Id == id && m.Detail.Loaded);
+            Same(m.Detail!.Meta, "Running, Claude Code, to-do-for-ai");
+            await Agent("POST", $"/items/{id}/progress", new { step = "Two ways", note = "Red or blue?" });
+            await Agent("PATCH", $"/items/{id}", new { status = "blocked" });
+            await Until(() => asks.Count == 1);
+            Same(asks[0], new Ask(id, "Claude Code is asking", "Added by an agent: Red or blue?"));
+            await Until(() => m.Detail.IsAsking);
+            Same(m.Detail.Question, "Red or blue?");
+            Same(m.Detail.AskingTitle, "Claude Code is asking");
+            Same(((ItemRow)m.Selected!).Id, id);
+
+            var tray = new TrayModel();
+            tray.Update(store, m, null, DateTimeOffset.Now);
+            Check(tray.Needs.Any(c => c.Id == id && c.Text == "Red or blue?"));
+            Check(tray.HasRunning && !tray.HasMessage);
+            Check(tray.Running[0].Text.Contains(", just now") || tray.Running[0].Text.Contains(" ago") || tray.Running[0].Text.Contains("yesterday"), tray.Running[0].Text);
+
+            // The answer.
+            Check(!m.Detail.CanSend);
+            m.Detail.Reply = "Blue.\r\nDark blue.";
+            await m.SendReply();
+            Same(m.Detail.ReplyError, "");
+            Same(m.Detail.Reply, "");
+            Check(m.Detail.IsAnswered && !m.Detail.IsAsking);
+            Same(m.Toast?.Text, "Answer saved for the agent");
+            m.ToastAction();
+            Same(shell.Clipboard, "Start the to-do " + id);
+            Same(m.Toast?.Text, "Copied");
+            var full = await store.Client!.GetItem(id);
+            Same(full.Progress!.Single(p => p.Step == "answer").Note, "Blue.\nDark blue.");
+            Same(full.Status, "open");
+            await Until(() => Row(id)?.Status == "Answered");
+            await Until(() => ended.Contains(id));
+
+            // Done, Undo, done again, moved back.
+            var done = m.ToggleDone(id);
+            Check(Row(id) == null && m.Detail.Id == id && m.Detail.IsDone, "shown before the server answers");
+            Same(m.Toast?.ActionLabel, "Undo");
+            await done;
+            Same((await store.Client.GetItem(id)).Status, "done");
+            Same((await store.Client.GetItem(id)).Progress![^1].Note, Wording.DoneNote);
+            await m.Undo();
+            Same((await store.Client.GetItem(id)).Status, "open");
+            await Until(() => Row(id) != null && !m.Detail.IsDone);
+            // Undo at once, before the first request is back.
+            _ = m.ToggleDone(id);
+            await m.Undo();
+            Same((await store.Client.GetItem(id)).Status, "open");
+            Check(!m.CanUndo);
+            await m.ToggleDone(id);
+            m.GoTo(Group.Done);
+            await Until(() => Row(id)?.IsDone == true);
+            await Until(() => m.Entries.OfType<ItemRow>().Any(r => r.Status == "Cancelled"));
+            await m.ToggleDone(id);
+            Same(m.Toast?.Text, "Moved back to your list");
+            await Until(() => Row(id) == null);
+            m.GoTo(null);
+            Check(Row(id) != null);
+            // A to-do that was running goes back to running.
+            await Agent("POST", $"/items/{id}/pull");
+            await Until(() => Row(id)?.Group == Group.Running);
+            await m.ToggleDone(id);
+            await m.Undo();
+            Same((await store.Client.GetItem(id)).Status, "in_progress");
+            // An agent finished it first.
+            await Agent("POST", $"/items/{id}/complete", new { note = "Done by the agent." });
+            await m.ToggleDone(id).ContinueWith(_ => { });
+            await Until(() => store.State == StoreState.Ready);
+
+            // New, for each kind of person.
+            foreach (var (pick, want) in new (Action<FormModel>, string?)[]
+                { (f => f.IsMe = true, store.Me), (f => f.IsAgent = true, null), (f => { f.IsOther = true; f.OtherName = "Priya"; }, "Priya") })
+            {
+                m.NewItem();
+                var form = (FormModel)m.Dialog!;
+                form.Title = " For someone ";
+                pick(form);
+                await m.SaveDialog();
+                Check(!m.HasDialog, form.Error + form.TitleError);
+                await Until(() => m.Detail?.Item != null && m.Detail.Title == "For someone");
+                made.Add(m.Detail!.Id);
+                Same(m.Detail.Item!.For, want);
+                Same(m.Toast?.HasAction, want == null);
+                Same((m.Selected as ItemRow)?.Id, m.Detail.Id);
+            }
+
+            // Edit: only what changed is sent.
+            m.EditItem();
+            var edit = (FormModel)m.Dialog!;
+            Check(!edit.HasChanges && edit.IsOther && edit.OtherName == "Priya");
+            var editId = m.Detail!.Id;
+            await Agent("PATCH", $"/items/{editId}", new { summary = "The agent's words." });
+            await Agent("PUT", $"/items/{editId}/context", new { context = "Agent notes", mode = "replace" });
+            edit.Title = "Edited";
+            edit.Tags = "One, #two, one";
+            edit.Notes = "Line 1\r\nLine 2";
+            edit.IsHigh = true;
+            edit.IsMe = true;
+            edit.Project = edit.Projects.First(p => p.Id != "");
+            edit.Context = "My notes";
+            await m.SaveDialog();
+            Check(m.Dialog == edit && edit.ContextError.Contains("Save again"), edit.ContextError);
+            await m.SaveDialog();
+            Check(!m.HasDialog, edit.Error + edit.ContextError + edit.TagsError);
+            var saved = await store.Client.GetItem(editId);
+            Same((saved.Title, saved.Summary, saved.Notes, saved.Priority, saved.For, saved.Context), ("Edited", "The agent's words.", "Line 1\nLine 2", "high", store.Me, "My notes"));
+            Same(string.Join(",", saved.Tags!), "one,two");
+            await Until(() => m.Detail.Title == "Edited" && m.Detail.HasContext);
+            // Back to no project, no tags, any agent.
+            m.EditItem();
+            edit = (FormModel)m.Dialog!;
+            edit.Project = edit.Projects[0];
+            edit.Tags = "";
+            edit.IsAgent = true;
+            edit.Title = new string('x', 201);
+            await m.SaveDialog();
+            Check(edit.TitleError.Contains("200"), edit.TitleError);
+            edit.Title = "Edited";
+            await m.SaveDialog();
+            saved = await store.Client.GetItem(editId);
+            Check(saved.Project == null && saved.Tags == null && saved.For == null);
+
+            // Projects, search, copy.
+            m.CurrentNav = m.Nav.First(n => n.Kind == NavKind.NoProject);
+            await Until(() => Row(editId) != null);
+            Check(m.Entries.OfType<ItemRow>().All(r => store.Find(r.Id)!.Project == null));
+            m.CurrentNav = m.Nav.First(n => n.Kind == NavKind.Project);
+            Check(Row(editId) == null && m.Entries.Count > 0);
+            m.SearchText = "Edited";
+            Same(m.ViewTitle, "Search results");
+            await Until(() => Row(editId) != null);
+            m.SearchText = "zzqqxx";
+            await Until(() => m.EmptyText == "Nothing matches your search.");
+            Check(m.Escape() && !m.IsSearching);
+            await Until(() => m.Entries.Count > 0);
+            shell.ClipboardWorks = false;
+            m.OpenItem(editId);
+            m.CopyId();
+            Same((m.Dialog as CopyDialog)?.Text, editId);
+            m.CloseDialog();
+            shell.ClipboardWorks = true;
+
+            // Narrow: the to-do replaces the list.
+            m.IsNarrow = true;
+            Check(m.ShowsDetail && !m.ShowsList && m.ShowsBack);
+            Check(m.Escape() && m.ShowsList && !m.ShowsDetail);
+            Check(!m.Escape());
+            m.IsNarrow = false;
+
+            // Deleting asks first.
+            m.OpenItem(editId);
+            m.DeleteItem();
+            Check(m.Dialog is ConfirmDialog);
+            m.AcceptDialog();
+            await Until(() => m.Toast?.Text == "Deleted");
+            await Fails(ApiFailure.NotFound, () => store.Client.GetItem(editId));
+            // An agent deletes the open one.
+            m.OpenItem(id);
+            await Until(() => m.Detail?.Id == id && m.Detail.Loaded);
+            await Agent("DELETE", $"/items/{id}");
+            await Until(() => m.Detail?.Id != id);
+
+            // Another server, and back: nothing of the first may stay.
+            store.ConnectTo(endpoint with { BaseUrl = "http://127.0.0.1:9", IsLocal = false });
+            m.SetServer(new ServerInfo(true, false, false, false, false, null));
+            Same(m.Entries.Count, 0);
+            await Until(() => m.Screen == Screen.Disconnected);
+            store.ConnectTo(endpoint with { Token = "tfa_wrong" });
+            await Until(() => m.Screen == Screen.SignIn);
+            asks.Clear();
+            store.ConnectTo(endpoint);
+            await Until(() => m.Screen == Screen.List && m.Entries.Count > 0);
+            Same(asks.Count, 0);
+        }
+        finally
+        {
+            foreach (var id in made)
+                try { await Agent("DELETE", "/items/" + id); } catch (Exception) { }
+            store.Close();
+        }
+    }
+
+    /// <summary>More than one page, and a burst of changes.</summary>
+    static async Task Paging()
+    {
+        var ids = (await Task.WhenAll(Enumerable.Range(0, 120).Select(i => AgentItem("Page test " + i, null)))).ToList();
+        var store = new TodoStore();
+        try
+        {
+            store.ConnectTo(endpoint);
+            await Until(() => store.State == StoreState.Ready);
+            Check(ids.All(id => store.Find(id) != null));
+        }
+        finally
+        {
+            await Task.WhenAll(ids.Select(id => Agent("DELETE", "/items/" + id)));
+            await Until(() => ids.All(id => store.Find(id) == null));
+            store.Close();
+        }
+    }
+}

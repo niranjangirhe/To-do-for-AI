@@ -1,0 +1,738 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TodoForAI.Core;
+
+/// <summary>What the app knows about the server from `todo status`.</summary>
+public sealed record ServerInfo(bool Known, bool IsLocal, bool Running, bool Busy, bool StoppedByUser, string? Problem);
+
+/// <summary>What only Windows can do, so the models stay testable.</summary>
+public interface IShell
+{
+    /// <summary>False when another program holds the clipboard.</summary>
+    bool Copy(string text);
+    void StartServer();
+    void ShowConnectionSettings();
+}
+
+/// <summary>What fills the window when there is no list to show.</summary>
+public enum Screen { List, Loading, Empty, Stopped, Disconnected, SignIn, Failed }
+
+public sealed record Toast(string Text, string ActionLabel = "", Action? Action = null)
+{
+    public bool HasAction => Action != null;
+}
+
+public sealed record ConfirmDialog(string Heading, string Text, string ConfirmLabel, Action Confirm)
+{
+    /// <summary>The form that asked; Cancel goes back to it.</summary>
+    public FormModel? Back { get; init; }
+}
+
+/// <summary>Shown when the clipboard refuses: the text, selected.</summary>
+public sealed record CopyDialog(string Text)
+{
+    public string Heading => "Copy this";
+    public string Explanation => "Another app is using the clipboard. Press Ctrl C to copy the text yourself.";
+}
+
+/// <summary>
+/// The list window: navigation, rows, the open to-do, dialogs and messages.
+/// It outlives the window, so what was typed and picked is still there when
+/// the window opens again.
+/// </summary>
+public sealed class MainModel : Observable
+{
+    readonly TodoStore store;
+    readonly IShell shell;
+    readonly Dictionary<string, ItemRow> rows = [];
+    readonly Dictionary<string, HeaderRow> headers = [];
+    readonly Dictionary<string, DetailModel> details = [];
+    ServerInfo server = new(false, true, false, false, false, null);
+
+    /// <summary>Tests set the clock.</summary>
+    public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
+
+    public MainModel(TodoStore store, IShell shell)
+    {
+        this.store = store;
+        this.shell = shell;
+        foreach (var (group, icon) in new (Group?, Icon)[] { (null, Icon.Overview), (Group.NeedsYou, Icon.Ask), (Group.Running, Icon.Running), (Group.Ready, Icon.Ready), (Group.Done, Icon.Done) })
+            Nav.Add(new NavEntry(group == null ? "Overview" : Wording.GroupName(group.Value)) { Kind = NavKind.View, Group = group, Icon = icon });
+        current = Nav[0];
+        store.Changed += Update;
+        Update();
+    }
+
+    public TodoStore Store => store;
+
+    // Navigation
+
+    public ObservableCollection<NavEntry> Nav { get; } = [];
+    readonly NavEntry separator = new() { Kind = NavKind.Separator };
+    readonly NavEntry noProject = new("No project") { Kind = NavKind.NoProject, Icon = Icon.Folder };
+    NavEntry current;
+
+    /// <summary>The chosen view. The list box sets it.</summary>
+    public NavEntry CurrentNav
+    {
+        get => current;
+        set
+        {
+            if (value == null || value.IsSeparator) return;
+            NavOpen = false;
+            var searching = IsSearching;
+            if (searching) SearchText = "";
+            if (!Set(ref current, value) && !searching) return;
+            DetailOpen = false;
+            _ = store.ShowDone(value.Group == Group.Done);
+            Update();
+            SelectFirst();
+        }
+    }
+
+    public string ViewTitle => IsSearching ? "Search results" : current.Label;
+
+    public void GoTo(Group? group) => CurrentNav = Nav.First(n => n.Kind == NavKind.View && n.Group == group);
+
+    // Layout, set by the window from its width
+
+    bool labels = true, compact, navOpen;
+    /// <summary>Words beside the icons in the command bar.</summary>
+    public bool ShowsLabels { get => labels; set => Set(ref labels, value); }
+    /// <summary>The navigation pane shows icons only.</summary>
+    public bool NavCompact { get => compact; set => Set(ref compact, value); }
+    /// <summary>The navigation pane is open over a narrow window.</summary>
+    public bool NavOpen { get => navOpen; set => Set(ref navOpen, value); }
+    public string NewLabel => narrow ? "New" : "New to-do";
+    public bool ShowsNew => !ShowsBack;
+    public bool ShowsMenu => narrow && !ShowsBack;
+    /// <summary>The search box is in the title bar unless that is too
+    /// narrow; then a button opens one under the heading.</summary>
+    public bool ShowsTitleSearch => !narrow;
+    bool searchOpen;
+    public bool SearchOpen { get => searchOpen; set { if (Set(ref searchOpen, value)) Raise(nameof(ShowsBarSearch)); } }
+    public bool ShowsBarSearch => narrow && !ShowsBack && (searchOpen || IsSearching);
+
+    bool narrow;
+    /// <summary>One column: an open to-do replaces the list.</summary>
+    public bool IsNarrow
+    {
+        get => narrow;
+        set
+        {
+            if (!Set(ref narrow, value)) return;
+            RaiseLayout();
+            if (!narrow) SelectFirst();
+        }
+    }
+
+    bool detailOpen;
+    public bool DetailOpen { get => detailOpen; set { if (Set(ref detailOpen, value)) RaiseLayout(); } }
+
+    public bool ShowsList => Screen == Screen.List && !(narrow && detailOpen && detail != null);
+    public bool ShowsDetail => Screen == Screen.List && (!narrow || (detailOpen && detail != null));
+    /// <summary>The commands for one to-do, in the bar.</summary>
+    public bool ShowsItemCommands => ShowsDetail;
+    public bool ShowsBack => narrow && ShowsDetail;
+
+    void RaiseLayout()
+    {
+        Raise(nameof(ShowsList)); Raise(nameof(ShowsDetail)); Raise(nameof(ShowsItemCommands)); Raise(nameof(ShowsBack));
+        Raise(nameof(NewLabel)); Raise(nameof(ShowsNew)); Raise(nameof(ShowsMenu)); Raise(nameof(ShowsTitleSearch)); Raise(nameof(ShowsBarSearch));
+    }
+
+    // Search
+
+    string searchText = "";
+    CancellationTokenSource? typing;
+    public bool IsSearching => searchText.Trim().Length > 0;
+
+    public string SearchText
+    {
+        get => searchText;
+        set
+        {
+            if (!Set(ref searchText, value ?? "")) return;
+            Raise(nameof(IsSearching));
+            Raise(nameof(ViewTitle));
+            Raise(nameof(ShowsBarSearch));
+            DetailOpen = false;
+            typing?.Cancel();
+            typing = new CancellationTokenSource();
+            _ = SearchSoon(typing.Token);
+        }
+    }
+
+    async Task SearchSoon(CancellationToken stop)
+    {
+        // Wait for a pause in typing; clearing the box is instant.
+        try { if (IsSearching) await Task.Delay(200, stop); }
+        catch (OperationCanceledException) { return; }
+        await store.SetSearch(searchText);
+        if (!stop.IsCancellationRequested) { Update(); SelectFirst(); }
+    }
+
+    // The list
+
+    public ObservableCollection<ListEntry> Entries { get; } = [];
+    ItemRow? selected;
+    bool syncing;
+
+    /// <summary>The chosen row. The list box sets it, also to null while its
+    /// items change, which doesn't count.</summary>
+    public ListEntry? Selected
+    {
+        get => selected;
+        set
+        {
+            if (syncing) return;
+            if (value is not ItemRow row) return;
+            if (!Set(ref selected, row)) return;
+            Open(row.Id);
+        }
+    }
+
+    void SelectFirst()
+    {
+        if (narrow || Entries.Count == 0) return;
+        if (selected != null && Entries.Contains(selected)) return;
+        Selected = Entries.OfType<ItemRow>().FirstOrDefault();
+    }
+
+    /// <summary>Opens a to-do, wherever it is: from the tray, a notification
+    /// or after creating it.</summary>
+    public void OpenItem(string id)
+    {
+        if (IsSearching) SearchText = "";
+        var row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
+        if (row == null)
+        {
+            GoTo(store.Find(id) is { } i && Wording.GroupOf(store.StatusOf(i)) == Group.Done ? Group.Done : null);
+            row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
+        }
+        if (row != null) Selected = row; else Open(id);
+        DetailOpen = true;
+    }
+
+    string emptyText = "";
+    /// <summary>In the list's place when this view has nothing.</summary>
+    public string EmptyText { get => emptyText; private set { if (Set(ref emptyText, value)) Raise(nameof(HasEmptyText)); } }
+    public bool HasEmptyText => emptyText.Length > 0;
+
+    // The open to-do
+
+    DetailModel? detail;
+    public DetailModel? Detail
+    {
+        get => detail;
+        private set
+        {
+            if (!Set(ref detail, value)) return;
+            Raise(nameof(HasDetail));
+            Raise(nameof(CanAct));
+            RaiseLayout();
+        }
+    }
+
+    public bool HasDetail => detail != null;
+    public bool CanChange => store.CanChange;
+    /// <summary>A to-do is open and the server can be told about it.</summary>
+    public bool CanAct => detail != null && store.CanChange;
+
+    void Open(string id)
+    {
+        if (!details.TryGetValue(id, out var d)) details[id] = d = new DetailModel(id);
+        if (!d.Loaded && store.Find(id) is { } i) d.Preview(i, store.StatusOf(i));
+        Detail = d;
+        _ = Load(d);
+    }
+
+    async Task Load(DetailModel d)
+    {
+        if (store.Client is not { } c) return;
+        var generation = store.Generation;
+        try
+        {
+            var item = await c.GetItem(d.Id);
+            if (generation != store.Generation) return;
+            d.Show(item, StatusOf(item), store.Me, Now());
+        }
+        catch (ApiException e)
+        {
+            if (generation != store.Generation) return;
+            if (e.Kind == ApiFailure.NotFound) Forget(d.Id);
+            else if (!d.Loaded) d.Fail(FormModel.Sentence(e.Message));
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // Another server was chosen meanwhile.
+        }
+    }
+
+    public Task ReloadDetail()
+    {
+        if (detail == null) return Task.CompletedTask;
+        detail.Fail("");
+        return Load(detail);
+    }
+
+    string StatusOf(Item item) => store.Find(item.Id) is { } i && store.StatusOf(i) != i.Status ? store.StatusOf(i) : item.Status;
+
+    void Forget(string id)
+    {
+        details.Remove(id);
+        rows.Remove(id);
+        if (selected?.Id == id) { selected = null; Raise(nameof(Selected)); }
+        if (detail?.Id != id) return;
+        Detail = null;
+        DetailOpen = false;
+        SelectFirst();
+    }
+
+    // Keeping up with the store
+
+    int generationShown;
+
+    /// <summary>Also called every minute, for "5 min ago".</summary>
+    public void Update()
+    {
+        if (generationShown != store.Generation)
+        {
+            generationShown = store.Generation;
+            rows.Clear();
+            details.Clear();
+            selected = null;
+            Detail = null;
+            DetailOpen = false;
+            Raise(nameof(Selected));
+            if (current.Kind != NavKind.View) current = Nav[0];
+            Raise(nameof(CurrentNav));
+        }
+        UpdateNav();
+        UpdateRows();
+        UpdateDetail();
+        UpdateScreen();
+        Raise(nameof(ViewTitle));
+        Raise(nameof(CanChange));
+        Raise(nameof(CanAct));
+        // Not when a to-do is open: one just ticked off stays in view.
+        if (detail == null) SelectFirst();
+    }
+
+    void UpdateNav()
+    {
+        var open = store.OpenItems;
+        foreach (var n in Nav)
+            if (n.Kind == NavKind.View && n.Group is { } g and not Group.Done)
+                n.Show(n.Label, open.Count(i => Wording.GroupOf(store.StatusOf(i)) == g));
+        var want = Nav.Where(n => n.Kind == NavKind.View).ToList();
+        if (store.Projects.Count > 0)
+        {
+            want.Add(separator);
+            foreach (var p in store.Projects)
+            {
+                var n = Nav.FirstOrDefault(x => x.ProjectId == p.Id) ?? new NavEntry { Kind = NavKind.Project, ProjectId = p.Id, Icon = Icon.Folder };
+                n.Show(p.Name, 0);
+                want.Add(n);
+            }
+            want.Add(noProject);
+        }
+        Lists.Sync(Nav, want);
+        if (Nav.Contains(current)) return;
+        current = Nav[0];
+        Raise(nameof(CurrentNav));
+    }
+
+    void UpdateRows()
+    {
+        var now = Now();
+        IEnumerable<ItemSummary> items =
+            IsSearching ? (store.Search == searchText.Trim() ? store.Found ?? [] : [])
+            : current.Kind == NavKind.Project ? store.OpenItems.Where(i => i.Project == current.Label)
+            : current.Kind == NavKind.NoProject ? store.OpenItems.Where(i => i.Project == null)
+            : current.Group == Group.Done ? store.DoneItems
+            : store.OpenItems;
+        var want = new List<ListEntry>();
+        foreach (var g in Enum.GetValues<Group>())
+        {
+            if (!IsSearching && current.Kind == NavKind.View && current.Group is { } only && only != g) continue;
+            var members = items.Where(i => Wording.GroupOf(store.StatusOf(i)) == g).ToList();
+            if (members.Count == 0) continue;
+            var name = Wording.GroupName(g);
+            if (!headers.TryGetValue(name, out var header)) headers[name] = header = new HeaderRow(name);
+            want.Add(header);
+            foreach (var i in members) want.Add(Row(i, g, now));
+        }
+        syncing = true;
+        try { Lists.Sync(Entries, want); }
+        finally { syncing = false; }
+        // The list box drops a selection whose row it lost sight of.
+        Raise(nameof(Selected));
+
+        EmptyText = Entries.Count > 0 ? ""
+            : IsSearching ? (store.Search != searchText.Trim() || store.Found == null ? "Searching…" : "Nothing matches your search.")
+            : current.Group == Group.Done && !store.DoneLoaded ? "Loading…"
+            : "Nothing here right now.";
+    }
+
+    ItemRow Row(ItemSummary i, Group g, DateTimeOffset now)
+    {
+        if (!rows.TryGetValue(i.Id, out var row)) rows[i.Id] = row = new ItemRow(i.Id);
+        var full = store.ProgressOf(i.Id);
+        var answered = full != null && g == Group.Ready && Wording.IsAnswered(full);
+        var who = Wording.ForName(full?.For, store.Me);
+        row.Show(i.Title, Wording.OneLine(i.Summary ?? ""), g, Wording.RowStatus(i, store.StatusOf(i), full?.Progress, answered),
+            Wording.When(i.UpdatedAt, now),
+            i.Kind != "handoff" ? "" : who == null ? "Handoff" : "Handoff for " + (who == "Me" ? "me" : who));
+        return row;
+    }
+
+    void UpdateDetail()
+    {
+        if (detail == null) return;
+        var row = store.Find(detail.Id);
+        if (detail.Item is { } item)
+        {
+            detail.Show(item, StatusOf(item), store.Me, Now());
+            // Done items leave the open list, so a missing row alone
+            // doesn't mean it was deleted; loading it tells.
+            if (store.State == StoreState.Ready && (row == null || row.UpdatedAt != item.UpdatedAt)) _ = LoadOnce(detail);
+        }
+        else if (store.State == StoreState.Ready && !detail.HasProblem) _ = LoadOnce(detail);
+    }
+
+    readonly HashSet<string> loading = [];
+    DateTimeOffset? loadedFor;
+
+    /// <summary>One load per item at a time, and for an item without a row
+    /// one per loaded list.</summary>
+    async Task LoadOnce(DetailModel d)
+    {
+        if (store.Find(d.Id) == null)
+        {
+            if (loadedFor == store.LoadedAt) return;
+            loadedFor = store.LoadedAt;
+        }
+        if (!loading.Add(d.Id)) return;
+        try { await Load(d); }
+        finally { loading.Remove(d.Id); }
+    }
+
+    // Screens without a list
+
+    Screen screen = Screen.Loading;
+    public Screen Screen
+    {
+        get => screen;
+        private set { if (Set(ref screen, value)) { Raise(nameof(ShowsState)); Raise(nameof(IsLoadingScreen)); RaiseLayout(); } }
+    }
+    public bool ShowsState => screen is not (Screen.List or Screen.Loading);
+    public bool IsLoadingScreen => screen == Screen.Loading;
+
+    public string StateTitle { get; private set; } = "";
+    public string StateText { get; private set; } = "";
+    public string StateButton { get; private set; } = "";
+    public string StateLink { get; private set; } = "";
+    public bool HasStateLink => StateLink.Length > 0;
+    public Icon StateIcon { get; private set; }
+    /// <summary>Over the list, when a shared server went away but its list
+    /// is still in memory.</summary>
+    public string Banner { get; private set; } = "";
+    public bool HasBanner => Banner.Length > 0;
+
+    public void SetServer(ServerInfo info)
+    {
+        if (info == server) return;
+        server = info;
+        UpdateScreen();
+    }
+
+    public static Screen Decide(StoreState state, bool hasCopy, bool hasItems, ServerInfo s) => state switch
+    {
+        StoreState.Ready => hasItems ? Screen.List : Screen.Empty,
+        // Nothing from `todo status` yet, or the server is being started.
+        StoreState.Loading => s is { Known: true, IsLocal: true, StoppedByUser: true, Running: false } ? Screen.Stopped : Screen.Loading,
+        StoreState.SignInFailed => Screen.SignIn,
+        StoreState.Unreachable when !s.Known => Screen.Loading,
+        StoreState.Unreachable when s.IsLocal => s.Busy || s.Running ? Screen.Loading : Screen.Stopped,
+        StoreState.Unreachable => hasCopy ? Screen.List : Screen.Disconnected,
+        _ => hasCopy ? Screen.List : Screen.Failed,
+    };
+
+    void UpdateScreen()
+    {
+        var hasCopy = store.LoadedAt != null;
+        // An empty view of a list that has items somewhere is only that
+        // view's "Nothing here right now".
+        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || current.Group == Group.Done;
+        var now = Decide(store.State, hasCopy, hasItems, server);
+        var problem = FormModel.Sentence(store.Problem ?? "");
+        (StateIcon, StateTitle, StateText, StateButton, StateLink) = now switch
+        {
+            Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do", ""),
+            Screen.Stopped => (Icon.Offline, "The list is stopped",
+                "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
+            Screen.Disconnected => (Icon.Info, "Can’t reach your shared list", problem + " The list will show as soon as it answers.", "Try again", "Connection settings"),
+            Screen.SignIn => server.IsLocal
+                ? (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "Connection settings")
+                : (Icon.Info, "Can’t sign in to your shared list", "The server didn’t accept the access token. Enter it again in Connection settings.", "Try again", "Connection settings"),
+            Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", ""),
+            _ => (Icon.None, "", "", "", ""),
+        };
+        var banner = now != Screen.List || store.State == StoreState.Ready ? ""
+            : (store.State == StoreState.Unreachable ? "Can’t reach your shared list. " : problem + " ")
+              + $"You’re seeing the last copy from {Wording.Clock(store.LoadedAt!.Value)}. Changes are off until it reconnects.";
+        if (banner != Banner)
+        {
+            Banner = banner;
+            Raise(nameof(Banner)); Raise(nameof(HasBanner));
+        }
+        Screen = now;
+        Raise(nameof(StateIcon)); Raise(nameof(StateTitle)); Raise(nameof(StateText)); Raise(nameof(StateButton));
+        Raise(nameof(StateLink)); Raise(nameof(HasStateLink));
+    }
+
+    /// <summary>The button on the screens above.</summary>
+    public void StateAction()
+    {
+        if (screen == Screen.Empty) NewItem();
+        else if (screen == Screen.Stopped) shell.StartServer();
+        else TryAgain();
+    }
+
+    public void StateLinkAction() => shell.ShowConnectionSettings();
+
+    public void TryAgain() => _ = store.RetryNow();
+
+    // Messages
+
+    Toast? toast;
+    CancellationTokenSource? toastEnd;
+    public Toast? Toast { get => toast; private set { if (Set(ref toast, value)) Raise(nameof(HasToast)); } }
+    public bool HasToast => toast != null;
+    /// <summary>How long a message stays.</summary>
+    public TimeSpan ToastTime { get; init; } = TimeSpan.FromSeconds(6);
+
+    public void Say(string text, string label = "", Action? action = null)
+    {
+        toastEnd?.Cancel();
+        toastEnd = new CancellationTokenSource();
+        Toast = new Toast(text, label, action);
+        _ = End(toastEnd.Token);
+
+        async Task End(CancellationToken stop)
+        {
+            try { await Task.Delay(ToastTime, stop); Toast = null; }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    public void ToastAction()
+    {
+        var action = toast?.Action;
+        toastEnd?.Cancel();
+        Toast = null;
+        action?.Invoke();
+    }
+
+    // Commands
+
+    object? dialog;
+    /// <summary>A FormModel, ConfirmDialog or CopyDialog over the window.</summary>
+    public object? Dialog { get => dialog; private set { if (Set(ref dialog, value)) Raise(nameof(HasDialog)); } }
+    public bool HasDialog => dialog != null;
+
+    public void CloseDialog() => Dialog = null;
+
+    void Copy(string text, string say)
+    {
+        if (shell.Copy(text)) Say(say);
+        else Dialog = new CopyDialog(text);
+    }
+
+    public void CopyPrompt(string id) => Copy(Wording.Prompt(id), "Copied");
+    public void CopyPrompt() { if (detail != null) CopyPrompt(detail.Id); }
+    public void CopyId() { if (detail != null) Copy(detail.Id, "Copied"); }
+
+    /// <summary>What Undo takes back: the last item ticked off and its
+    /// status before.</summary>
+    (string Id, string Status, Task Done)? undo;
+    public bool CanUndo => undo != null;
+
+    public Task ToggleDone() => detail == null ? Task.CompletedTask : ToggleDone(detail.Id);
+
+    public async Task ToggleDone(string id)
+    {
+        if (!store.CanChange) { SayOffline(); return; }
+        var status = store.Find(id) is { } i ? store.StatusOf(i) : details.GetValueOrDefault(id)?.Item?.Status;
+        if (status == null) return;
+        try
+        {
+            if (Wording.GroupOf(status) == Group.Done)
+            {
+                if (undo?.Id == id) undo = null;
+                await store.SetStatus(id, "open");
+                Say("Moved back to your list");
+                return;
+            }
+            var work = store.SetStatus(id, "done");
+            undo = (id, status, work);
+            Say("Marked as done", "Undo", () => _ = Undo());
+            await work;
+        }
+        catch (ApiException e)
+        {
+            if (undo?.Id == id) undo = null;
+            SayFailed(e);
+        }
+    }
+
+    public async Task Undo()
+    {
+        if (undo is not { } u) return;
+        undo = null;
+        try { await u.Done; } catch (ApiException) { return; } // it never became done
+        try
+        {
+            await store.SetStatus(u.Id, u.Status);
+            Say("Moved back to your list");
+        }
+        catch (ApiException e)
+        {
+            undo = u;
+            SayFailed(e);
+        }
+    }
+
+    void SayFailed(ApiException e)
+    {
+        Say(FormModel.Sentence(e.Message));
+        if (e.Kind is ApiFailure.Unreachable or ApiFailure.NotFound) _ = store.Refresh();
+    }
+
+    void SayOffline() => Say("Changes are off until the list is connected.");
+
+    public void NewItem()
+    {
+        if (Dialog is FormModel) return;
+        Dialog = new FormModel(store, current.ProjectId);
+    }
+
+    public void EditItem()
+    {
+        if (!store.CanChange) { SayOffline(); return; }
+        if (detail?.Item is { Context: not null } item) Dialog = new FormModel(store, item);
+    }
+
+    public async Task SaveDialog()
+    {
+        if (Dialog is not FormModel form) return;
+        var saved = await form.Save();
+        if (saved == null) return;
+        if (Dialog == form) Dialog = null;
+        if (!form.IsNew)
+        {
+            await ReloadDetail();
+            Say("Saved");
+            return;
+        }
+        OpenItem(saved.Id);
+        SayAdded(saved, form);
+    }
+
+    /// <summary>Also after Quick add, which has a window of its own.</summary>
+    public void SayAdded(Item item, FormModel form)
+    {
+        if (form.IsAgent) Say("Added", "Copy prompt", () => CopyPrompt(item.Id));
+        else Say("Added");
+    }
+
+    /// <summary>Closing a form with text in it asks first.</summary>
+    public void CancelDialog()
+    {
+        if (Dialog is FormModel { Busy: true }) return;
+        if (Dialog is FormModel { HasChanges: true } form)
+            Dialog = new ConfirmDialog(form.IsNew ? "Discard this to-do?" : "Discard your changes?", "What you typed is lost.", "Discard", () => { }) { Back = form };
+        else Dialog = Dialog is ConfirmDialog { Back: { } back } ? back : null;
+    }
+
+    public void AcceptDialog()
+    {
+        if (Dialog is not ConfirmDialog c) return;
+        Dialog = null;
+        c.Confirm();
+    }
+
+    public void DeleteItem()
+    {
+        if (detail is not { } d) return;
+        if (!store.CanChange) { SayOffline(); return; }
+        Dialog = new ConfirmDialog("Delete this to-do?", $"“{d.Title}” and its history are deleted for you and your agents. This can’t be undone.", "Delete", () => _ = Delete(d.Id));
+    }
+
+    async Task Delete(string id)
+    {
+        try
+        {
+            await store.Delete(id);
+            Forget(id);
+            Say("Deleted");
+        }
+        catch (ApiException e) { SayFailed(e); }
+    }
+
+    public async Task SendReply()
+    {
+        if (detail is not { CanSend: true } d) return;
+        var text = d.Reply.Trim();
+        if (text.Length > Limits.Answer)
+        {
+            d.ReplyError = $"This is {text.Length} characters; the limit is {Limits.Answer}.";
+            return;
+        }
+        d.Sending = true;
+        try
+        {
+            await store.Answer(d.Id, text.ReplaceLineEndings("\n"));
+            d.Reply = "";
+            await Load(d);
+            SayAnswered(d.Id);
+        }
+        catch (ApiException e)
+        {
+            d.ReplyError = FormModel.Sentence(e.Message) + " Your answer is still here; send it again.";
+        }
+        finally
+        {
+            d.Sending = false;
+        }
+    }
+
+    public void SayAnswered(string id) => Say("Answer saved for the agent", "Copy prompt", () => CopyPrompt(id));
+
+    /// <summary>An answer from a notification that couldn't be saved: the
+    /// to-do opens with the text in its reply box.</summary>
+    public void KeepReply(string id, string text, string error)
+    {
+        OpenItem(id);
+        if (detail?.Id != id) return;
+        detail.Reply = text;
+        detail.ReplyError = error;
+    }
+
+    /// <summary>Esc: closes the topmost thing. False when there was none.</summary>
+    public bool Escape()
+    {
+        if (HasDialog) CancelDialog();
+        else if (NavOpen) NavOpen = false;
+        else if (IsSearching || SearchOpen) { SearchText = ""; SearchOpen = false; }
+        else if (ShowsBack) DetailOpen = false;
+        else return false;
+        return true;
+    }
+}
