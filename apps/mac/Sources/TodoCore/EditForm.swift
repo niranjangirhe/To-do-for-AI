@@ -99,6 +99,8 @@ public struct NeedsYouTracker: Sendable {
         guard let known else { return [] }
         return ids.filter { !known.contains($0) }
     }
+    /// Began to need the person by their own doing (Undo): nothing new.
+    public mutating func remember(_ id: String) { known?.insert(id) }
     /// Another list (the connection changed): start over.
     public mutating func reset() { known = nil }
 }

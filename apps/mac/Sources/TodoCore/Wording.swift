@@ -14,6 +14,12 @@ public enum Names {
 
     public static func isKnownAgent(_ name: String) -> Bool { known[name.lowercased()] != nil }
 
+    /// "by Claude Code", "by you"
+    public static func by(_ a: Author, me: String) -> String {
+        let name = author(a, me: me)
+        return "by " + (name == "You" ? "you" : name)
+    }
+
     /// Who did something: "You" for the person using this app.
     public static func author(_ a: Author, me: String) -> String {
         if !a.isAgent, !me.isEmpty, a.name.lowercased() == me.lowercased() { return "You" }
@@ -72,23 +78,23 @@ public enum Wording {
         case "picked up": return ("Picked up", nil)
         case "done": return ("Marked as done", kept == doneNote ? nil : kept)
         case "answer": return ("Answered", kept)
-        case "converted": return ((note ?? "").hasSuffix("handoff") ? "Changed it to a handoff" : "Changed it to a to-do", nil)
+        case "converted": return ((note ?? "").hasSuffix("handoff") ? "Turned into a handoff" : "Turned into a to-do", nil)
         case "status":
             let parts = (note ?? "").components(separatedBy: " → ")
             guard parts.count == 2 else { return ("Changed the status", kept) }
-            return (statusChange(from: parts[0], to: parts[1]), nil)
+            return (statusChange(to: parts[1]), nil)
         default: return (e.step, kept)
         }
     }
 
-    private static func statusChange(from: String, to: String) -> String {
+    private static func statusChange(to: String) -> String {
         switch to {
-        case "blocked": "Waiting for an answer"
+        case "blocked": "Asked for you"
         case "in_progress": "Started"
         case "picked_up": "Picked up"
         case "cancelled": "Cancelled"
         case "done": "Marked as done"
-        case "open": ["done", "cancelled"].contains(from) ? "Moved back to the list" : "Ready to start again"
+        case "open": "Moved to ready to start"
         default: "Changed the status"
         }
     }

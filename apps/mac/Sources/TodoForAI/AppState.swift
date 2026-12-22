@@ -1,14 +1,17 @@
 import AppKit
 import Observation
+import WebKit
 
-/// What the menu shows: the result of `todo status --json`, refreshed on a
+/// The install and its server, for the menus and Settings: the result of `todo status --json`, refreshed on a
 /// timer and after every action.
 @MainActor
 @Observable
 final class AppState {
     static let shared = AppState()
 
-    private(set) var status: InstallStatus?
+    private(set) var status: InstallStatus? {
+        didSet { ListStore.shared.statusChanged(status) }
+    }
     /// The last action's result, shown in the window that started it.
     private(set) var message: String?
     var settingsTab: SettingsTab = .general
@@ -28,7 +31,11 @@ final class AppState {
     /// the stop sees it running (an agent started it).
     @ObservationIgnored private var userStoppedAt: Date?
 
-    private init() {
+    private init() {}
+
+    /// Begins watching the install; called once at launch.
+    func start() {
+        guard timer == nil else { return }
         Task { await refresh() }
         // Cheap (one short process), and keeps the menu-bar icon honest if
         // the server stops while the menu is closed.
@@ -58,6 +65,7 @@ final class AppState {
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            ListStore.shared.statusFailed(error.localizedDescription)
             return
         }
         if let s = status, s.mode == "local", s.running, let stopped = userStoppedAt, began > stopped {
@@ -155,13 +163,21 @@ final class AppState {
         ServerService.openLoginItemsSettings()
     }
 
+    /// True (with an explanation) in a copy that must leave this alone.
+    private func refusedSideBySide() -> Bool {
+        if Instance.isSideBySide { lastError = Instance.explanation }
+        return Instance.isSideBySide
+    }
+
     /// Adds or removes the To-do for AI bridge in an agent's config.
     func setAgent(_ agent: AgentStatus, enabled: Bool) async {
+        guard !refusedSideBySide() else { return }
         await perform(enabled ? ["setup", agent.agent] : ["setup", "--remove", agent.agent])
     }
 
     /// Sets up every installed agent that isn't yet.
     func setUpAllAgents() async {
+        guard !refusedSideBySide() else { return }
         await perform(["setup", "all"])
         if lastError == nil { message = "Agents set up." }
     }
@@ -181,10 +197,21 @@ final class AppState {
     func startServer() async {
         userStoppedAt = nil
         lastStartAttempt = Date()
-        await perform(["server", "start"])
+        if Instance.isSideBySide {
+            await perform { try await TodoCLI.startOwnServer() }
+        } else {
+            await perform(["server", "start"])
+        }
     }
 
-    func restartServer() async { await perform(["server", "restart"]) }
+    func restartServer() async {
+        if Instance.isSideBySide {
+            await stopServer()
+            await startServer()
+        } else {
+            await perform(["server", "restart"])
+        }
+    }
 
     // MARK: Connection
 
@@ -221,6 +248,7 @@ final class AppState {
     /// Links `todo` into /usr/local/bin (admin prompt), or into ~/.local/bin
     /// if the user declines, then points set-up agents at the link.
     func installCommandLineTool() async {
+        guard !refusedSideBySide() else { return }
         busy = true
         defer { busy = false }
         message = nil
@@ -256,6 +284,7 @@ final class AppState {
     /// with deleteData the items, settings and logs. The app itself is moved
     /// to the Trash afterwards by the caller (finishUninstall).
     func uninstall(deleteData: Bool) async -> UninstallResult {
+        guard !Instance.isSideBySide else { return UninstallResult(problems: [Instance.explanation]) }
         busy = true
         defer { busy = false }
         timer?.invalidate()
@@ -302,7 +331,8 @@ final class AppState {
     /// Forgets the app's own settings and web data, moves the app to the
     /// Trash and quits.
     func finishUninstall() async {
-        await ListWindow.removeWebData()
+        guard !Instance.isSideBySide else { return NSApp.terminate(nil) }
+        await Self.removeWebData()
         if let id = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: id)
         }
@@ -313,6 +343,13 @@ final class AppState {
         NSApp.terminate(nil)
     }
 
+    /// Up to 0.2 the list was a web view; its cookies and caches may still
+    /// be on this Mac.
+    private static func removeWebData() async {
+        await WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     func clearMessage() { message = nil }
 
     func note(_ text: String, appending: Bool = false) {
@@ -320,12 +357,16 @@ final class AppState {
     }
 
     private func perform(_ args: [String], input: String? = nil) async {
+        await perform { _ = try await TodoCLI.run(args, input: input) }
+    }
+
+    private func perform(_ action: () async throws -> Void) async {
         busy = true
         defer { busy = false }
         message = nil
         var failure: String?
         do {
-            _ = try await TodoCLI.run(args, input: input)
+            try await action()
         } catch {
             failure = error.localizedDescription
             NSSound.beep()

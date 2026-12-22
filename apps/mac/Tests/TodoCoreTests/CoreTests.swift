@@ -75,9 +75,9 @@ private func item(_ status: String, _ progress: [ProgressEntry], for who: String
         #expect(Wording.progress(entry("done", Wording.doneNote)) == ("Marked as done", nil))
         #expect(Wording.progress(entry("done", "Commit abc.")) == ("Marked as done", "Commit abc."))
         #expect(Wording.progress(entry("answer", "Yes")) == ("Answered", "Yes"))
-        #expect(Wording.progress(entry("status", "done → open")) == ("Moved back to the list", nil))
+        #expect(Wording.progress(entry("status", "done → open")) == ("Moved to ready to start", nil))
         #expect(Wording.progress(entry("status", "open → cancelled")).text == "Cancelled")
-        #expect(Wording.progress(entry("converted", "todo → handoff")).text == "Changed it to a handoff")
+        #expect(Wording.progress(entry("converted", "todo → handoff")).text == "Turned into a handoff")
         #expect(Wording.progress(entry("Tests pass", "All 40")) == ("Tests pass", "All 40"))
     }
 

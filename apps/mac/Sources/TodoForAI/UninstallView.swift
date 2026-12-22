@@ -81,7 +81,7 @@ struct UninstallSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(r.problems, id: \.self) { line in
                     Label(line, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.needs)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }

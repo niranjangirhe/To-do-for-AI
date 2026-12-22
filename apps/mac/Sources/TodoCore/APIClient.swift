@@ -135,7 +135,7 @@ public struct APIClient: Sendable {
     public func activity(before: Date? = nil, limit: Int = 100) async throws -> [Activity] {
         var q = [URLQueryItem(name: "limit", value: "\(limit)")]
         if let before {
-            q.append(.init(name: "before", value: before.formatted(.iso8601.year().month().day()
+            q.append(.init(name: "before", value: before.addingTimeInterval(0.001).formatted(.iso8601.year().month().day()
                 .time(includingFractionalSeconds: true).timeZone(separator: .omitted))))
         }
         let a: Activities = try await get("activity", q)

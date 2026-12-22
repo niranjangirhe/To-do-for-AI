@@ -11,11 +11,11 @@ final class Updater {
     static let shared = Updater()
 
     /// Nil when not running from a built .app (e.g. `swift run`), which has
-    /// no feed URL or key.
+    /// no feed URL or key, and for a side-by-side copy.
     private let controller: SPUStandardUpdaterController?
 
     private init() {
-        if Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
+        if !Instance.isSideBySide, Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
             controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         } else {
             controller = nil
