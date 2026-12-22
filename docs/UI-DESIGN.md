@@ -1,0 +1,78 @@
+# UI design: Mac, Windows and web
+
+Status: **approved by the user** on 2026-12-22. To-do: `td_tsjhmt`. No product code has changed.
+
+Mockups: https://claude.ai/artifact/X3FzLCZqEvcrLTpM72DW4a (pages: Mac, Windows, Web; the main screens are clickable)
+
+## The main decision
+
+Today the Mac window is the web page inside a web view. That is why it behaves like Safari. This design gives each platform its own interface over the same server and REST API.
+
+| | Mac | Windows | Web |
+|---|---|---|---|
+| Built with | SwiftUI, no web view | The existing WPF app with its Fluent theme, no web view | The existing React viewer |
+| Look | Liquid Glass sidebar and toolbar, system font | Mica window, Segoe UI | Current paper, ink and green |
+| Layout | Sidebar, list, to-do | Navigation pane, list, to-do | Cards, with the to-do beside them or on its own page |
+| Quick access | Menu bar panel, Quick Add, notifications | Tray panel, quick add, notifications with a reply box | Command palette |
+
+What this costs: three interfaces to maintain instead of one. It replaces decision D5 in `MAC-APP-PLAN.md`, and it replaces the web-view list window already built on the `windows-app` branch.
+
+Liquid Glass needs macOS 26. The app supports macOS 14, so older versions get standard system materials with the same layout.
+
+## The problems you reported
+
+| Problem | Cause | In this design |
+|---|---|---|
+| Two-finger swipe plays a back animation | `allowsBackForwardNavigationGestures = true` in `ListWindow.swift:68` | There is no page history. Swiping a row shows Copy and Done. |
+| Only a card's title opens it | In Simple view the link covers only the title line (`SimpleRow`, `ItemList.tsx:104`) | The whole row or card opens the to-do, on every platform |
+| No way to copy the ID or prompt | Not built | One click or one shortcut copies the prompt. The ID has its own button. |
+| No way to create, edit or tick off | The viewer only reads data | New, Edit and Done on every platform, with Undo |
+
+The first two could also be fixed in the current app before the redesign ships.
+
+## Who it is for
+
+- **Hands-off:** the menu bar or tray shows what needs them. A notification arrives only when an agent asks something.
+- **Light:** New to-do asks for a title and who it is for (me, an agent, someone else). Progress is the agent's last step in words, never a percentage.
+- **Power:** copy the prompt from the keyboard, see what is running, and search or run commands from the palette.
+
+Everyone gets the same screen, so the Simple / Advanced switch goes away. IDs and agent notes sit lower on the page.
+
+## Behaviour
+
+- **Order:** Needs you, Running, Ready to start. Done is its own view.
+- **Copied prompt:** `Start the to-do td_xxxxxx`, with a confirmation. If the browser refuses clipboard access, show the text selected so it can be copied by hand.
+- **Done:** happens at once, with Undo for 6 seconds. Deleting asks first.
+- **Answering an agent:** a blocked to-do is one that needs you. The answer is saved as a progress step and the to-do becomes open again. The app can't wake an agent, so it offers the prompt to copy.
+- **Editing while an agent works:** allowed. The change appears in Progress so the agent can see it.
+- **Someone else:** a plain name on the to-do. Real sharing belongs to `td_h6ndpz`.
+- **Notifications:** on for questions, off for finished work, changeable in Settings.
+
+| Action | Mac | Windows | Web |
+|---|---|---|---|
+| New | ⌘N | Ctrl N | N |
+| Copy prompt | ⇧⌘C | Ctrl Shift C | C |
+| Done | ⌘Return | Ctrl Enter | E |
+| Search | ⌘F | Ctrl F | ⌘K or Ctrl K |
+| Undo | ⌘Z | Ctrl Z | Undo button |
+| Quick add from anywhere | ⌃⌥Space | Win Alt N | None |
+
+The two "from anywhere" shortcuts still need checking against other apps' shortcuts.
+
+## Server changes
+
+None are needed to build these designs. "Needs you" uses the existing `blocked` status, and the last step comes from `GET /items/{id}`.
+
+Worth adding later: a dedicated way for agents to ask a question, and `for` and the last step in list results.
+
+## Building it
+
+One independent to-do per platform: `td_2c88hf` (Mac), `td_zsezjz` (Windows), `td_h9ehqa` (web).
+
+Left for later: selecting several to-dos, saved views, sorting and tag filters, a last saved copy when a shared server can't be reached, starting an agent from the app.
+
+Not drawn yet: Settings (`td_dwx17n`), loading, the edit form, and the empty and offline states on Windows and web.
+
+## Decided on 2026-12-22
+
+The user approved the three designs, including a separate native interface for Mac and Windows.
