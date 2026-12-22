@@ -44,20 +44,20 @@ final class Windows: NSObject, NSWindowDelegate {
     func showActivity() {
         show(.activity, title: "Activity", size: NSSize(width: 480, height: 560), minSize: NSSize(width: 380, height: 300),
              style: [.titled, .closable, .miniaturizable, .resizable]) {
-            ActivityView()
+            ActivityView().tint(Theme.accent)
         }
     }
 
     func showSettings(tab: SettingsTab? = nil) {
         if let tab { AppState.shared.settingsTab = tab }
         show(.settings, title: "To-do for AI Settings", size: NSSize(width: 580, height: 560)) {
-            SettingsView().environment(AppState.shared)
+            SettingsView().environment(AppState.shared).tint(Theme.accent)
         }
     }
 
     func showSetup() {
         show(.setup, title: "Welcome to To-do for AI", size: NSSize(width: 560, height: 700)) {
-            SetupView().environment(AppState.shared)
+            SetupView().environment(AppState.shared).tint(Theme.accent)
         }
     }
 

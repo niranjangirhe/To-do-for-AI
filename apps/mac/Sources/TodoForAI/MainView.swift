@@ -53,7 +53,6 @@ struct MainView: View {
                 }
             }
         }
-        .frame(minWidth: 820, minHeight: 480)
         .overlay(alignment: .bottom) { ToastView() }
         .sheet(item: Bindable(Sheets.shared).main) { SheetContent(request: $0) }
         .tint(Theme.accent)
@@ -248,7 +247,6 @@ struct ItemWindowView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 420, minHeight: 360)
         .overlay(alignment: .bottom) { ToastView() }
         .sheet(item: Binding(get: { sheets.item?.itemID == id ? sheets.item : nil }, set: { sheets.item = $0 })) {
             SheetContent(request: $0)

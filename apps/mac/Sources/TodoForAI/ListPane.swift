@@ -27,11 +27,11 @@ struct ListPane: View {
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
-            .background(TableTuning())
+            .background(TableTuning(groups: groups.map(\.group)))
             .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first { ItemMenu(id: id) }
+                if let id = ids.first, store.row(id) != nil { ItemMenu(id: id) }
             } primaryAction: { ids in
-                if let id = ids.first { Windows.shared.showItem(id) }
+                if let id = ids.first, store.row(id) != nil { Windows.shared.showItem(id) }
             }
             if groups.isEmpty {
                 if store.searching || !store.isLoaded {
@@ -73,17 +73,37 @@ private struct SelectionBackground: View {
 /// follows the system accent colour), and headings that scroll with their
 /// rows instead of sticking to the top with a line.
 private struct TableTuning: NSViewRepresentable {
+    /// Only so that this is updated when the list may have made a new table.
+    let groups: [ItemGroup]
+
+    /// SwiftUI sets both again on some updates, such as a search.
+    @MainActor final class Coordinator {
+        private weak var table: NSTableView?
+        private var observers: [NSKeyValueObservation] = []
+
+        func tune(_ t: NSTableView) {
+            guard t !== table else { return }
+            table = t
+            observers = [
+                t.observe(\.selectionHighlightStyle, options: .initial) { t, _ in
+                    MainActor.assumeIsolated { if t.selectionHighlightStyle != .none { t.selectionHighlightStyle = .none } }
+                },
+                t.observe(\.floatsGroupRows, options: .initial) { t, _ in
+                    MainActor.assumeIsolated { if t.floatsGroupRows { t.floatsGroupRows = false } }
+                },
+            ]
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
         DispatchQueue.main.async { [weak view] in
             var parent = view?.superview
             while let p = parent {
-                if let table = Self.table(in: p) {
-                    table.selectionHighlightStyle = .none
-                    table.floatsGroupRows = false
-                    return
-                }
+                if let table = Self.table(in: p) { return coordinator.tune(table) }
                 parent = p.superview
             }
         }

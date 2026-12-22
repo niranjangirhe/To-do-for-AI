@@ -369,6 +369,7 @@ struct HistoryView: View {
                     .padding(.vertical, 3)
                     .tag(v.version)
                 }
+                .listStyle(.sidebar)
                 .frame(minWidth: 170, idealWidth: 190, maxWidth: 240)
                 ScrollView {
                     if let error { FieldProblem(error).padding(16) }

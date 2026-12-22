@@ -112,14 +112,12 @@ private struct ProminentButton: ViewModifier {
     private struct WhiteLabel<Style: PrimitiveButtonStyle>: PrimitiveButtonStyle {
         let style: Style
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlActiveState) private var active
 
         func makeBody(configuration: Configuration) -> some View {
             Button(role: configuration.role, action: configuration.trigger) {
-                if isEnabled {
-                    configuration.label.foregroundStyle(Color.white)
-                } else {
-                    configuration.label
-                }
+                // Behind another window, or disabled, the button is pale.
+                configuration.label.foregroundStyle(isEnabled && active != .inactive ? Color.white : Theme.secondary)
             }
             .buttonStyle(style)
         }

@@ -291,7 +291,9 @@ final class ListStore {
             for id in kept where newRows[id] == nil { newRows[id] = rows[id] }
             for (id, item) in shown {
                 details[id] = item
-                if item == nil { newRows[id] = nil }
+                guard item == nil else { continue }
+                newRows[id] = nil  // deleted elsewhere
+                if watched[id] != nil { Windows.shared.closeItem(id); show(Toast("A to-do you had open was deleted")) }
             }
             rows = newRows
             openIDs = o.map(\.id)
