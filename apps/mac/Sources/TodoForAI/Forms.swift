@@ -74,6 +74,8 @@ private struct ProjectPicker: View {
 
 private struct Labeled<Content: View>: View {
     let label: String
+    /// The server's name for it, to scroll to when it has a problem.
+    var field: String?
     var problem: String?
     @ViewBuilder var content: Content
 
@@ -83,6 +85,7 @@ private struct Labeled<Content: View>: View {
             content.accessibilityLabel(label)
             FieldProblem(problem)
         }
+        .id(field ?? label)
     }
 }
 
@@ -131,13 +134,22 @@ struct NewItemView: View {
                     store.newDraft = NewDraft()
                     dismiss()
                 }
+                .tint(.primary)
                 .keyboardShortcut(.cancelAction)
                 Button("Add") { Task { await save() } }
                     .prominentButton()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!store.newDraft.hasTitle || store.newDraft.problem != nil || saving)
+                    .disabled(!canAdd)
             }
             .controlSize(.large)
+            // Command-Return too, as everywhere else that sends something.
+            .background {
+                Button("") { Task { await save() } }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!canAdd)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(22)
         .frame(width: 440)
@@ -147,6 +159,8 @@ struct NewItemView: View {
             details = !store.newDraft.summary.isEmpty || !store.newDraft.projectID.isEmpty || store.newDraft.priority != "normal"
         }
     }
+
+    private var canAdd: Bool { store.newDraft.hasTitle && store.newDraft.problem == nil && !saving }
 
     private func save() async {
         saving = true
@@ -178,6 +192,7 @@ struct EditView: View {
     @State private var error: (field: String?, message: String)?
     @State private var newerNotes = false
     @State private var confirmDiscard = false
+    @FocusState private var titleFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -187,7 +202,12 @@ struct EditView: View {
             }
             .padding(EdgeInsets(top: 20, leading: 22, bottom: 12, trailing: 22))
             if let draft = Binding($draft) {
-                ScrollView { form(draft).padding(EdgeInsets(top: 2, leading: 22, bottom: 20, trailing: 22)) }
+                ScrollViewReader { scroll in
+                    ScrollView { form(draft).padding(EdgeInsets(top: 2, leading: 22, bottom: 20, trailing: 22)) }
+                        .onChange(of: error?.message) {
+                            if let field = error?.field { withAnimation { scroll.scrollTo(field, anchor: .center) } }
+                        }
+                }
             } else if let error {
                 VStack(spacing: 12) {
                     FieldProblem(error.message)
@@ -198,19 +218,32 @@ struct EditView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
+            if newerNotes {
+                FieldProblem("Someone saved newer notes for the agent while you were editing. Replace them with yours, or cancel to keep them. Replaced notes stay in the earlier versions.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 12, leading: 22, bottom: 0, trailing: 22))
+            }
             HStack(alignment: .center) {
                 if draft != nil, let error, !shownFields.contains(error.field ?? "") { FieldProblem(error.message) }
                 Spacer()
                 if saving { ProgressView().controlSize(.small) }
                 Button("Cancel") { hasChanges ? (confirmDiscard = true) : dismiss() }
+                    .tint(.primary)
                     .keyboardShortcut(.cancelAction)
-                Button("Save") { Task { await save() } }
+                Button(newerNotes ? "Replace Notes" : "Save") { Task { await save() } }
                     .prominentButton()
                     .keyboardShortcut("s")
                     .disabled(!hasChanges || saving)
             }
             .controlSize(.large)
             .padding(16)
+            .background {
+                Button("") { Task { await save() } }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!hasChanges || saving)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(width: 560, height: 620)
         .interactiveDismissDisabled(hasChanges)
@@ -232,27 +265,26 @@ struct EditView: View {
 
     private func form(_ d: Binding<ItemDraft>) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Labeled(label: "Title", problem: problem("title")) {
+            Labeled(label: "Title", field: "title", problem: problem("title")) {
                 TextField("Title", text: d.title, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...3)
+                    .focused($titleFocused)
+                    .onAppear { titleFocused = true }
             }
-            Labeled(label: "Summary", problem: problem("summary")) {
+            Labeled(label: "Summary", field: "summary", problem: problem("summary")) {
                 TextField("What and why, in a sentence or two", text: d.summary, axis: .vertical)
                     .textFieldStyle(.roundedBorder).lineLimit(2...6)
             }
-            Labeled(label: "Who is it for?") { AssigneePicker(assignee: d.assignee, problem: problem("for")) }
+            Labeled(label: "Who is it for?", field: "for") { AssigneePicker(assignee: d.assignee, problem: problem("for")) }
             HStack(alignment: .top, spacing: 16) {
                 Labeled(label: "Priority") { PriorityPicker(priority: d.priority) }
                 Labeled(label: "Project") { ProjectPicker(projectID: d.projectID, current: item?.project) }
             }
-            Labeled(label: "Tags", problem: problem("tags")) {
+            Labeled(label: "Tags", field: "tags", problem: problem("tags")) {
                 TextField("Separate tags with commas", text: d.tags).textFieldStyle(.roundedBorder)
             }
-            Labeled(label: "Notes", problem: problem("notes")) { editor(d.notes, height: 90) }
-            Labeled(label: "Notes for the agent", problem: problem("context")) {
+            Labeled(label: "Notes", field: "notes", problem: problem("notes")) { editor(d.notes, height: 90) }
+            Labeled(label: "Notes for the agent", field: "context", problem: problem("context")) {
                 editor(d.context, height: 170, monospaced: true)
-            }
-            if newerNotes {
-                FieldProblem("Someone saved newer notes for the agent while you were editing. Save again to replace them, or cancel to keep them. They stay in the earlier versions.")
             }
         }
     }
@@ -287,9 +319,9 @@ struct EditView: View {
         defer { saving = false }
         do {
             let context = draft.context == original.context ? nil : draft.context
-            if context != nil, let had = item?.contextVersion {
+            if context != nil, let had = item {
                 let now = try await store.fresh(id)
-                if now.contextVersion != had {
+                if now.contextVersion != had.contextVersion {
                     // Ask once; the next Save replaces that version.
                     item = now
                     newerNotes = true
@@ -366,7 +398,7 @@ struct HistoryView: View {
             HStack {
                 Toggle("Show what changed", isOn: $changesOnly).disabled(selected == 1)
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { dismiss() }.tint(.primary).keyboardShortcut(.cancelAction)
             }
             .padding(14)
         }

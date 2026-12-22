@@ -137,7 +137,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             let scopes = Self.scopes
             i.state = store.scope == scopes[i.tag] && !store.isSearching ? .on : .off
             return store.phase == .ready
-        case #selector(newItem): return NSApp.keyWindow?.attachedSheet == nil
+        case #selector(newItem): return NSApp.keyWindow?.attachedSheet == nil && NSApp.keyWindow?.sheetParent == nil
         case #selector(search): return store.phase == .ready
         case #selector(openListInBrowser), #selector(refresh): return store.phase != .stopped
         default: return true

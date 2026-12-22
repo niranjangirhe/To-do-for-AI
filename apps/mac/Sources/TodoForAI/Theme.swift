@@ -80,14 +80,7 @@ extension View {
     }
 
     /// The main green button.
-    @ViewBuilder
-    func prominentButton() -> some View {
-        if #available(macOS 26, *) {
-            buttonStyle(.glassProminent).tint(Theme.accent)
-        } else {
-            buttonStyle(.borderedProminent).tint(Theme.accent)
-        }
-    }
+    func prominentButton() -> some View { modifier(ProminentButton()) }
 
     /// A secondary button or menu shaped like the drawn chips.
     @ViewBuilder
@@ -102,6 +95,34 @@ extension View {
     @ViewBuilder
     func softScrollEdges() -> some View {
         if #available(macOS 26, *) { scrollEdgeEffectStyle(.soft, for: .top) } else { self }
+    }
+}
+
+private struct ProminentButton: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.buttonStyle(WhiteLabel(style: .glassProminent)).buttonBorderShape(.capsule).tint(Theme.accent)
+        } else {
+            content.buttonStyle(.borderedProminent).tint(Theme.accent)
+        }
+    }
+
+    /// Glass tints the label green; it is drawn white. The colour has to be set
+    /// on the label itself, inside the style.
+    private struct WhiteLabel<Style: PrimitiveButtonStyle>: PrimitiveButtonStyle {
+        let style: Style
+        @Environment(\.isEnabled) private var isEnabled
+
+        func makeBody(configuration: Configuration) -> some View {
+            Button(role: configuration.role, action: configuration.trigger) {
+                if isEnabled {
+                    configuration.label.foregroundStyle(Color.white)
+                } else {
+                    configuration.label
+                }
+            }
+            .buttonStyle(style)
+        }
     }
 }
 
@@ -200,5 +221,8 @@ struct StateScreen<Actions: View>: View {
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.detailBackground)
+        .navigationTitle("To-do for AI")
+        .onAppear { Windows.shared.list?.titlebarSeparatorStyle = .none }
+        .onDisappear { Windows.shared.list?.titlebarSeparatorStyle = .automatic }
     }
 }
