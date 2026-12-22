@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
@@ -129,6 +130,12 @@ func addCmd(ctx context.Context, home string, args []string) error {
 const cliUsage = `Usage:
   todo cli install [--user]
 
+Windows: copies todo.exe and todow.exe to
+%LOCALAPPDATA%\Programs\todo-for-ai\bin and adds that folder to your PATH
+(no admin needed; --user is ignored).
+
+macOS and Linux:
+
 Puts the ` + "`todo`" + ` command on the PATH as a link to this binary:
   (default)  checks /usr/local/bin/todo, which needs an admin to create:
              sudo ln -sfn <this binary> /usr/local/bin/todo
@@ -159,6 +166,15 @@ func cliCmd(args []string) error {
 	}
 	if strings.Contains(self, "go-build") {
 		return errors.New("this is a `go run` build in a temp folder; install a built todo instead")
+	}
+	if runtime.GOOS == "windows" {
+		// A copy in a fixed folder on the user PATH (no admin, no symlink).
+		stable, err := installCLIWindows(self)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("✓  todo: %s\n", stable)
+		return repointAgents(stable)
 	}
 	userHome, err := os.UserHomeDir()
 	if err != nil {
@@ -278,7 +294,8 @@ func repointAgents(todo string) error {
 	}
 	var failed []string
 	for _, st := range env.StatusAll() {
-		if !st.Configured || st.Command == todo {
+		// No command: the user connected the agent by URL themselves; leave it.
+		if !st.Configured || st.Command == "" || st.Command == todo {
 			continue
 		}
 		if _, err := env.Setup(st.Agent, todo, false); err != nil {

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -57,7 +58,35 @@ func Home() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find config folder: %w", err)
 	}
-	return filepath.Join(dir, "todo-for-ai"), nil
+	home := filepath.Join(dir, "todo-for-ai")
+	if runtime.GOOS == "windows" {
+		// %APPDATA% roams between machines in some networks, which is wrong
+		// for a database that is open all day and a per-machine token
+		// (docs/WINDOWS-APP-PLAN.md W5).
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			return moveHome(home, filepath.Join(local, "todo-for-ai")), nil
+		}
+	}
+	return home, nil
+}
+
+// moveHome moves the data folder from old to new once, and returns the one
+// to use. If the move fails (a running server of an older version has the
+// database open), old is used until a later start can move it.
+func moveHome(old, new string) string {
+	if _, err := os.Stat(new); err == nil {
+		return new
+	}
+	if _, err := os.Stat(old); err != nil {
+		return new
+	}
+	if err := os.Rename(old, new); err != nil {
+		if _, err := os.Stat(new); err == nil {
+			return new // another todo process moved it first
+		}
+		return old
+	}
+	return new
 }
 
 // Path is config.toml inside home.

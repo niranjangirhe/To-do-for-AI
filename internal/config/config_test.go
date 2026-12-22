@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -62,5 +63,35 @@ func TestRemoteMode(t *testing.T) {
 	os.WriteFile(Path(home), []byte("mode = \"cloud\"\n"), 0o600)
 	if _, err := Load(home); err == nil {
 		t.Error("expected error for unknown mode")
+	}
+}
+
+func TestMoveHome(t *testing.T) {
+	dir := t.TempDir()
+	old, new := filepath.Join(dir, "roaming", "todo-for-ai"), filepath.Join(dir, "local", "todo-for-ai")
+	os.MkdirAll(filepath.Dir(new), 0o700)
+
+	// Nothing yet: use the new folder.
+	if got := moveHome(old, new); got != new {
+		t.Fatalf("fresh: %s", got)
+	}
+
+	// Data in the old folder only: moved once.
+	os.MkdirAll(old, 0o700)
+	os.WriteFile(filepath.Join(old, "config.toml"), []byte("mode = \"local\"\n"), 0o600)
+	if got := moveHome(old, new); got != new {
+		t.Fatalf("move: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(new, "config.toml")); err != nil {
+		t.Fatal("config.toml wasn't moved")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("old folder still there")
+	}
+
+	// Both exist: the new one wins and the old one is left alone.
+	os.MkdirAll(old, 0o700)
+	if got := moveHome(old, new); got != new {
+		t.Fatalf("both: %s", got)
 	}
 }

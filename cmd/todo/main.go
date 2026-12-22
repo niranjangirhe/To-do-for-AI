@@ -36,6 +36,7 @@ const usage = `To-do for AI
 Usage:
   todo serve [--addr host:port] [--quiet]   run the server (MCP at /mcp)
   todo server start | stop | restart        control the local server
+  todo server enable | disable              Windows: run it at log on (scheduled task)
   todo mcp [--agent name]                   MCP over stdio for agents; forwards to the server
   todo open [item-id] [--print]             open the web viewer (signs the browser in)
   todo add <title> [--summary …] [--json]   add a to-do
@@ -132,6 +133,12 @@ func serve(ctx context.Context, home string, args []string) error {
 		// (KeepAlive SuccessfulExit=false).
 		log.Info("remote mode; the local server isn't needed", "server", cfg.ServerURL)
 		return nil
+	}
+	if *service {
+		// Windows: restart the server if it crashes (Task Scheduler won't).
+		if handled, err := supervise(ctx, log); handled {
+			return err
+		}
 	}
 	if *addr == "" {
 		*addr = "127.0.0.1:" + strconv.Itoa(cfg.Port)

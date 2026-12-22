@@ -281,6 +281,16 @@ func TestStatusReportsMissingCommand(t *testing.T) {
 	}
 }
 
+func TestStatusReportsURLEntry(t *testing.T) {
+	e, home := testEnv(t)
+	write(t, filepath.Join(home, ".claude.json"),
+		`{"mcpServers": {"todo-for-ai": {"type": "http", "url": "http://192.0.2.1:47821/mcp"}}}`)
+	st, _ := e.Status(ClaudeCode)
+	if !st.Configured || st.Command != "" || !strings.Contains(st.Problem, "server URL") {
+		t.Fatalf("status: %+v", st)
+	}
+}
+
 func TestRelativePathRefused(t *testing.T) {
 	e, _ := testEnv(t)
 	if _, err := e.Setup(Codex, "todo", true); err == nil {

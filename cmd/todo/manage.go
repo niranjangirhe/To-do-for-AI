@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -31,7 +32,14 @@ func printJSON(v any) error {
 }
 
 // cliLinks are where the app puts the `todo` command (MAC-APP-PLAN D4).
+// On Windows it is a copy, not a link (WINDOWS-APP-PLAN B2).
 func cliLinks() []string {
+	if runtime.GOOS == "windows" {
+		if d := windowsBinDir(); d != "" {
+			return []string{filepath.Join(d, "todo.exe")}
+		}
+		return nil
+	}
 	links := []string{"/usr/local/bin/todo"}
 	if h, err := os.UserHomeDir(); err == nil {
 		links = append(links, filepath.Join(h, ".local", "bin", "todo"))
@@ -52,6 +60,13 @@ func stableTodoPath() (string, error) {
 		return "", err
 	}
 	for _, l := range cliLinks() {
+		if runtime.GOOS == "windows" {
+			// The installed copy; `todo cli install` keeps it current.
+			if _, err := os.Stat(l); err == nil {
+				return l, nil
+			}
+			continue
+		}
 		if t, err := filepath.EvalSymlinks(l); err == nil && t == real {
 			return l, nil
 		}
@@ -470,10 +485,32 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		}
 	}
 
+	if runtime.GOOS == "windows" {
+		// First, so nothing starts the server again or holds todow.exe.
+		removed, err := disableService()
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("scheduled task: %v", err))
+		case removed:
+			fmt.Printf("✓  removed the scheduled task %q\n", taskName())
+		}
+	}
 	if cfg, err := config.Load(home); err == nil {
-		stopLocalServer(ctx, cfg)
+		// Wait: Windows won't delete files the server still has open.
+		if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+			problems = append(problems, err.Error())
+		}
 	}
 
+	if runtime.GOOS == "windows" {
+		removed, err := removeCLIWindows()
+		switch {
+		case err != nil:
+			problems = append(problems, err.Error())
+		case removed:
+			fmt.Printf("✓  removed %s and its PATH entry\n", windowsBinDir())
+		}
+	}
 	for _, l := range cliLinks() {
 		removed, err := removeAppLink(l)
 		switch {

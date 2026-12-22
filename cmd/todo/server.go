@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
@@ -15,6 +17,11 @@ const serverUsage = `Usage:
   todo server stop      stop it (an agent or ` + "`todo open`" + ` starts it again when needed)
   todo server restart   stop whatever runs on the port and start this version
 
+Windows only:
+  todo server enable [--exe path]   run the server at log on, as a scheduled
+                                    task (default: todow.exe next to todo.exe)
+  todo server disable               remove that task and stop the server
+
 When the desktop app's service is registered, start and restart go through
 it, so the server keeps running at login and after a crash.`
 
@@ -23,6 +30,9 @@ it, so the server keeps running at login and after a crash.`
 type restarter interface{ Restart() error }
 
 func serverCmd(ctx context.Context, home string, args []string) error {
+	if len(args) >= 1 && (args[0] == "enable" || args[0] == "disable") {
+		return serviceCmd(ctx, home, args)
+	}
 	if len(args) != 1 {
 		return errors.New(serverUsage)
 	}
@@ -81,6 +91,62 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 		by = ", run by the To-do for AI app"
 	}
 	fmt.Printf("Running: version %s at %s%s\n", h.Version, base, by)
+	return nil
+}
+
+// serviceCmd is `todo server enable | disable` (Windows app, W2).
+func serviceCmd(ctx context.Context, home string, args []string) error {
+	fs := flag.NewFlagSet("server "+args[0], flag.ExitOnError)
+	exe := fs.String("exe", "", "program the task runs (default: todow.exe next to todo.exe)")
+	fs.Parse(args[1:])
+
+	cfg, err := config.Load(home)
+	if err != nil {
+		return err
+	}
+	if args[0] == "disable" {
+		removed, err := disableService()
+		if err != nil {
+			return err
+		}
+		if cfg.Mode == config.ModeLocal {
+			if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+				return err
+			}
+		}
+		if removed {
+			fmt.Printf("Removed the scheduled task %q.\n", taskName())
+		} else {
+			fmt.Println("The scheduled task wasn't set up.")
+		}
+		return nil
+	}
+
+	if cfg.Mode != config.ModeLocal {
+		return fmt.Errorf("connection mode is remote (%s); there is no local server to run. Switch with `todo config set mode local`", cfg.ServerURL)
+	}
+	if *exe == "" {
+		if *exe, err = serviceExe(); err != nil {
+			return err
+		}
+	}
+	if abs, err := filepath.Abs(*exe); err == nil {
+		*exe = abs
+	}
+	// Whatever runs on the port now isn't run by the task; stop it so the
+	// task's copy can take the port (Mac plan B2).
+	if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+		return err
+	}
+	if err := enableService(*exe); err != nil {
+		return err
+	}
+	if err := localserver.Ensure(ctx, localserver.Options{
+		BaseURL: cfg.LocalURL(), Token: cfg.Token, Version: version, Service: appService(),
+	}); err != nil {
+		return err
+	}
+	fmt.Printf("Scheduled task %q runs %s at log on. The server is running.\n", taskName(), *exe)
 	return nil
 }
 
