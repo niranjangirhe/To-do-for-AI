@@ -511,7 +511,13 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 	}
 
 	if runtime.GOOS == "windows" {
-		// First, so nothing starts the server again or holds todow.exe.
+		// Stop the server cleanly first: ending the task ends the server and
+		// its Postgres at once (job object), which is safe but skips a clean
+		// database shutdown.
+		if cfg, err := config.Load(home); err == nil && cfg.Mode == config.ModeLocal {
+			stopServerAndDatabase(ctx, home, cfg)
+		}
+		// Then the task, so nothing starts the server again or holds todow.exe.
 		removed, err := disableService()
 		switch {
 		case err != nil:
@@ -521,8 +527,8 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		}
 	}
 	if cfg, err := config.Load(home); err == nil {
-		// Wait: Windows won't delete files the server still has open.
-		if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+		// Wait, Postgres too: Windows won't delete files that are open.
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
 			problems = append(problems, err.Error())
 		}
 	}

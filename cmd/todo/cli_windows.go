@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 )
 
 // installCLIWindows copies this todo.exe (and todow.exe beside it) into
@@ -45,6 +47,9 @@ func installCLIWindows(self string) (string, error) {
 			fmt.Printf("✓  %s\n", filepath.Join(dir, name))
 		}
 	}
+	if err := writePostgresLocation(dir); err != nil {
+		return "", err
+	}
 	added, err := setUserPath(dir, true)
 	if err != nil {
 		return "", fmt.Errorf("add %s to your PATH: %w", dir, err)
@@ -53,6 +58,22 @@ func installCLIWindows(self string) (string, error) {
 		fmt.Printf("✓  added %s to your PATH (new terminals pick it up)\n", dir)
 	}
 	return dst, nil
+}
+
+// writePostgresLocation tells the copies in dir where the Postgres of the
+// todo.exe that installs them is, since it isn't copied with them (it is in
+// the app folder, which keeps its path across updates). Without one, the
+// copies use whatever server is already running and can't start their own.
+func writePostgresLocation(dir string) error {
+	p := filepath.Join(dir, localpg.LocationFile)
+	bins, err := localpg.Binaries()
+	if err != nil || samePathEntry(filepath.Dir(bins), dir) {
+		return nil // no Postgres here, or it is already beside the copies
+	}
+	if b, err := os.ReadFile(p); err == nil && string(b) == bins+"\r\n" {
+		return nil
+	}
+	return os.WriteFile(p, []byte(bins+"\r\n"), 0o644)
 }
 
 // removeCLIWindows deletes the copies installCLIWindows made and takes the

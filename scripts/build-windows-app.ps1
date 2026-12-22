@@ -1,8 +1,9 @@
 # Builds the Windows app into dist\windows\app\: the WPF tray app
 # (self-contained .NET, no runtime to install) plus todo.exe (CLI and agent
-# bridge) and todow.exe (the same program without a console window, run by
-# the scheduled task). Needs Go, Node (for the web viewer) and the .NET 10
-# SDK. See docs/WINDOWS-APP-PLAN.md.
+# bridge), todow.exe (the same program without a console window, run by
+# the scheduled task) and postgres\ (the local database todo runs). Needs
+# Go, Node (for the web viewer) and the .NET 10 SDK. See
+# docs/WINDOWS-APP-PLAN.md.
 #
 #   pwsh scripts/build-windows-app.ps1             # x64
 #   pwsh scripts/build-windows-app.ps1 -SkipWeb    # reuse the last viewer build
@@ -54,6 +55,14 @@ try {
 } finally {
     Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
 }
+
+Write-Host '==> postgres'
+# todo.exe finds it in the postgres folder beside itself (localpg.Binaries).
+# fetchpg downloads it once and does nothing when it is already there.
+if ($Arch -ne 'x64') { throw 'there is no bundled Postgres for Windows on ARM yet; build x64' }
+& $go run ./internal/tools/fetchpg -platform windows-amd64
+Copy-Item -Recurse build\postgres\windows-amd64 "$app\postgres"
+Remove-Item "$app\postgres\VERSION"
 
 Write-Host '==> app'
 & $dotnet publish apps/windows/TodoForAI/TodoForAI.csproj -nologo -v q `

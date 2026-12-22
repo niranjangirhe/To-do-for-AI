@@ -42,9 +42,13 @@ public sealed class AppState
     readonly HashSet<string> replacedVersions = [];
     DateTime? lastStartAttempt;
     bool reregistered;
-    /// <summary>Set by Stop server, so the app doesn't start it again; an
-    /// agent that needs the server still starts it.</summary>
-    bool userStopped;
+    /// <summary>When the user stopped the server, so KeepServerCurrent
+    /// leaves it stopped (an agent that needs it still starts it). Cleared
+    /// by Start server, or when a status check begun after the stop sees it
+    /// running. A check begun before could still see the old server and
+    /// clear it, and the app would start the server again (the Mac app's
+    /// 0.2 fix).</summary>
+    DateTime? userStoppedAt;
 
     AppState()
     {
@@ -106,6 +110,7 @@ public sealed class AppState
 
     async Task RefreshOnce()
     {
+        var began = DateTime.Now;
         try
         {
             Status = await TodoCli.Status();
@@ -116,6 +121,8 @@ public sealed class AppState
             LastError = e.Message;
             return;
         }
+        if (Status.Mode == "local" && Status.Running && userStoppedAt is { } stopped && began > stopped)
+            userStoppedAt = null;
         if (Status.Mode != serviceMode) await MatchService(Status.Mode);
         else if (Status.Mode == "local") await KeepServerCurrent(Status);
     }
@@ -192,13 +199,12 @@ public sealed class AppState
     async Task KeepServerCurrent(InstallStatus s)
     {
         if (!s.Managed && !Fallback) return;
-        if (s.Running) userStopped = false;
         string[] args;
         if (s.Running && s.ServerVersion is { } running && running != s.Version && replacedVersions.Add(running))
         {
             args = ["server", "restart"];
         }
-        else if (!s.Running && !userStopped && (lastStartAttempt == null || DateTime.Now - lastStartAttempt > TimeSpan.FromMinutes(1)))
+        else if (!s.Running && userStoppedAt == null && (lastStartAttempt == null || DateTime.Now - lastStartAttempt > TimeSpan.FromMinutes(1)))
         {
             lastStartAttempt = DateTime.Now;
             args = ["server", "start"];
@@ -260,15 +266,18 @@ public sealed class AppState
         Perform(enabled ? ["setup", agent.Agent] : ["setup", "--remove", agent.Agent]);
 
     // Quit leaves the server running for agents; stopping is separate (Mac Q4).
-    public Task StopServer()
+    public async Task StopServer()
     {
-        userStopped = true;
-        return Perform(["server", "stop"]);
+        // Until the stop is done, no refresh may clear it.
+        userStoppedAt = DateTime.MaxValue;
+        await Perform(["server", "stop"]);
+        // If the stop failed, the next refresh sees it running and clears it.
+        userStoppedAt = DateTime.Now;
     }
 
     public Task StartServer()
     {
-        userStopped = false;
+        userStoppedAt = null;
         lastStartAttempt = DateTime.Now;
         return Perform(["server", "start"]);
     }
@@ -296,6 +305,7 @@ public sealed class AppState
 
     public async Task UseLocal()
     {
+        userStoppedAt = null;
         await Perform(["config", "set", "mode", "local"]);
         if (LastError == null) Note("Using the local server.");
     }

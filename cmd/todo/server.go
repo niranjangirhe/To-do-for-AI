@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 )
 
@@ -60,13 +61,13 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 			return err
 		}
 	case "stop":
-		if err := stopAndWait(ctx, base, token); err != nil {
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
 			return err
 		}
 		fmt.Println("Stopped.")
 		return nil
 	case "restart":
-		if err := stopAndWait(ctx, base, token); err != nil {
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
 			return err
 		}
 		if r, ok := svc.(restarter); ok && managed {
@@ -105,12 +106,18 @@ func serviceCmd(ctx context.Context, home string, args []string) error {
 		return err
 	}
 	if args[0] == "disable" {
+		if cfg.Mode == config.ModeLocal {
+			// Cleanly first; ending the task would end Postgres at once.
+			if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
+				return err
+			}
+		}
 		removed, err := disableService()
 		if err != nil {
 			return err
 		}
 		if cfg.Mode == config.ModeLocal {
-			if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+			if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
 				return err
 			}
 		}
@@ -147,6 +154,23 @@ func serviceCmd(ctx context.Context, home string, args []string) error {
 		return err
 	}
 	fmt.Printf("Scheduled task %q runs %s at log on. The server is running.\n", taskName(), *exe)
+	return nil
+}
+
+// stopServerAndDatabase stops the local server and waits until its Postgres
+// has exited too, so that the program files can be replaced (updates) or the
+// data deleted (uninstall). The server stops answering before Postgres is
+// down; localpg.Stop waits for the server to let go of the database, and
+// stops a Postgres that a killed server left behind.
+func stopServerAndDatabase(ctx context.Context, home string, cfg *config.Config) error {
+	if err := stopAndWait(ctx, cfg.LocalURL(), cfg.Token); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if err := localpg.Stop(ctx, home); err != nil {
+		return fmt.Errorf("stop the local database: %w", err)
+	}
 	return nil
 }
 

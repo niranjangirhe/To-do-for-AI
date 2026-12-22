@@ -70,8 +70,14 @@ type Server struct {
 	once sync.Once
 }
 
+// LocationFile, next to a copy of todo, names the folder of the Postgres it
+// should use. `todo cli install` on Windows copies todo.exe out of the app
+// folder (Postgres stays in the app) and writes this file beside the copy.
+const LocationFile = "postgres-location.txt"
+
 // Binaries finds the bundled Postgres: in the Mac app, next to the binary
-// (Windows app), in ../lib (`make install`), or in a repository checkout.
+// (Windows app), where LocationFile points, in ../lib (`make install`), or
+// in a repository checkout.
 func Binaries() (string, error) {
 	if d := os.Getenv(EnvBinaries); d != "" {
 		if hasPostgres(d) {
@@ -87,12 +93,20 @@ func Binaries() (string, error) {
 		exe = real
 	}
 	dir := filepath.Dir(exe)
-	for _, d := range []string{
+	candidates := []string{
 		filepath.Join(dir, "..", "Resources", "postgres"),
 		filepath.Join(dir, "postgres"),
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, LocationFile)); err == nil {
+		if d := strings.TrimSpace(string(b)); d != "" {
+			candidates = append(candidates, d)
+		}
+	}
+	candidates = append(candidates,
 		filepath.Join(dir, "..", "lib", "todo-for-ai", "postgres"),
 		filepath.Join(dir, BuildDir()),
-	} {
+	)
+	for _, d := range candidates {
 		if hasPostgres(d) {
 			return filepath.Clean(d), nil
 		}
