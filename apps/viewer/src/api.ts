@@ -96,33 +96,60 @@ export interface ChangeEvent {
 /** The browser isn't signed in (no session cookie, or it expired). */
 export class SignedOutError extends Error {}
 
+/** No answer: the server is stopped, or the network is down. */
+export class OfflineError extends Error {}
+
+/** The server said no. `field` names the input at fault, if there is one. */
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  field?: string
+  constructor(status: number, message: string, field?: string) {
     super(message)
     this.status = status
+    this.field = field
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch('/api/v1' + path, {
-    ...init,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  })
-  if (res.status === 401) throw new SignedOutError('signed out')
-  if (!res.ok) {
-    let message = res.statusText
-    try {
-      const body = await res.json()
-      message = body?.error?.message ?? message
-    } catch {
-      // not JSON
+/** Can't be reached, or its database can't: worth trying again soon. */
+export const isDown = (e?: Error): boolean => e instanceof OfflineError || (e instanceof ApiError && e.status >= 502)
+
+/** What to tell a person about a failed change. */
+export function errorText(e: unknown): string {
+  if (e instanceof SignedOutError) return 'You’re signed out, so this wasn’t saved.'
+  if (e instanceof OfflineError) return 'Can’t reach the list, so this wasn’t saved.'
+  const m = e instanceof Error ? e.message : ''
+  return m ? m[0].toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.') : 'Something went wrong.'
+}
+
+const TIMEOUT = 30_000
+
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const abort = new AbortController()
+  const timer = window.setTimeout(() => abort.abort(), TIMEOUT)
+  try {
+    const res = await fetch('/api/v1' + path, {
+      method,
+      signal: abort.signal,
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    if (res.status === 401) throw new SignedOutError('signed out')
+    if (!res.ok) {
+      const err = await res.json().then(
+        (b) => b?.error,
+        () => undefined, // not JSON
+      )
+      throw new ApiError(res.status, err?.message ?? res.statusText, err?.field)
     }
-    throw new ApiError(res.status, message)
+    if (res.status === 204) return undefined as T
+    return (await res.json()) as T
+  } catch (e) {
+    if (e instanceof SignedOutError || e instanceof ApiError) throw e
+    throw new OfflineError('no answer from the server')
+  } finally {
+    window.clearTimeout(timer)
   }
-  if (res.status === 204) return undefined as T
-  return res.json() as Promise<T>
 }
 
 export interface ListFilter {
@@ -135,6 +162,19 @@ export interface ListFilter {
   session?: string
   limit?: number
   cursor?: string
+}
+
+/** Every item that matches, however many pages that takes. */
+export async function listAllItems(f: ListFilter, onPart?: (items: ItemSummary[]) => void): Promise<ItemSummary[]> {
+  const seen = new Map<string, ItemSummary>() // pages shift when something changes in between
+  let cursor: string | undefined
+  do {
+    const page = await listItems({ ...f, limit: 100, cursor })
+    for (const it of page.items) if (!seen.has(it.id)) seen.set(it.id, it)
+    cursor = page.next_cursor
+    if (cursor) onPart?.([...seen.values()])
+  } while (cursor)
+  return [...seen.values()]
 }
 
 export function listItems(f: ListFilter): Promise<ListResult> {
@@ -150,24 +190,53 @@ export function listItems(f: ListFilter): Promise<ListResult> {
   return api<ListResult>('/items?' + p.toString())
 }
 
-export const getItem = (id: string) => api<Item>(`/items/${encodeURIComponent(id)}`)
+const itemPath = (id: string) => `/items/${encodeURIComponent(id)}`
 
-export const listProjects = () =>
-  api<{ projects: Project[] }>('/projects').then((r) => r.projects)
+export const getItem = (id: string) => api<Item>(itemPath(id))
 
-export const getActivity = (opts: { item_id?: string; limit?: number } = {}) => {
+/** Without the notes for the agent, which can be long. For rows in a list. */
+export const getItemProgress = (id: string) => api<Item>(itemPath(id) + '?include=progress')
+
+export interface NewItem {
+  title: string
+  for?: string
+  summary?: string
+  priority?: Priority
+  project_id?: string
+}
+export const createItem = (body: NewItem) => api<{ item: Item }>('/items', 'POST', body).then((r) => r.item)
+
+export interface ItemPatch {
+  title?: string
+  summary?: string
+  notes?: string
+  priority?: Priority
+  status?: Status
+  tags?: string[]
+  for?: string
+  /** '' takes it out of its project. */
+  project_id?: string
+}
+export const patchItem = (id: string, body: ItemPatch) => api<Item>(itemPath(id), 'PATCH', body)
+export const deleteItem = (id: string) => api<void>(itemPath(id), 'DELETE')
+export const completeItem = (id: string, note: string) => api<Item>(itemPath(id) + '/complete', 'POST', { note })
+export const addProgress = (id: string, step: string, note: string) =>
+  api<Item>(itemPath(id) + '/progress', 'POST', { step, note })
+export const replaceContext = (id: string, context: string) =>
+  api<Item>(itemPath(id) + '/context', 'PUT', { context, mode: 'replace' })
+
+export const getMe = () => api<{ author: { name: string } }>('/me').then((r) => r.author.name)
+
+export const listProjects = () => api<{ projects: Project[] }>('/projects').then((r) => r.projects)
+
+export function getActivity(f: { project_id?: string; session?: string; before?: string; limit?: number }) {
   const p = new URLSearchParams()
-  if (opts.item_id) p.set('item_id', opts.item_id)
-  p.set('limit', String(opts.limit ?? 30))
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v))
   return api<{ activity: ActivityEntry[] }>('/activity?' + p.toString()).then((r) => r.activity)
 }
 
 export const contextVersions = (id: string) =>
-  api<{ versions: ContextVersionInfo[] }>(`/items/${encodeURIComponent(id)}/context/versions`).then(
-    (r) => r.versions,
-  )
+  api<{ versions: ContextVersionInfo[] }>(itemPath(id) + '/context/versions').then((r) => r.versions)
 
 export const contextAt = (id: string, v: number) =>
-  api<{ version: number; context: string }>(
-    `/items/${encodeURIComponent(id)}/context/versions/${v}`,
-  ).then((r) => r.context)
+  api<{ version: number; context: string }>(itemPath(id) + `/context/versions/${v}`).then((r) => r.context)
