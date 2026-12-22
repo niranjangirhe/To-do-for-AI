@@ -93,6 +93,7 @@ static partial class XamlTests
     {
         var parts = Regex.Split(text.Trim(), @",\s*(?![^{]*\})").Select(p => p.Trim()).ToList();
         var path = parts.FirstOrDefault(p => p.Length > 0 && !p.Contains('=')) ?? parts.FirstOrDefault(p => p.StartsWith("Path="))?[5..] ?? "";
+        if (text.Contains("RelativeSource Self")) return;
         Type? type;
         if (text.Contains("AncestorType=ListBox"))
         {

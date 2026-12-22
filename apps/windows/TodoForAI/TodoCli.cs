@@ -38,7 +38,7 @@ public static class TodoCli
             if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
             var bundled = Path.Combine(AppContext.BaseDirectory, "todo.exe");
             if (File.Exists(bundled)) return bundled;
-            // bin\Debug\net10.0-windows\ → repository root
+            // bin\Debug\net10.0-windows…\ → repository root
             for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
             {
                 var dev = Path.Combine(dir.FullName, "dist", "windows", "todo.exe");

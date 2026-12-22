@@ -3,10 +3,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TodoForAI.Core;
 
 namespace TodoForAI;
@@ -39,9 +41,24 @@ public static class Ui
         }
     }
 
+    /// <summary>Bound to a TextBlock's own text: screen readers read the
+    /// text when it comes. WPF doesn't tell them by itself.</summary>
+    public static readonly DependencyProperty AnnounceProperty = DependencyProperty.RegisterAttached(
+        "Announce", typeof(string), typeof(Ui), new PropertyMetadata("", (o, e) =>
+        {
+            if (o is not UIElement u || e.NewValue is not string { Length: > 0 }) return;
+            u.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                UIElementAutomationPeer.CreatePeerForElement(u)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+        }));
+    public static string GetAnnounce(DependencyObject o) => (string)o.GetValue(AnnounceProperty);
+    public static void SetAnnounce(DependencyObject o, string value) => o.SetValue(AnnounceProperty, value);
+
     static FlowDocument Document(string text)
     {
-        var doc = new FlowDocument { PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left };
+        // Said here, not left to inherit: a document has a font of its own.
+        var doc = new FlowDocument { PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left, FontSize = 14 };
+        doc.SetResourceReference(FlowDocument.FontFamilyProperty, "AppFont");
+        doc.SetResourceReference(FlowDocument.ForegroundProperty, "TextBrush");
         foreach (var b in Markdown.Parse(text))
         {
             var p = new Paragraph { Margin = new Thickness(0, 0, 0, 10), LineHeight = 21 };
@@ -98,7 +115,7 @@ public static class Ui
         }
         if (s.Link is not { } address) return run;
         // The tooltip shows where it goes: the text is the agent's choice.
-        var link = new Hyperlink(run) { ToolTip = address, NavigateUri = new Uri(address) };
+        var link = new Hyperlink(run) { ToolTip = address };
         link.SetResourceReference(TextElement.ForegroundProperty, "AccentTextBrush");
         link.Click += (_, _) => OpenInBrowser(address);
         return link;

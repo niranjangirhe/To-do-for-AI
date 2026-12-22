@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Checks the Windows app's logic and XAML on any computer:
-         dotnet run (in this folder; add - -server HOME for the live part)
+         dotnet run (in this folder)
        It compiles the app's Core files itself, which use no WPF types. See
-       docs/WINDOWS-APP-PLAN.md, "Checks without Windows". -->
+       docs/WINDOWS-APP-PLAN.md §6. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>

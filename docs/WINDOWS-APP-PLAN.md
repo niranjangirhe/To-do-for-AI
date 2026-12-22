@@ -10,13 +10,14 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
 
 ## 1. What it looks like
 
-**Tray icon** (notification area, the app's main surface). Left click opens the list; right click shows the menu:
+**Tray icon** (notification area). Left click opens a panel with what needs you and what is running; double click opens the list; right click shows the menu:
 
 ```
  To-do for AI
    ● Running · local · v0.2.0
-   Open list                          Ctrl+O
-   Quick add                          Ctrl+N
+   Open list
+   Quick add…                         Win+Alt+N
+   Open in browser
    ─────────────────────────────────────────
    Agents      ▸  ✓ Claude Code
                   ✓ Codex
@@ -29,11 +30,11 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
    Quit To-do for AI
 ```
 
-**List window:** the existing web viewer in a WebView2 control, signed in with the one-time link from `todo open --print`. Links to other sites open in the default browser. No second list UI.
+**List window:** native, as drawn in [UI-DESIGN.md](UI-DESIGN.md) (§6 below). Until 0.2 it was the web viewer in a WebView2 control; "Open in browser" still opens that viewer.
 
 **First run, Settings, Quick Add, Uninstall:** same screens and the same rules as the Mac app (MAC-APP-PLAN §1 and steps 5-6). Changes to agent configs wait for the "Set up" click.
 
-**Launch arguments** for testing: `--show-list`, `--show-setup`, `--show-settings`, `--quick-add`.
+**Launch arguments:** `--show-list`, `--show-setup`, `--show-settings`, `--quick-add`, `--check-for-updates`. Windows itself starts the app with `-ToastActivated` when a notification is used while it isn't running.
 
 ---
 
@@ -52,7 +53,7 @@ Each has a recommendation. None is approved yet.
 | Idle memory (tray only) | ~40-60 MB | ~50-80 MB | ~20-40 MB | ~15-30 MB |
 | Updater fit | Velopack has first-class .NET support | Velopack works; MSIX is the native path | own updater | none built in |
 
-WebView2 is used by every option for the list window, and costs ~100 MB more while that window is open. It is part of Windows 11 and current Windows 10, so we don't ship it (this PC has version 159).
+WebView2 was the plan for the list window in every option. The redesign (§6) replaced it with native WPF.
 
 Why WPF: it's the closest match to "thin native shell" from D1 of the Mac plan, the tray and window support are mature, and Velopack (W3) is built around .NET. The cost is size: a self-contained .NET app is several times bigger than a Go or Rust shell. A framework-dependent build is ~2 MB but makes users install the .NET Desktop Runtime first, which breaks "install once".
 
@@ -170,7 +171,7 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - `TodoCli.cs` runs `todo.exe` with no console window and reads UTF-8.
    - `AppState.cs` polls `todo status --json` every 15 s and after each action.
    - `TrayIcon.cs` uses the WinForms `NotifyIcon`. Left click opens the list. Right click shows the status line, any problem, Open list, Agents (on/off per agent), Connection (Local; Remote waits for Settings), Start/Stop server and Quit. The icon turns into a warning sign when something is wrong.
-   - `ListWindow` loads the viewer in WebView2, signed in with `todo open --print`. Other sites open in the default browser. Its web data lives in `%LOCALAPPDATA%\TodoForAI\WebView2`, apart from the items.
+   - (Replaced, see §6) `ListWindow` loads the viewer in WebView2, signed in with `todo open --print`. Other sites open in the default browser. Its web data lives in `%LOCALAPPDATA%\TodoForAI\WebView2`, apart from the items.
    - Only one copy runs per user. Starting it again shows the list. `--show-list` works at launch.
    - `scripts/make-windows-icon.ps1` makes `AppIcon.ico` from the Mac icon.
    Checked on this PC: the build script ran, the list window opened signed in, and status read "local, running, no problem". The test server and folders were removed afterwards. The tray menu was not clicked through on screen yet.
@@ -219,3 +220,56 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
 - **Q6. Windows versions:** Windows 10 22H2+ and 11, x64 only at first (recommended)?
 - **Q7. This PC:** may I install Go and the .NET 10 SDK with `winget`, turn on Windows Sandbox for clean-install tests, and try registering (then removing) a test scheduled task to answer W2?
 - **Q8. Quit:** leave the server running, with "Stop server" as a separate item, as on Mac (recommended)?
+
+---
+
+## 6. The native redesign (to-do `td_zsezjz`)
+
+**Status:** 2026-12-22. Built on a Mac: it compiles and its logic is tested, but **none of it has run on Windows yet**. The checklist below is for the first run.
+
+### How it is built
+
+- `apps/windows/TodoForAI/Core/` has everything that isn't WPF: the REST client and its event stream, the list with optimistic changes and Undo, grouping and wording, the forms, the tray panel's content, notification text, Markdown. No WPF types, so it runs anywhere.
+- `Hub.cs` joins it to the app: one connection for the window, tray panel, Quick add and notifications. It reads the address and token from `config.toml` in the data folder that `todo status` names, after every status check. It doesn't poll the server: it follows the event stream and loads again when a window gets the focus, after sleep and after a reconnect.
+- `ListWindow` is the design's window. Its title bar is its own (`WindowFrame.cs`, WPF's `WindowChrome`), with Mica on Windows 11 22H2 and later and a plain colour elsewhere. Under 720 wide it has one column; from 720 to 1040 the navigation pane shows icons only.
+- `Themes/` has the colours for light, dark and high contrast, always used as `DynamicResource`. WPF's `ThemeMode` still styles menus, combo boxes, scroll bars and Settings; its accent brushes are overridden with the design's green.
+- `Notifications.cs` shows toasts with a reply box without a package: two keys under `HKCU\Software\Classes` (`AppUserModelId\velopack.TodoForAI` and a `CLSID`) and a COM object in the app. If that fails, the tray icon shows a plain balloon. Uninstalling removes the keys.
+- `Hotkey.cs` is Win+Alt+N. Settings says so when another app has it (OneNote's desktop app may), and can turn it off.
+- WebView2 is gone. Its old folder, `%LOCALAPPDATA%\TodoForAI\WebView2`, is deleted at the next start and on uninstall.
+- The app now targets `net10.0-windows10.0.19041.0` for the notification API, which adds 25 MB unpacked. It still starts on Windows 10 1809.
+
+Decided while building, because it wasn't drawn: "Open in browser" in the More, row and tray menus (the web viewer keeps the history of notes and the activity page); Enter sends an answer and Shift+Enter starts a new line; Quick add closes when you click elsewhere and keeps what you typed; editing the notes for the agent warns when someone changed them meanwhile; the window remembers its size.
+
+### Checks without Windows
+
+`dotnet run --project apps/windows/TodoForAI.Tests` runs on any computer in about a second. It tests the logic, and reads every XAML file for what the compiler doesn't see: resource keys that don't exist or come too late, binding paths that don't exist, two-way bindings to read-only properties, setters for names not in their template, and text with too little contrast. With `-- -server <data folder>` it also tests against a running server: list, create, edit, done, Undo, answer, delete, live events, wrong token, server gone. It creates and deletes items, so give it a test server; it refuses port 47821.
+
+### To check on Windows
+
+In this order: the first ones are the most likely to be wrong. If a window doesn't open, look in `logs\app.log` in the data folder: errors are written there and shown once.
+
+1. **Every window opens**, light and dark: list, New to-do, Edit, Delete's question, Quick add, tray panel, Settings (three pages), Setup (`TodoForAI.exe --show-setup`).
+2. **Title bar.**
+   - Drag, double click, resize from each edge and corner, Alt+Space, right click on the bar.
+   - Pause over Maximize: the Snap layouts menu appears. Click Maximize and Restore.
+   - Maximised: nothing is cut off at the edges, and the close button works in the very corner. Also with an auto-hide taskbar and on a second screen with another scale.
+   - No second set of buttons shows behind ours. Mica shows in the title bar and the navigation pane; on Windows 10 there is a plain colour.
+3. **Notifications.** With the list closed, have an agent ask something.
+   - The notification has a box and Send. Type and send: the to-do is answered, and a second notification offers Copy prompt.
+   - Click the notification itself: the to-do opens.
+   - Quit the app with a notification waiting in the notification centre, then answer it: the app starts without opening a window and saves the answer.
+   - Answer in the list instead: the notification goes away.
+   - Stop the server and send an answer: the list opens with the text in the to-do's box.
+   - Start the app while something already waits: no notification. Turn them off in Settings: none.
+4. **Tray icon.** Left click opens the panel beside the icon, a second click closes it, a click elsewhere closes it. With the taskbar at the top or side, from the hidden icons, on a second screen. Double click opens the list. Right click: every command is there and works.
+5. **Win+Alt+N** from another app: the box has the focus. Enter adds. Ctrl+Enter adds and copies the prompt. Esc closes, and the text is still there next time. With the server stopped, adding starts it. Turn the shortcut off in Settings.
+6. **List.** Click a row, tick it, Undo; arrow keys; right click on another row acts on that row; the row you ticked stays open. Scroll a long list. An agent's change appears by itself.
+7. **A to-do.** Send an answer; Shift+Enter; Show the notes for the agent (long Markdown with links, code and lists); the mouse wheel scrolls over that text.
+8. **Forms.** Ctrl+N, Tab stays inside, Esc asks before losing text, a title over 200 characters shows the error under the field, the project list, all fields in Edit.
+9. **Narrow.** Snap the window to a third or quarter: one column, click opens the to-do, Back and Esc return, the menu button opens the views, the search button opens a box. Drag the width through 720 and 1040.
+10. **Keys:** Ctrl+N, Ctrl+Shift+C, Ctrl+Enter, Ctrl+F, Ctrl+Z (also while typing), F2, F5, Delete, Esc.
+11. **Taskbar.** The number on the button; none at zero. Right click on it: New to-do, with the app running and not running.
+12. **States.** Stop the server (Start brings the list back), a wrong token, a shared server that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
+13. **Theme changes while running:** light to dark, a high-contrast theme and back.
+14. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.
+15. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the `CLSID` and `AppUserModelId` keys, the settings and the app folder are gone; the to-dos are kept.

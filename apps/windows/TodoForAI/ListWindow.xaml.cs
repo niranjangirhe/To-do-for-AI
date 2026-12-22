@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -147,10 +146,6 @@ public partial class ListWindow : Window
                     Later(() => { if (back is not UIElement { IsVisible: true, IsEnabled: true } u || !u.Focus()) FocusList(); });
                 }
                 break;
-            case nameof(MainModel.Toast) when main.Toast != null:
-                // Screen readers read it, though the focus stays.
-                Later(() => UIElementAutomationPeer.CreatePeerForElement(ToastText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
-                break;
         }
     }
 
@@ -276,6 +271,21 @@ public partial class ListWindow : Window
     void Rows_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (narrow && Ui.Above<ListBoxItem>(e.OriginalSource)?.DataContext is ItemRow row && main.Selected == row) main.DetailOpen = true;
+    }
+
+    /// <summary>In a narrow window the pane closes once a view is picked;
+    /// the arrow keys only look through them.</summary>
+    void Nav_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (Ui.Above<ListBoxItem>(e.OriginalSource) != null) main.NavOpen = false;
+    }
+
+    void Nav_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        main.NavOpen = false;
+        Later(FocusList);
     }
 
     /// <summary>Windows has chosen the row under the pointer by now; beside

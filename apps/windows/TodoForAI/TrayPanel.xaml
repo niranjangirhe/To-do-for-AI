@@ -7,6 +7,7 @@
         xmlns:local="clr-namespace:TodoForAI"
         xmlns:core="clr-namespace:TodoForAI.Core"
         d:DataContext="{d:DesignInstance core:TrayModel}"
+        Left="-10000" Top="0"
         Title="To-do for AI" Icon="AppIcon.ico"
         Width="380" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
         ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"

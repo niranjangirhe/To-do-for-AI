@@ -61,6 +61,7 @@ public static class AppSettings
 
     static void Write(string name, int value)
     {
+        if (removed) return; // a window closing after Uninstall
         try
         {
             using var k = Registry.CurrentUser.CreateSubKey(Key);
@@ -69,7 +70,13 @@ public static class AppSettings
         catch (Exception e) { Updater.Log("settings: " + e.Message); }
     }
 
-    public static void Remove() => Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
+    static bool removed;
+
+    public static void Remove()
+    {
+        removed = true;
+        Registry.CurrentUser.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
+    }
 }
 
 /// <summary>Text made in code, in one of the theme's colours; it follows

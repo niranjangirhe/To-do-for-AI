@@ -322,7 +322,8 @@
                     <ListBox x:Name="NavList" Style="{StaticResource PlainList}"
                              ItemsSource="{Binding Nav}" SelectedItem="{Binding CurrentNav, Mode=TwoWay}"
                              ItemTemplate="{StaticResource NavTemplate}" ItemContainerStyle="{StaticResource NavRow}"
-                             AutomationProperties.Name="Views and projects" />
+                             AutomationProperties.Name="Views and projects"
+                             MouseLeftButtonUp="Nav_MouseLeftButtonUp" KeyDown="Nav_KeyDown" />
                 </DockPanel>
             </Border>
 
@@ -428,7 +429,8 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Try again" Margin="12,0,0,0"
                                     Click="TryAgain_Click" />
                             <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center"
-                                       AutomationProperties.LiveSetting="Polite" />
+                                       AutomationProperties.LiveSetting="Polite"
+                                       local:Ui.Announce="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         </DockPanel>
                     </Border>
 
@@ -607,7 +609,8 @@
                 Visibility="{Binding HasToast, Converter={StaticResource Show}}">
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="ToastText" Text="{Binding Toast.Text}" Foreground="{DynamicResource ToastTextBrush}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" MaxWidth="420" Margin="0,8,10,8" AutomationProperties.LiveSetting="Polite" />
+                           TextWrapping="Wrap" MaxWidth="420" Margin="0,8,10,8" AutomationProperties.LiveSetting="Polite"
+                           local:Ui.Announce="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 <Button Style="{StaticResource BaseButton}" Content="{Binding Toast.ActionLabel}" FontWeight="SemiBold"
                         Foreground="{DynamicResource ToastActionBrush}" Click="Toast_Click"
                         Visibility="{Binding Toast.HasAction, Converter={StaticResource Show}, FallbackValue=Collapsed}" />

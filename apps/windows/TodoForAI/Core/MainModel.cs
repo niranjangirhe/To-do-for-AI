@@ -84,7 +84,6 @@ public sealed class MainModel : Observable
         set
         {
             if (value == null || value.IsSeparator) return;
-            NavOpen = false;
             var searching = IsSearching;
             if (searching) SearchText = "";
             if (!Set(ref current, value) && !searching) return;

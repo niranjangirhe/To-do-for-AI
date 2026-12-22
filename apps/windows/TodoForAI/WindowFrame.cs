@@ -31,6 +31,7 @@ sealed class WindowFrame
         (this.window, this.root, this.maximize, this.maximizeIcon) = (window, root, maximize, maximizeIcon);
         window.StateChanged += (_, _) => Fit();
         window.SizeChanged += (_, _) => Fit();
+        window.Loaded += (_, _) => Fit();
         window.PreviewKeyDown += (_, e) =>
         {
             // Alt+Space: the window menu.
