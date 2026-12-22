@@ -1,0 +1,315 @@
+import Foundation
+import Testing
+@testable import TodoCore
+
+private let claude = Author(type: "agent", name: "claude-code")
+private let me = Author(type: "human", name: "niranjan")
+private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func entry(_ step: String, _ note: String? = nil, by a: Author = claude) -> ProgressEntry {
+    ProgressEntry(at: t0, author: a, step: step, note: note)
+}
+
+private func item(_ status: String, _ progress: [ProgressEntry], for who: String? = nil, kind: String = "todo") -> Item {
+    Item(id: "td_abc123", kind: kind, title: "T", status: status, priority: "normal", for: who,
+         createdBy: claude, createdAt: t0, updatedAt: t0, contextVersion: 0, progress: progress)
+}
+
+@Suite struct Groups {
+    @Test func statuses() {
+        #expect(ItemGroup(status: "blocked") == .needs)
+        #expect(ItemGroup(status: "in_progress") == .running)
+        #expect(ItemGroup(status: "picked_up") == .running)
+        #expect(ItemGroup(status: "open") == .ready)
+        #expect(ItemGroup(status: "done") == .done)
+        #expect(ItemGroup(status: "cancelled") == .done)
+        #expect(ItemGroup(status: "something new") == .ready)
+    }
+
+    @Test func splitKeepsOrderAndDropsEmpty() {
+        let rows = ["open", "blocked", "open"].enumerated().map {
+            ItemSummary(id: "\($0.offset)", title: "", status: $0.element, updatedAt: t0)
+        }
+        let g = GroupedItems.split(rows)
+        #expect(g.map(\.group) == [.needs, .ready])
+        #expect(g[1].items.map(\.id) == ["0", "2"])
+    }
+}
+
+@Suite struct Questions {
+    /// The server adds a `status` entry after the question when an agent blocks an item.
+    @Test func skipsAutomaticEntries() {
+        let i = item("blocked", [entry("created"), entry("Shared designs", "Are these right?"), entry("status", "in_progress → blocked")])
+        #expect(i.question == Question(text: "Are these right?", asker: "Claude Code", isAsked: true))
+        #expect(i.lastStep == "Shared designs")
+    }
+
+    @Test func stepWhenThereIsNoNote() {
+        #expect(item("blocked", [entry("Which account?", "  ")]).question?.text == "Which account?")
+    }
+
+    @Test func anAnswerIsNotAQuestion() {
+        let i = item("blocked", [entry("Asked", "Which one?"), entry("answer", "The first", by: me), entry("status", "open → blocked")])
+        #expect(i.question?.text == "Which one?")
+        #expect(i.lastStep == "Asked")
+    }
+
+    @Test func noAgentEntry() {
+        let i = item("blocked", [entry("created"), entry("status", "open → blocked")])
+        #expect(i.question == Question(text: "Claude Code needs you", asker: "Claude Code", isAsked: false))
+    }
+
+    @Test func onlyWhenBlocked() { #expect(item("open", [entry("Asked", "Which?")]).question == nil) }
+
+    @Test func answeredAndRunningAgain() {
+        #expect(item("in_progress", [entry("answer", "Yes", by: me), entry("pulled")]).lastStep == "Answered")
+    }
+}
+
+@Suite struct Words {
+    @Test func progress() {
+        #expect(Wording.progress(entry("created")).text == "Created this to-do")
+        #expect(Wording.progress(entry("created"), kind: "handoff").text == "Created this handoff")
+        #expect(Wording.progress(entry("pulled", "was already in_progress")) == ("Started", nil))
+        #expect(Wording.progress(entry("picked up")).text == "Picked up")
+        #expect(Wording.progress(entry("done", Wording.doneNote)) == ("Marked as done", nil))
+        #expect(Wording.progress(entry("done", "Commit abc.")) == ("Marked as done", "Commit abc."))
+        #expect(Wording.progress(entry("answer", "Yes")) == ("Answered", "Yes"))
+        #expect(Wording.progress(entry("status", "done → open")) == ("Moved back to the list", nil))
+        #expect(Wording.progress(entry("status", "open → cancelled")).text == "Cancelled")
+        #expect(Wording.progress(entry("converted", "todo → handoff")).text == "Changed it to a handoff")
+        #expect(Wording.progress(entry("Tests pass", "All 40")) == ("Tests pass", "All 40"))
+    }
+
+    @Test func rowStatus() {
+        func row(_ s: String, _ steps: Int? = nil) -> ItemSummary { .init(id: "a", title: "", status: s, updatedAt: t0, steps: steps) }
+        #expect(Wording.rowStatus(row("open"), lastStep: nil) == "Not started")
+        #expect(Wording.rowStatus(row("open", 2), lastStep: nil) == "Ready to continue")
+        #expect(Wording.rowStatus(row("in_progress"), lastStep: nil) == "Just started")
+        #expect(Wording.rowStatus(row("in_progress"), lastStep: "Building") == "Building")
+        #expect(Wording.rowStatus(row("cancelled"), lastStep: nil) == "Cancelled")
+    }
+
+    @Test func who() {
+        #expect(Wording.who(item("open", []), me: "niranjan") == "Any agent")
+        #expect(Wording.who(item("open", [], for: "Niranjan"), me: "niranjan") == "Me")
+        #expect(Wording.who(item("open", [], for: "codex"), me: "niranjan") == "Codex")
+        #expect(Wording.who(item("blocked", [entry("pulled")]), me: "niranjan") == "Claude Code")
+        #expect(Names.author(me, me: "niranjan") == "You")
+        #expect(Names.friendly("some-new-agent") == "some-new-agent")
+    }
+
+    @Test func times() throws {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let now = try #require(TodoJSON.parseDate("2026-12-22T14:00:00Z"))
+        func ago(_ s: String) throws -> String { Wording.ago(try #require(TodoJSON.parseDate(s)), now: now, calendar: c) }
+        #expect(try ago("2026-12-22T13:59:30Z") == "Just now")
+        #expect(try ago("2026-12-22T13:55:00Z") == "5 min ago")
+        #expect(try ago("2026-12-22T09:00:00Z") == "5 h ago")
+        #expect(try ago("2026-12-21T09:00:00Z") == "Yesterday")
+        #expect(try ago("2026-12-20T23:00:00Z") == "2 days ago")
+        #expect(try ago("2026-12-01T23:00:00Z").contains("Dec"))
+        #expect(try ago("2025-12-01T23:00:00Z").contains("2025"))
+        // A clock slightly behind the server's.
+        #expect(try ago("2026-12-22T14:00:20Z") == "Just now")
+        let morning = try #require(TodoJSON.parseDate("2026-12-22T10:58:00Z"))
+        #expect(Wording.timeline(morning, now: now, calendar: c).contains("10:58"))
+    }
+}
+
+@Suite struct Decoding {
+    @Test func goTimes() {
+        #expect(TodoJSON.parseDate("2026-12-22T13:19:11Z") != nil)
+        let a = TodoJSON.parseDate("2026-12-22T13:19:11.5Z"), b = TodoJSON.parseDate("2026-12-22T13:19:11.500000001Z")
+        #expect(a != nil && abs(a!.timeIntervalSince(b!)) < 0.001)
+        #expect(TodoJSON.parseDate("2026-12-22T13:19:11.898462+05:30") != nil)
+        #expect(TodoJSON.parseDate("yesterday") == nil)
+    }
+
+    @Test func requestsLeaveOutNil() throws {
+        var c = ItemChanges()
+        #expect(c.isEmpty)
+        c.projectId = ""
+        #expect(String(decoding: try TodoJSON.encoder.encode(c), as: UTF8.self) == #"{"project_id":""}"#)
+    }
+}
+
+@Suite struct Config {
+    @Test func localAndRemote() throws {
+        let toml = """
+        # comment
+        mode = "local"
+        port = 48101 # test
+        token = "tfa_abc"
+        server_url = "https://todo.example.com/base/"
+        remote_token = 'it\\'
+        """
+        let local = try ConfigFile.endpoint(toml: toml)
+        #expect(local.baseURL.absoluteString == "http://127.0.0.1:48101" && local.token == "tfa_abc")
+        let remote = try ConfigFile.endpoint(toml: toml.replacingOccurrences(of: "\"local\"", with: "\"remote\""))
+        #expect(remote.baseURL.absoluteString == "https://todo.example.com/base" && remote.token == #"it\"#)
+        #expect(!"\(remote)".contains(remote.token))
+    }
+
+    @Test func strings() {
+        let v = TopLevelTOML.parse("\u{FEFF}a = \"q\\\"\\\\ \\u00e9 # not a comment\" # c\r\n\"b c\" = '''\nx\ny'''\nd = true\nbad = \"open\n[t]\na = \"no\"\n")
+        #expect(v["a"] == "q\"\\ é # not a comment")
+        #expect(v["b c"] == "x\ny")
+        #expect(v["d"] == "true")
+        #expect(v["bad"] == nil)
+    }
+
+    @Test func problems() {
+        #expect(throws: ConfigFile.Problem.noToken) { try ConfigFile.endpoint(toml: "mode = \"local\"") }
+        #expect(throws: ConfigFile.Problem.badAddress) { try ConfigFile.endpoint(toml: "mode = \"remote\"\nserver_url = \"ftp://x\"\nremote_token = \"t\"") }
+    }
+}
+
+@Suite struct Events {
+    @Test func parsesStream() {
+        var p = SSEParser()
+        let text = "retry: 2000\n: connected\n\nevent: change\ndata: {\"type\":\"item_updated\",\"item_id\":\"td_1\"}\n\n: ping\n\nevent: change\r\ndata: a\r\ndata: b\r\n\r\n"
+        // One byte at a time, as the network may split it anywhere.
+        let events = p.feed(Array(text.utf8))
+        #expect(events.count == 2)
+        #expect(events[0].name == "change" && events[0].data.contains("td_1"))
+        #expect(events[1].data == "a\nb")
+        #expect(p.feed(Array("data: half".utf8)).isEmpty)
+    }
+
+    @Test func backoffGrowsAndStops() {
+        var b = Backoff()
+        #expect((0..<7).map { _ in b.next() } == [1, 2, 4, 8, 16, 30, 30])
+        b.reset()
+        #expect(b.next() == 1)
+    }
+
+    @Test func notifiesOnlyAboutNewOnes() {
+        var t = NeedsYouTracker()
+        #expect(t.update(["a"]) == [])
+        #expect(t.update(["a", "b"]) == ["b"])
+        #expect(t.update(["b"]) == [])
+        #expect(t.update(["a", "b"]) == ["a"])
+        t.reset()
+        #expect(t.update(["x"]) == [])
+    }
+}
+
+@Suite struct MarkdownText {
+    @Test func blocks() {
+        let b = Markdown.parse("""
+        # Goal ##
+        One line
+        and more
+
+        - a
+          - nested
+        - [x] done
+
+        1. first
+        ```sh
+        todo # not a heading
+        ```
+        > quoted
+        ---
+        | A | B |
+        |---|:-:|
+        | 1 | x \\| y |
+        """)
+        #expect(b[0] == .heading(1, "Goal"))
+        #expect(b[1] == .paragraph("One line\nand more"))
+        #expect(b[2] == .list([.init(marker: .bullet, level: 0, text: "a"), .init(marker: .bullet, level: 1, text: "nested"),
+                               .init(marker: .task(true), level: 0, text: "done"), .init(marker: .number(1), level: 0, text: "first")]))
+        #expect(b[3] == .code("todo # not a heading"))
+        #expect(b[4] == .quote([.paragraph("quoted")]))
+        #expect(b[5] == .rule)
+        #expect(b[6] == .table(header: ["A", "B"], rows: [["1", "x | y"]]))
+        #expect(b.count == 7)
+    }
+
+    @Test func untrustedText() {
+        let s = Markdown.inline("<script>alert(1)</script> [x](javascript:alert(1)) [y](https://a.example) ![pic](https://b.example/i.png) [f](file:///etc/passwd)")
+        #expect(String(s.characters).contains("<script>alert(1)</script>"))
+        #expect(s.runs.compactMap(\.link).map(\.absoluteString) == ["https://a.example"])
+        #expect(s.runs.allSatisfy { $0.imageURL == nil })
+    }
+
+    @Test func unclosedFenceAndDeepQuotesEnd() {
+        #expect(Markdown.parse("```\nabc") == [.code("abc")])
+        #expect(!Markdown.parse(String(repeating: ">", count: 5000) + " x").isEmpty)
+    }
+
+    @Test func diff() {
+        let d = DiffLine.between("a\nb\nc", "a\nx\nc")
+        #expect(d.map(\.kind) == [.same, .removed, .added, .same])
+    }
+}
+
+@Suite struct Editing {
+    @Test func sendsOnlyChanges() {
+        var i = item("open", [], for: "niranjan")
+        i.tags = ["ui"]
+        let original = ItemDraft(i, me: "niranjan")
+        #expect(original.assignee == .me)
+        var d = original
+        #expect(d.changes(from: original, me: "niranjan").isEmpty)
+        d.assignee = .agent
+        d.tags = "UI, new, new"
+        let c = d.changes(from: original, me: "niranjan")
+        #expect(c.for == "" && c.tags == ["ui", "new"] && c.title == nil)
+    }
+
+    @Test func limits() {
+        var d = ItemDraft(item("open", []), me: "")
+        d.title = " "
+        #expect(d.problem(me: "")?.field == "title")
+        d.title = "ok"
+        d.assignee = .someone(String(repeating: "x", count: 41))
+        #expect(d.problem(me: "")?.field == "for")
+        d.assignee = .agent
+        #expect(d.problem(me: "") == nil)
+    }
+}
+
+/// Against a running test server: set TODO_TEST_HOME to its data folder.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["TODO_TEST_HOME"] != nil))
+struct Server {
+    @Test func wholeRound() async throws {
+        let home = try #require(ProcessInfo.processInfo.environment["TODO_TEST_HOME"])
+        let api = APIClient(endpoint: try ConfigFile.endpoint(dataFolder: home))
+        let name = try await api.me().name
+        let events = Task { () -> String? in
+            for try await e in api.events() { if case .change(let c) = e { return c.itemId } }
+            return nil
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        let made = try await api.create(NewItem(title: "Test a+b & ü", for: name))
+        #expect(made.for == name)
+        #expect(try await events.value == made.id)
+        #expect(try await api.list(query: "a+b").contains { $0.id == made.id })
+
+        try await api.addProgress(made.id, step: "Asked", note: "Which?")
+        let blocked = try await api.update(made.id, ItemChanges(status: "blocked"))
+        #expect(try await api.item(blocked.id, progressOnly: true).lastWorkEntry?.note == "Which?")
+        try await api.complete(made.id)
+        #expect(try await api.item(made.id).status == "done")
+        try await api.update(made.id, ItemChanges(status: "blocked"))
+        #expect(try await api.item(made.id).status == "blocked")
+        try await api.replaceContext(made.id, "one")
+        try await api.replaceContext(made.id, "two")
+        #expect(try await api.contextVersions(made.id).count >= 2)
+        #expect(try await !api.activity(before: .now).isEmpty)
+        await #expect(throws: APIError.self) { try await api.create(NewItem(title: String(repeating: "x", count: 201))) }
+        try await api.delete(made.id)
+        await #expect(throws: APIError.self) { try await api.item(made.id) }
+
+        var wrong = api.endpoint
+        wrong.token = "nope"
+        await #expect(throws: APIError.signedOut) { try await APIClient(endpoint: wrong).projects() }
+        wrong.baseURL = URL(string: "http://127.0.0.1:9")!
+        do { _ = try await APIClient(endpoint: wrong).projects(); Issue.record("should fail") } catch let e as APIError {
+            guard case .unreachable = e else { Issue.record("\(e)"); return }
+        }
+    }
+}
