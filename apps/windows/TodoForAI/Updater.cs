@@ -31,7 +31,13 @@ public static class Updater
     static UpdateInfo? ready;
     static DispatcherTimer? timer;
 
-    static UpdateManager Manager => manager ??= new UpdateManager(new GithubSource(Repository, null, false));
+    /// <summary>Testing only: a folder or web address with Velopack
+    /// packages (vpk pack's output) to update from instead of GitHub.</summary>
+    public const string SourceEnv = "TODO_FOR_AI_UPDATES";
+
+    static UpdateManager Manager => manager ??= Environment.GetEnvironmentVariable(SourceEnv) is { Length: > 0 } source
+        ? new UpdateManager(source)
+        : new UpdateManager(new GithubSource(Repository, null, false));
 
     /// <summary>False when running from a build folder rather than the
     /// installed app; there is nothing to update then.</summary>

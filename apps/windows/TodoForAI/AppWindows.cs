@@ -23,7 +23,8 @@ public static class AppWindows
     }
 
     /// <summary>Runs a launch argument: --show-list, --show-settings,
-    /// --show-setup or --quick-add. Returns false for anything else.</summary>
+    /// --show-setup, --quick-add or --check-for-updates. Returns false for
+    /// anything else.</summary>
     public static bool Run(string command)
     {
         switch (command.ToLowerInvariant())
@@ -32,6 +33,7 @@ public static class AppWindows
             case "--show-settings": ShowSettings(); return true;
             case "--show-setup": ShowSetup(); return true;
             case "--quick-add": ShowQuickAdd(); return true;
+            case "--check-for-updates": _ = Updater.Check(userAsked: true); return true;
             default: return false;
         }
     }
