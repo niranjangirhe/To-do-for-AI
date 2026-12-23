@@ -16,9 +16,13 @@ const (
 	EventItemUpdated    EventType = "item.updated"
 	EventItemDeleted    EventType = "item.deleted"
 	EventProjectCreated EventType = "project.created"
+	// EventListChanged: anything may have changed, such as after a copy or
+	// while the connection to the other devices was down.
+	EventListChanged EventType = "list.changed"
 )
 
-// Event is published after every committed write, so live views can refresh.
+// Event is published after every committed write, also one by another device
+// on the same online database (see Sync), so live views can refresh.
 // It says what changed, not the new data: listeners fetch what they need.
 type Event struct {
 	Type   EventType `json:"type"`
@@ -51,8 +55,11 @@ func (s *Service) OnChange(fn func(Event)) (unsubscribe func()) {
 	}
 }
 
-func (s *Service) emit(t EventType, itemID string, a Author) {
-	e := Event{Type: t, ItemID: itemID, Author: a, At: s.now().UTC()}
+func (s *Service) event(t EventType, itemID string, a Author) Event {
+	return Event{Type: t, ItemID: strings.TrimSpace(itemID), Author: a, At: s.now().UTC()}
+}
+
+func (s *Service) publish(e Event) {
 	s.ls.mu.RLock()
 	defer s.ls.mu.RUnlock()
 	for _, fn := range s.ls.fns {

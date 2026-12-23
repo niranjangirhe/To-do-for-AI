@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -59,7 +60,10 @@ func CopyList(ctx context.Context, src, dst *store.DB, dryRun bool) (*CopyResult
 			if dryRun {
 				return errDryRun // undoes the transaction
 			}
-			return nil
+			if res.Items == 0 {
+				return nil
+			}
+			return notify(ctx, to, notice{Event: Event{Type: EventListChanged, At: time.Now().UTC()}})
 		})
 	})
 	if err != nil && !errors.Is(err, errDryRun) {

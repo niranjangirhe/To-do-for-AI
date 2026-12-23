@@ -3,7 +3,7 @@
 // One EventSource for the whole page. Every change bumps a counter and the
 // data hooks refetch when it moves. So does reconnecting, coming back to the
 // window (another computer's changes to a shared database raise no event
-// here) and the retry after a failed load.
+// here while the database sleeps) and the retry after a failed load.
 
 import {
   createContext,

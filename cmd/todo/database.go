@@ -76,7 +76,13 @@ func serveDatabase(ctx context.Context, home string, cfg *config.Config, gate *s
 					}
 					return p.Message, p.Detail
 				}
-				h, err := server.Handler(core.New(db), opt)
+				svc := core.New(db)
+				if cfg.DatabaseURL != "" {
+					// Other devices may use it too; the private one is ours alone.
+					stop := svc.Sync(log)
+					closeDB = func() { stop(); c() }
+				}
+				h, err := server.Handler(svc, opt)
 				if err != nil {
 					gate.Fail(err.Error(), "")
 					return

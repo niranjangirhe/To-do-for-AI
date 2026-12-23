@@ -42,6 +42,7 @@ type DB struct {
 	pool    *sql.DB
 	address string
 	lost    lost
+	use     use
 }
 
 // Open connects to the database at address (postgres://…) and migrates it
@@ -61,7 +62,7 @@ func Open(ctx context.Context, address string) (*DB, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &DB{pool: pool, address: address}, nil
+	return &DB{pool: pool, address: address, use: use{wake: make(chan struct{}, 1)}}, nil
 }
 
 // ParseAddress checks a database address. Errors never contain the password.

@@ -147,7 +147,7 @@ public sealed class Hub : IShell
     public void UpdateTray() => Tray.Update(Store, Main, state.Problem, DateTimeOffset.Now);
 
     /// <summary>Another computer's changes to a shared online list send no
-    /// event here, so look again when the user does.</summary>
+    /// event here while its database sleeps, so look again when the user does.</summary>
     public void WindowActivated()
     {
         if (Store.State == StoreState.Ready && Store.LoadedAt is { } at && DateTimeOffset.Now - at < TimeSpan.FromSeconds(3)) return;

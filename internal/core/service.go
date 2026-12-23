@@ -19,6 +19,8 @@ type Service struct {
 	db  *store.DB
 	now func() time.Time
 	ls  listeners
+
+	origin string // names this server to the others; empty without Sync
 }
 
 // New returns a Service backed by db.

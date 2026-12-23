@@ -149,7 +149,8 @@ About an online list:
 - It is a separate list. Switching never deletes anything, and copies to-dos only if you choose that. If the new list doesn't open, the old setting is put back.
 - **Copying happens once**; it doesn't keep two lists in step. Either everything is copied or nothing. Only to-dos that aren't there yet are copied: one copied before is recognised even if it was edited since, and so is one that says exactly the same (title, summary, notes, status, project and context). What is already there stays as it is.
 - If the database can't be reached, the app and `todo status` say so and the server keeps trying. It never falls back to the local list.
-- Changes made on another device show up when you reload the list, not live.
+- Changes made on another device show up by themselves while you use the list. After about five quiet minutes some databases (Neon) go to sleep, and the live connection ends so that they can; you see what changed when you return to the list. That goes for notifications too. Every device needs a version that does this.
+- On Supabase, live changes need the Session pooler address (port 5432), not the transaction pooler (port 6543).
 - Anyone with the address can read and change the whole list, so this is for one person's devices.
 - The address, with its password, is kept in `config.toml` in the data folder, readable only by you. It is never shown again, logged or sent to the web page.
 

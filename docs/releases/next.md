@@ -7,6 +7,7 @@ To-do for AI VERSION brings redesigned, native apps for Mac and Windows, and let
 - **New design on Mac, Windows and the web page.** A native list window with what needs you first, a panel in the menu bar or tray, Quick Add, and answering your agents' questions from a notification.
 - **Choose where your list is kept.** Settings › **Your List**: only on this computer, or in an online database you own such as Neon or Supabase. Test the connection before you use it; if a switch fails, you stay on the list that worked.
 - **Your to-dos can come along.** When you switch, the app says how many to-dos the other list doesn't have yet and offers to copy them. Nothing is copied twice, and the list you leave stays as it is.
+- **Changes from your other devices appear live** while you use an online list. When the database has gone to sleep, you see them when you return to the list.
 - **Clearer problems.** If your online list can't be reached, the app says why and what to do.
 - **New commands** for the same things: `todo config test database`, `todo config set database` and `todo copy`.
 

@@ -24,7 +24,7 @@ func (s *Service) CreateProject(ctx context.Context, name, remote string) (*Proj
 		return nil, err
 	}
 	var p *Project
-	err := s.db.Write(ctx, func(tx querier) error {
+	err := s.save(ctx, EventProjectCreated, new(string), Author{}, func(tx querier) error {
 		if norm != "" {
 			if existing, err := projectByRemote(ctx, tx, norm); err == nil {
 				return invalid("repo", "already linked to project %q (%s)", existing.Name, existing.ID)
@@ -36,9 +36,6 @@ func (s *Service) CreateProject(ctx context.Context, name, remote string) (*Proj
 		p, err = s.insertProject(ctx, tx, name, norm)
 		return err
 	})
-	if err == nil {
-		s.emit(EventProjectCreated, "", Author{})
-	}
 	return p, err
 }
 

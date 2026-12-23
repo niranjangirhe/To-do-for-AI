@@ -74,7 +74,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	}
 
 	var id, projectID string
-	err = s.db.Write(ctx, func(tx querier) error {
+	err = s.save(ctx, EventItemCreated, &id, in.Author, func(tx querier) error {
 		projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
 		if err != nil {
 			return err
@@ -119,7 +119,6 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if err != nil {
 		return nil, err
 	}
-	s.emit(EventItemCreated, id, in.Author)
 
 	item, err := s.Get(ctx, id, GetOptions{})
 	if err != nil {
@@ -410,7 +409,7 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err := validateAuthor(in.Author); err != nil {
 		return nil, err
 	}
-	err := s.db.Write(ctx, func(tx querier) error {
+	err := s.save(ctx, EventItemUpdated, &id, in.Author, func(tx querier) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
@@ -518,7 +517,6 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err != nil {
 		return nil, err
 	}
-	s.emit(EventItemUpdated, strings.TrimSpace(id), in.Author)
 	return s.Get(ctx, id, GetOptions{})
 }
 
@@ -528,7 +526,7 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		return err
 	}
 	id = strings.TrimSpace(id)
-	err := s.db.Write(ctx, func(tx querier) error {
+	err := s.save(ctx, EventItemDeleted, &id, a, func(tx querier) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM todo_for_ai.items WHERE id = ?`, id)
 		if err != nil {
 			return err
@@ -538,8 +536,5 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		}
 		return nil
 	})
-	if err == nil {
-		s.emit(EventItemDeleted, id, a)
-	}
 	return err
 }

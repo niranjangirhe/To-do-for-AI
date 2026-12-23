@@ -21,6 +21,9 @@ func (db *DB) note(ctx context.Context, err error) {
 	if err != nil && (ctx.Err() != nil || !IsUnavailable(err)) {
 		return // says nothing about the database
 	}
+	if err == nil {
+		db.use.note()
+	}
 	db.lost.mu.Lock()
 	defer db.lost.mu.Unlock()
 	if err == nil {
