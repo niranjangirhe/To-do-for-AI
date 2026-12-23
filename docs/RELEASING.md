@@ -64,7 +64,7 @@ gh secret set NOTARY_KEY_ID
 gh secret set NOTARY_ISSUER_ID
 ```
 
-Then run **Actions › Release › Run workflow** with `windows_tag` empty: it signs and notarizes a 0.0.0 build without releasing anything.
+Then run **Actions › Release › Run workflow** with `windows_tag` empty: it signs and notarizes a 0.0.1 build without releasing anything. The `.dmg` and the zip stay on the run's page for 7 days, as the artifact `mac-trial`.
 
 To notarize from a Mac, save the key once with `xcrun notarytool store-credentials todo-for-ai`, then add `SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=todo-for-ai` to the `scripts/release.sh` command above.
 

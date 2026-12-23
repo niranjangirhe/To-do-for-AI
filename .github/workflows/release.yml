@@ -9,7 +9,8 @@ name: Release
 # releases.win.json from the latest release (no feed to publish).
 # Release notes come from docs/releases/<tag>.md if it exists.
 # Running it by hand (Actions > Release > Run workflow) only builds, as a
-# check: no release, no feed. With "windows_tag" set to an existing release
+# check: no release, no feed; the Mac files are kept on the run's page for a
+# week, for testing. With "windows_tag" set to an existing release
 # tag, it builds the Windows app from the branch it runs on (the tag may
 # predate the Windows app), labels it with that tag's version, and adds it to
 # that release, without touching the Mac files or the feed.
@@ -112,7 +113,7 @@ jobs:
             echo "::error::The SPARKLE_PRIVATE_KEY secret is missing (see docs/RELEASING.md)."
             exit 1
           fi
-          version=0.0.0
+          version=0.0.1   # a trial; vpk (Windows) refuses 0.0.0
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; fi
           scripts/release.sh "$version"
 
@@ -121,6 +122,15 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/notary-key.p8"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+      - name: Keep the trial files
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-trial
+          path: dist/release/
+          retention-days: 7
+          if-no-files-found: error
 
       - name: GitHub release
         if: github.ref_type == 'tag'
@@ -180,7 +190,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'PostgreSQL' }) -join ';'
-          $version = if ($env:TAG) { $env:TAG.TrimStart('v') } else { '0.0.0' }
+          $version = if ($env:TAG) { $env:TAG.TrimStart('v') } else { '0.0.1' }
           $env:VERSION = $version
           ./scripts/build-windows-app.ps1
           & dist/windows/app/postgres/bin/initdb.exe --version
