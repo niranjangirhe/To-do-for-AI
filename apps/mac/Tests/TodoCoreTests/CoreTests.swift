@@ -313,3 +313,41 @@ struct Server {
         }
     }
 }
+
+@Suite struct ListPlaces {
+    @Test func fromStatus() {
+        #expect(ListPlace(mode: "local", database: "local") == .thisMac)
+        #expect(ListPlace(mode: "local", database: nil) == .thisMac)
+        #expect(ListPlace(mode: "local", database: "ep-1.neon.tech") == .online)
+        #expect(ListPlace(mode: "remote", database: nil) == .shared)
+    }
+
+    @Test func pastedPasswordMoves() {
+        var t = DatabaseTarget(address: "postgresql://me:p%40ss@ep-1.neon.tech/neondb?sslmode=require")
+        t.hidePassword()
+        #expect(t.address == "postgresql://me@ep-1.neon.tech/neondb?sslmode=require")
+        #expect(t.password == "p@ss")
+        t.hidePassword()  // nothing left to move
+        #expect(t.password == "p@ss")
+
+        t = DatabaseTarget(address: "psql 'postgres://me:a@b:c@h.example.com/db'")
+        t.hidePassword()
+        #expect(t.address == "psql 'postgres://me@h.example.com/db'")
+        #expect(t.password == "a@b:c")
+
+        t = DatabaseTarget(address: "postgresql://me:[YOUR-PASSWORD]@h.example.com:5432/db")
+        t.hidePassword()
+        #expect(t.address == "postgresql://me@h.example.com:5432/db" && t.password.isEmpty)
+    }
+
+    @Test func sentToTodo() throws {
+        func object(_ t: DatabaseTarget) throws -> NSDictionary {
+            try #require(JSONSerialization.jsonObject(with: Data(t.json.utf8)) as? NSDictionary)
+        }
+        #expect(try object(DatabaseTarget(address: "a\"b")) == ["address": "a\"b"])
+        var t = DatabaseTarget(address: "ignored")
+        t.usesParts = true
+        t.host = "h"; t.user = "u"; t.password = "p"; t.port = "6543"
+        #expect(try object(t) == ["host": "h", "user": "u", "database": "", "password": "p", "port": 6543])
+    }
+}

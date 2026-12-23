@@ -41,7 +41,8 @@ Usage:
   todo add <title> [--summary …] [--json]   add a to-do
   todo setup <agent|all>                    add the MCP bridge to Claude Code, Codex, Antigravity
   todo status [--json]                      server, connection mode and agents
-  todo config show | set | test …           connection mode (local / remote), user name
+  todo config show | set | test …           connection mode (local / remote), database, user name
+  todo copy --from local|online             copy to-dos from another list of yours
   todo cli install [--user]                 put the todo command on the PATH
   todo uninstall [--delete-data]            remove agent entries and the CLI link
   todo version
@@ -82,6 +83,8 @@ func main() {
 		err = statusCmd(ctx, home, args)
 	case "config":
 		err = configCmd(ctx, home, args)
+	case "copy":
+		err = copyCmd(ctx, home, args)
 	case "uninstall":
 		err = uninstallCmd(ctx, home, args)
 	case "help", "--help", "-h":
@@ -89,6 +92,9 @@ func main() {
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n"+usage, cmd, home)
 		os.Exit(2)
+	}
+	if errors.As(err, new(silentError)) {
+		os.Exit(1)
 	}
 	if err != nil {
 		fatal(err)

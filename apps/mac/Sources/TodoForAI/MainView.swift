@@ -50,7 +50,7 @@ struct MainView: View {
             case .problem(let message):
                 StateScreen(symbol: "exclamationmark.triangle", title: "Can’t open your list", text: message) {
                     tryAgain
-                    Button("Settings") { Windows.shared.showSettings(tab: .general) }
+                    Button("Settings") { Windows.shared.showSettings(tab: state.place == .online ? .list : .general) }
                         .buttonStyle(.link).tint(Theme.link)
                 }
             }
@@ -66,7 +66,7 @@ struct MainView: View {
     private var tryAgain: some View { Button("Try Again") { store.retry() }.prominentButton() }
 
     private var connectionSettings: some View {
-        Button("Connection Settings") { Windows.shared.showSettings(tab: .connection) }
+        Button("List Settings") { Windows.shared.showSettings(tab: .list) }
             .buttonStyle(.plain)
             .fontWeight(.semibold)
             .foregroundStyle(Theme.link)
@@ -153,7 +153,7 @@ private struct OfflineBar: View {
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 8)
-            Button("Connection Settings") { Windows.shared.showSettings(tab: .connection) }
+            Button("List Settings") { Windows.shared.showSettings(tab: .list) }
                 .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.link)
             Button("Try Again") { ListStore.shared.retry() }.prominentButton()
         }

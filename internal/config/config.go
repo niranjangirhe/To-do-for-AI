@@ -44,6 +44,11 @@ type Config struct {
 	// It holds a password, so never print or log it.
 	DatabaseURL string `toml:"database_url,omitempty"`
 
+	// SavedDatabaseURL is the online database used before switching to the
+	// one on this computer, so switching back needs no retyping. It holds a
+	// password too.
+	SavedDatabaseURL string `toml:"saved_database_url,omitempty"`
+
 	// UserName is recorded as the author of changes made by a person (the
 	// viewer, the CLI). Defaults to the computer's user name.
 	UserName string `toml:"user_name"`
@@ -100,6 +105,29 @@ func moveHome(old, new string) string {
 		return old
 	}
 	return new
+}
+
+// OnlineDatabase is the address of the online database in use, or else of
+// the one used before. Empty if there never was one.
+func (c *Config) OnlineDatabase() string {
+	if c.DatabaseURL != "" {
+		return c.DatabaseURL
+	}
+	return c.SavedDatabaseURL
+}
+
+// UseLocalDatabase keeps the list on this computer, run by its own server.
+func (c *Config) UseLocalDatabase() {
+	c.Mode = ModeLocal
+	if c.DatabaseURL != "" {
+		c.SavedDatabaseURL, c.DatabaseURL = c.DatabaseURL, ""
+	}
+}
+
+// UseOnlineDatabase keeps the list at address, reached by this computer's
+// own server.
+func (c *Config) UseOnlineDatabase(address string) {
+	c.Mode, c.DatabaseURL, c.SavedDatabaseURL = ModeLocal, address, ""
 }
 
 // Path is config.toml inside home.

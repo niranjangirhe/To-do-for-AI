@@ -44,20 +44,13 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 	if cfg.Mode != config.ModeLocal {
 		return fmt.Errorf("connection mode is remote (%s); there is no local server to control. Switch with `todo config set mode local`", cfg.ServerURL)
 	}
-	base, token := cfg.LocalURL(), cfg.Token
+	base := cfg.LocalURL()
 	svc := appService()
 	managed := svc != nil && svc.Registered()
-	opts := localserver.Options{
-		BaseURL: base, Token: token, Version: version,
-		Start: func() error { return startServerInBackground(home) },
-	}
-	if managed {
-		opts.Service = svc
-	}
 
 	switch args[0] {
 	case "start":
-		if err := localserver.Ensure(ctx, opts); err != nil {
+		if err := localserver.Ensure(ctx, ensureOptions(home, cfg, svc, managed)); err != nil {
 			return err
 		}
 	case "stop":
@@ -67,17 +60,7 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 		fmt.Println("Stopped.")
 		return nil
 	case "restart":
-		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
-			return err
-		}
-		if r, ok := svc.(restarter); ok && managed {
-			// -k also ends a copy that is still shutting down, which a plain
-			// kickstart would leave to exit cleanly and not restart.
-			if err := r.Restart(); err != nil {
-				return fmt.Errorf("restart the app's service: %w", err)
-			}
-		}
-		if err := localserver.Ensure(ctx, opts); err != nil {
+		if err := restartServer(ctx, home, cfg); err != nil {
 			return err
 		}
 	default:
@@ -93,6 +76,35 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 	}
 	fmt.Printf("Running: version %s at %s%s\n", h.Version, base, by)
 	return nil
+}
+
+func ensureOptions(home string, cfg *config.Config, svc localserver.Service, managed bool) localserver.Options {
+	o := localserver.Options{
+		BaseURL: cfg.LocalURL(), Token: cfg.Token, Version: version,
+		Start: func() error { return startServerInBackground(home) },
+	}
+	if managed {
+		o.Service = svc
+	}
+	return o
+}
+
+// restartServer stops the local server, and its Postgres if it has one, and
+// starts this version, through the app's service if that is registered.
+func restartServer(ctx context.Context, home string, cfg *config.Config) error {
+	if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
+		return err
+	}
+	svc := appService()
+	managed := svc != nil && svc.Registered()
+	if r, ok := svc.(restarter); ok && managed {
+		// -k also ends a copy that is still shutting down, which a plain
+		// kickstart would leave to exit cleanly and not restart.
+		if err := r.Restart(); err != nil {
+			return fmt.Errorf("restart the app's service: %w", err)
+		}
+	}
+	return localserver.Ensure(ctx, ensureOptions(home, cfg, svc, managed))
 }
 
 // serviceCmd is `todo server enable | disable` (Windows app, W2).

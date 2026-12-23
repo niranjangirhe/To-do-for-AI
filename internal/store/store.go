@@ -38,7 +38,11 @@ type Querier interface {
 
 // DB is a pool of connections. Several servers may share one database, so
 // writes that depend on a row's current value must lock it first.
-type DB struct{ pool *sql.DB }
+type DB struct {
+	pool    *sql.DB
+	address string
+	lost    lost
+}
 
 // Open connects to the database at address (postgres://…) and migrates it
 // to the latest schema.
@@ -57,7 +61,7 @@ func Open(ctx context.Context, address string) (*DB, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &DB{pool: pool}, nil
+	return &DB{pool: pool, address: address}, nil
 }
 
 // ParseAddress checks a database address. Errors never contain the password.
@@ -103,34 +107,45 @@ func isLoopback(host string) bool {
 func (db *DB) Close() error { return db.pool.Close() }
 
 // Reader runs single queries outside a transaction.
-func (db *DB) Reader() Querier { return rebinder{db.pool} }
+func (db *DB) Reader() Querier { return rebinder{db.pool, db} }
 
 // Write runs fn in a transaction.
 func (db *DB) Write(ctx context.Context, fn func(tx Querier) error) error {
 	tx, err := db.pool.BeginTx(ctx, nil)
+	db.note(ctx, err)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() // does nothing after Commit
-	if err := fn(rebinder{tx}); err != nil {
+	if err := fn(rebinder{tx, db}); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // rebinder turns ? parameters into Postgres's $1, $2, … and cleans text.
-type rebinder struct{ q Querier }
+// It also notes whether the database still answers (see DB.Lost).
+type rebinder struct {
+	q  Querier
+	db *DB
+}
 
 func (r rebinder) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return r.q.ExecContext(ctx, rebind(query), clean(args)...)
+	res, err := r.q.ExecContext(ctx, rebind(query), clean(args)...)
+	r.db.note(ctx, err)
+	return res, err
 }
 
 func (r rebinder) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return r.q.QueryContext(ctx, rebind(query), clean(args)...)
+	rows, err := r.q.QueryContext(ctx, rebind(query), clean(args)...)
+	r.db.note(ctx, err)
+	return rows, err
 }
 
 func (r rebinder) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return r.q.QueryRowContext(ctx, rebind(query), clean(args)...)
+	row := r.q.QueryRowContext(ctx, rebind(query), clean(args)...)
+	r.db.note(ctx, row.Err())
+	return row
 }
 
 // rebind replaces every ?; our SQL has none inside literals or operators.

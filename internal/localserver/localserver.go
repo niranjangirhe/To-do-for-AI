@@ -23,6 +23,10 @@ type Health struct {
 	Version string `json:"version"`
 	Schema  int    `json:"schema"`
 	Problem string `json:"problem,omitempty"` // why the database can't be opened
+
+	// ProblemDetail is the technical message behind Problem, if it adds
+	// anything. Never holds a password.
+	ProblemDetail string `json:"problem_detail,omitempty"`
 }
 
 // Probe returns the health of the To-do for AI server at baseURL, or an

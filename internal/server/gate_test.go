@@ -44,7 +44,7 @@ func TestGate(t *testing.T) {
 	}
 
 	// Failed: everyone is told why.
-	g.Fail("no route to db.example.com")
+	g.Fail("no route to db.example.com", "")
 	if code := <-waiting; code != http.StatusServiceUnavailable {
 		t.Fatalf("waiting request got %d", code)
 	}

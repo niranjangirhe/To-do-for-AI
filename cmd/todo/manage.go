@@ -206,7 +206,9 @@ type statusReport struct {
 	Schema        int             `json:"schema"`
 	DataFolder    string          `json:"data_folder"`
 	Mode          string          `json:"mode"`
-	Database      string          `json:"database,omitempty"` // "local", or the online database's host
+	Database      string          `json:"database,omitempty"`       // "local", or the online database's host
+	Provider      string          `json:"provider,omitempty"`       // "Neon", "Supabase", if the database is there
+	OnlineAddress string          `json:"online_address,omitempty"` // in use or used before; without the password
 	ServerURL     string          `json:"server_url"`
 	Running       bool            `json:"running"`
 	ServerVersion string          `json:"server_version,omitempty"`
@@ -214,6 +216,7 @@ type statusReport struct {
 	Managed       bool            `json:"managed"`               // the desktop app's service runs the local server
 	ServiceExe    string          `json:"service_exe,omitempty"` // Windows: the program the scheduled task runs
 	Problem       string          `json:"problem,omitempty"`
+	ProblemDetail string          `json:"problem_detail,omitempty"`
 	CLI           string          `json:"cli,omitempty"` // the `todo` link agents run, if installed
 	Agents        []agents.Status `json:"agents"`
 }
@@ -240,11 +243,16 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 	}
 	if cfg.Mode == config.ModeLocal {
 		r.Database = databaseLabel(cfg)
+		r.Provider = store.Provider(r.Database)
+	}
+	if a := cfg.OnlineDatabase(); a != "" {
+		r.OnlineAddress = store.WithoutPassword(a)
 	}
 	if h, err := localserver.Probe(ctx, base); err == nil {
 		r.Running, r.ServerVersion, r.ServerSchema = true, h.Version, h.Schema
-		r.Problem = h.Problem
+		r.Problem, r.ProblemDetail = h.Problem, h.ProblemDetail
 		if localserver.NeedsRestart(h.Version, version) {
+			r.ProblemDetail = ""
 			r.Problem = fmt.Sprintf("the server is version %s, this todo is %s", h.Version, version)
 		}
 	} else if cfg.Mode == config.ModeRemote {
@@ -309,6 +317,8 @@ const configUsage = `Usage:
   todo config set mode remote --url https://server --token TOKEN [--no-check]
   todo config set user-name NAME
   todo config test --url https://server --token TOKEN
+  todo config set database local|online …     where the list is kept
+  todo config test database local|online …
 
 Instead of --token, --token-stdin reads the token from standard input
 (keeps it out of the process list).
@@ -322,6 +332,14 @@ func configCmd(ctx context.Context, home string, args []string) error {
 	cfg, err := config.Load(home)
 	if err != nil {
 		return err
+	}
+	if len(args) > 1 && args[1] == "database" {
+		switch args[0] {
+		case "set":
+			return setDatabaseCmd(ctx, home, cfg, args[2:])
+		case "test":
+			return testDatabaseCmd(ctx, home, cfg, args[2:])
+		}
 	}
 	switch args[0] {
 	case "show":

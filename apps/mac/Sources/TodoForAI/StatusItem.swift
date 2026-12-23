@@ -126,15 +126,13 @@ enum StatusMenu {
         if agents.items.isEmpty { agents.addItem(text("Checking…")) }
         menu.addItem(submenu("Agents", agents))
 
-        let connection = NSMenu()
-        connection.autoenablesItems = false
-        connection.addItem(Item("Local", on: state.isLocal, enabled: !state.busy) {
-            if !state.isLocal { Task { await state.useLocal() } }
-        })
-        connection.addItem(Item(state.isLocal ? "Remote…" : "Remote: \(state.status?.serverUrl ?? "")", on: !state.isLocal) {
-            Windows.shared.showSettings(tab: .connection)
-        })
-        menu.addItem(submenu("Connection", connection))
+        // Switching asks first and may need an address, so it is done in Settings.
+        let places = NSMenu()
+        places.autoenablesItems = false
+        for p in ListPlace.allCases {
+            places.addItem(Item(p.title, on: state.status != nil && state.place == p) { Windows.shared.showSettings(tab: .list) })
+        }
+        menu.addItem(submenu("Your List", places))
 
         if state.isLocal, let s = state.status {
             // Q4: Quit leaves the server running for agents; this stops it.
@@ -270,7 +268,7 @@ private struct MenuPanel: View {
             return (state.busy ? "Starting the list…" : state.lastError ?? "The list is stopped", state.busy ? nil : "Start",
                     { Task { await state.startServer() } })
         case .unreachable: return ("Can’t reach your shared list", "Try Again", { store.retry() })
-        case .signedOut: return ("Can’t sign in to your list", "Settings", { StatusItem.shared.close(); Windows.shared.showSettings(tab: .connection) })
+        case .signedOut: return ("Can’t sign in to your list", "Settings", { StatusItem.shared.close(); Windows.shared.showSettings(tab: .list) })
         case .problem(let m): return (m, "Try Again", { store.retry() })
         case .loading: return state.problem.map { ($0, nil, {}) } ?? ("Getting your to-dos…", nil, {})
         case .ready: return state.problem.map { ($0, nil, {}) }

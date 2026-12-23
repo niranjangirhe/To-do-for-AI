@@ -42,6 +42,10 @@ type Options struct {
 	BaseURL  string // how browsers reach this server (for sign-in links)
 	Shutdown func() // stops the server; lets a newer binary replace it
 	Logger   *slog.Logger
+
+	// Problem says why the open database can't be reached at the moment,
+	// with the technical message; empty while it works. May be nil.
+	Problem func() (problem, detail string)
 }
 
 // Handler builds the HTTP handler.
@@ -68,7 +72,11 @@ func Handler(svc *core.Service, opt Options) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeHealth(w, opt.Version, "")
+		var problem, detail string
+		if opt.Problem != nil {
+			problem, detail = opt.Problem()
+		}
+		writeHealth(w, opt.Version, problem, detail)
 	})
 	authm := auth.New(opt.Token)
 	mux.Handle("/mcp", authm.Require(false, mcpHandler))

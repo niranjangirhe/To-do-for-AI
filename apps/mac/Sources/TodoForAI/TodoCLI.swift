@@ -1,4 +1,5 @@
 import Foundation
+import TodoCore
 
 /// A copy run with its own data folder (TODO_FOR_AI_HOME), as in testing.
 /// The launchd service, login items, the todo command, agent configs and
@@ -19,6 +20,8 @@ enum Instance {
 enum TodoCLI {
     struct Failure: LocalizedError {
         let message: String
+        /// What it printed on standard output, e.g. a problem as JSON.
+        var output = Data()
         var errorDescription: String? { message }
     }
 
@@ -70,7 +73,7 @@ enum TodoCLI {
                 let msg = String(decoding: errData.isEmpty ? data : errData, as: UTF8.self)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .replacingOccurrences(of: "todo: ", with: "")
-                throw Failure(message: msg.isEmpty ? "\(program.lastPathComponent) \(args.first ?? "") failed" : msg)
+                throw Failure(message: msg.isEmpty ? "\(program.lastPathComponent) \(args.first ?? "") failed" : msg, output: data)
             }
             return data
         }.value
@@ -171,12 +174,35 @@ struct InstallStatus: Decodable, Sendable {
     let dataFolder: String
     let mode: String
     let serverUrl: String
+    let database: String?       // "local", or the online database's host
+    let provider: String?       // "Neon", "Supabase"
+    let onlineAddress: String?  // in use or used before; without the password
     let running: Bool
     let serverVersion: String?
     let managed: Bool
     let problem: String?
+    let problemDetail: String?
     let cli: String?
     let agents: [AgentStatus]
+
+    var place: ListPlace { ListPlace(mode: mode, database: database) }
+}
+
+/// The answer of `todo config test|set database` and `todo copy`, with --json.
+struct DatabaseAnswer: Decodable, Sendable {
+    let ok: Bool
+    var host: String?
+    var provider: String?
+    var items: Int?
+    var projects: Int?
+    var skipped: Int?
+}
+
+/// Why a database can't be used: what to do, and the technical message.
+struct DatabaseProblem: LocalizedError, Decodable, Sendable {
+    let message: String
+    var detail: String?
+    var errorDescription: String? { message }
 }
 
 struct AgentStatus: Decodable, Sendable, Identifiable {

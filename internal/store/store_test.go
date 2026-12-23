@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 )
@@ -127,6 +130,32 @@ func TestParseAddress(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestLost(t *testing.T) {
+	ctx := context.Background()
+	db := open(t, pgtest.NewDatabase(t))
+	ask := func() error { _, err := db.Reader().ExecContext(ctx, "SELECT 1"); return err }
+	if err := ask(); err != nil || db.Lost() != nil {
+		t.Fatalf("working: %v, %v", err, db.Lost())
+	}
+	if _, err := db.Reader().ExecContext(ctx, "SELECT nonsense"); err == nil || db.Lost() != nil {
+		t.Fatalf("a bad query isn't a lost database: %v, %v", err, db.Lost())
+	}
+	db.note(ctx, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED})
+	if p := db.Lost(); p == nil || p.Code != "no_answer" {
+		t.Fatalf("lost: %+v", p)
+	}
+	// Asking again finds out that it is back.
+	db.lost.checked = time.Now().Add(-time.Minute)
+	db.Lost()
+	for range 100 {
+		if db.Lost() == nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Error("still lost")
 }
 
 func TestUnreachableDatabase(t *testing.T) {

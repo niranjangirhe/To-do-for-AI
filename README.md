@@ -125,18 +125,32 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 
 By default on your own computer: the app runs a small private Postgres database in its data folder (`postgres/`). There is nothing to set up, it works offline, and only programs on your computer can reach it.
 
-**Online database (optional).** To use one list on several of your devices, keep it in an online Postgres such as Supabase or Neon. Settings screens for this come later; for now, add the address your provider shows to `config.toml` in the data folder, on each device, and restart the server (`todo server restart`):
+**On the Mac**, choose where it is in **Settings › Your List**:
 
-```toml
-database_url = "postgres://user:password@host:5432/postgres"
+- **Only on this Mac**: the default.
+- **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**.
+- **A list someone shares with you**: a To-do for AI server that you or your team already runs.
+
+On Windows, or from a terminal, the same is done with these commands (they read the address from standard input, so it doesn't end up in your shell's history or the process list):
+
+```sh
+todo config test database online --stdin   # changes nothing
+todo config set database online --stdin    # tests, saves and restarts the server
+todo config set database local             # back to this computer
+todo copy --from local --dry-run           # what would be copied into the list in use
+todo copy --from local
 ```
 
-- The connection is always encrypted. Percent-encode special characters in the password.
-- On Supabase's free plan, use the **session pooler** address unless your network has IPv6.
-- It is a separate list: nothing is copied from the one on your computer, which is kept. Remove the line to go back to it.
-- If the database can't be reached, `todo status` says so and the server keeps trying. It never falls back to the local list.
-- Changes made on another device show up when you reload the page, not live.
+About an online list:
+
+- The connection is always encrypted, also to a Postgres you host yourself.
+- On Supabase, use the **Session pooler** address; the direct one needs IPv6.
+- It is a separate list. Switching copies nothing and deletes nothing, and if the new list doesn't open, the old setting is put back.
+- **Copying is a one-time copy** into the list in use; it doesn't keep two lists in step. Either everything is copied or nothing. To-dos that are already there stay as they are, and the other list is only read.
+- If the database can't be reached, the app and `todo status` say so and the server keeps trying. It never falls back to the local list.
+- Changes made on another device show up when you reload the list, not live.
 - Anyone with the address can read and change the whole list, so this is for one person's devices.
+- The address, with its password, is kept in `config.toml` in the data folder, readable only by you. It is never shown again, logged or sent to the web page.
 
 ### Uninstalling the Mac app
 

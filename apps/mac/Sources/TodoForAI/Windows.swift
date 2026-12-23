@@ -50,7 +50,7 @@ final class Windows: NSObject, NSWindowDelegate {
 
     func showSettings(tab: SettingsTab? = nil) {
         if let tab { AppState.shared.settingsTab = tab }
-        show(.settings, title: "To-do for AI Settings", size: NSSize(width: 580, height: 560)) {
+        show(.settings, title: "To-do for AI Settings", size: NSSize(width: 580, height: 710)) {
             SettingsView().environment(AppState.shared).tint(Theme.accent)
         }
     }

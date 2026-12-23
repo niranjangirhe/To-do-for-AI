@@ -1,0 +1,200 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+)
+
+func openList(t *testing.T, address string) (*Service, *store.DB) {
+	t.Helper()
+	db, err := store.Open(context.Background(), address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return New(db), db
+}
+
+// contents is everything in a list except progress ids, as text.
+func contents(t *testing.T, db *store.DB) []string {
+	t.Helper()
+	var out []string
+	for _, q := range []string{
+		`SELECT row_to_json(t)::text FROM todo_for_ai.projects t ORDER BY id`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.items t ORDER BY id`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.context_versions t ORDER BY item_id, version`,
+		`SELECT row_to_json(t)::text FROM (SELECT item_id, at, author, step, note FROM todo_for_ai.progress ORDER BY item_id, id) t`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.tags t ORDER BY item_id, tag`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.item_search t ORDER BY item_id`,
+	} {
+		rows, err := stringsOf(context.Background(), db.Reader(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, rows...)
+	}
+	return out
+}
+
+func fill(t *testing.T, s *Service) []*Item {
+	t.Helper()
+	ctx := context.Background()
+	var items []*Item
+	for i := range 5 {
+		it := mustCreate(t, s, CreateInput{
+			Title: fmt.Sprintf("Item %d <&> “quotes” ünï", i), Summary: "What and why.", Notes: "Zebra note\nline two",
+			Context: "first version\\u0041 \"x\"", Repo: fmt.Sprintf("github.com/acme/app%d", i%2), Tags: []string{"b", "a"}, Author: claude,
+		})
+		if _, err := s.UpdateContext(ctx, it.ID, "second: walrus", ContextAppend, nil, codex); err != nil {
+			t.Fatal(err)
+		}
+		for n := range 12 {
+			if _, err := s.AddProgress(ctx, it.ID, fmt.Sprintf("step %d", n), "note", claude); err != nil {
+				t.Fatal(err)
+			}
+		}
+		items = append(items, it)
+	}
+	return items
+}
+
+func TestCopyToEmptyList(t *testing.T) {
+	ctx := context.Background()
+	s, src := openList(t, pgtest.NewDatabase(t))
+	d, dst := openList(t, pgtest.NewDatabase(t))
+	fill(t, s)
+	before := contents(t, src)
+
+	want := CopyResult{Items: 5, Projects: 2}
+	res, err := CopyList(ctx, src, dst, true)
+	if err != nil || *res != want {
+		t.Fatalf("dry run: %+v, %v", res, err)
+	}
+	if got := contents(t, dst); len(got) != 0 {
+		t.Fatalf("a dry run wrote %d rows", len(got))
+	}
+	if res, err = CopyList(ctx, src, dst, false); err != nil || *res != want {
+		t.Fatalf("copy: %+v, %v", res, err)
+	}
+	if !reflect.DeepEqual(contents(t, dst), before) {
+		t.Error("the copy differs from the source")
+	}
+	if !reflect.DeepEqual(contents(t, src), before) {
+		t.Error("the source changed")
+	}
+	found, err := d.List(ctx, ListFilter{Query: "walrus zebra"})
+	if err != nil || len(found.Items) != 5 {
+		t.Errorf("search in the copy: %+v, %v", found, err)
+	}
+	// Again: nothing new.
+	if res, err = CopyList(ctx, src, dst, false); err != nil || *res != (CopyResult{Skipped: 5}) {
+		t.Fatalf("second copy: %+v, %v", res, err)
+	}
+	if !reflect.DeepEqual(contents(t, dst), before) {
+		t.Error("the second copy changed something")
+	}
+	// The copy goes on living: new progress comes after the copied one.
+	if _, err := d.AddProgress(ctx, fill(t, d)[0].ID, "later", "", claude); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestCopyIntoListWithItems(t *testing.T) {
+	ctx := context.Background()
+	s, src := openList(t, pgtest.NewDatabase(t))
+	d, dst := openList(t, pgtest.NewDatabase(t))
+	items := fill(t, s)
+	if _, err := CopyList(ctx, src, dst, false); err != nil {
+		t.Fatal(err)
+	}
+	// The same item now differs in both, and each side has a new one in a
+	// repository that both know under projects of their own.
+	title := "Mine"
+	if _, err := d.Update(ctx, items[0].ID, UpdateInput{Title: &title, Author: codex}); err != nil {
+		t.Fatal(err)
+	}
+	here := mustCreate(t, d, CreateInput{Title: "Here", Summary: "s", Repo: "github.com/acme/shared", Author: claude})
+	there := mustCreate(t, s, CreateInput{Title: "There", Summary: "s", Repo: "git@github.com:Acme/Shared.git", Author: claude})
+	loose := mustCreate(t, s, CreateInput{Title: "Loose", Summary: "no project", Author: claude})
+
+	res, err := CopyList(ctx, src, dst, false)
+	if err != nil || *res != (CopyResult{Items: 2, Projects: 1, Skipped: 5}) {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	get := func(id string) *Item {
+		it, err := d.Get(ctx, id, GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	if got := get(items[0].ID); got.Title != "Mine" {
+		t.Errorf("overwrote an item: %q", got.Title)
+	}
+	if a, b := get(here.ID), get(there.ID); a.Project == nil || b.Project == nil || a.Project.ID != b.Project.ID {
+		t.Errorf("projects %v and %v, want one", a.Project, b.Project)
+	}
+	if got := get(loose.ID); got.Project != nil {
+		t.Errorf("project %v, want none", got.Project)
+	}
+}
+
+func TestCopyManyItems(t *testing.T) {
+	ctx := context.Background()
+	s, src := openList(t, pgtest.NewDatabase(t))
+	_, dst := openList(t, pgtest.NewDatabase(t))
+	big := strings.Repeat("word ", MaxContextLen/5-1)
+	const n = copyItems + 30
+	for i := range n {
+		in := CreateInput{Title: fmt.Sprint("Number ", i), Summary: "s", Author: claude}
+		if i%5 == 0 {
+			in.Context = big
+		}
+		mustCreate(t, s, in)
+	}
+	if res, err := CopyList(ctx, src, dst, false); err != nil || res.Items != n {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if !reflect.DeepEqual(contents(t, dst), contents(t, src)) {
+		t.Error("the copy differs from the source")
+	}
+}
+
+func TestFailedCopyLeavesNothing(t *testing.T) {
+	ctx := context.Background()
+	s, src := openList(t, pgtest.NewDatabase(t))
+	_, dst := openList(t, pgtest.NewDatabase(t))
+	fill(t, s)
+	// Fails at the very end, after the items and their history are written.
+	if err := dst.Write(ctx, func(tx querier) error {
+		_, err := tx.ExecContext(ctx, `ALTER TABLE todo_for_ai.item_search ADD CONSTRAINT never CHECK (false)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CopyList(ctx, src, dst, false); err == nil {
+		t.Fatal("copy succeeded, want error")
+	}
+	if got := contents(t, dst); len(got) != 0 {
+		t.Errorf("a failed copy left %d rows", len(got))
+	}
+}
+
+func TestCopyRefusesTheSameDatabase(t *testing.T) {
+	address := pgtest.NewDatabase(t)
+	s, a := openList(t, address)
+	_, b := openList(t, address)
+	fill(t, s)
+	for _, dryRun := range []bool{true, false} {
+		if _, err := CopyList(context.Background(), a, b, dryRun); !errors.Is(err, ErrSameDatabase) {
+			t.Errorf("dry run %v: %v, want ErrSameDatabase", dryRun, err)
+		}
+	}
+}

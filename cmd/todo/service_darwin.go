@@ -14,7 +14,13 @@ const launchdLabel = "ai.todo-for-ai.server"
 
 type launchdService struct{ target string }
 
+// appService is nil for a copy run with its own data folder
+// (TODO_FOR_AI_HOME), as in testing: the launchd agent serves the default
+// folder, so such a copy must never start or restart it.
 func appService() localserver.Service {
+	if os.Getenv("TODO_FOR_AI_HOME") != "" {
+		return nil
+	}
 	return launchdService{target: "gui/" + strconv.Itoa(os.Getuid()) + "/" + launchdLabel}
 }
 

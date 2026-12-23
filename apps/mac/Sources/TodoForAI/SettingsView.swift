@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 enum SettingsTab: Hashable {
-    case general, agents, connection
+    case general, agents, list
 }
 
-/// Settings: server and command-line tool, agents, connection mode.
+/// Settings: server and command-line tool, agents, where the list is kept.
 struct SettingsView: View {
     @Environment(AppState.self) private var state
 
@@ -18,12 +18,12 @@ struct SettingsView: View {
             AgentSettings()
                 .tabItem { Label("Agents", systemImage: "sparkles") }
                 .tag(SettingsTab.agents)
-            ConnectionSettings()
-                .tabItem { Label("Connection", systemImage: "network") }
-                .tag(SettingsTab.connection)
+            YourListSettings()
+                .tabItem { Label("Your List", systemImage: "checklist") }
+                .tag(SettingsTab.list)
         }
         .padding(20)
-        .frame(width: 580, height: 560)
+        .frame(width: 580, height: 710)
         .onDisappear { state.clearMessage() }
     }
 }
@@ -190,7 +190,7 @@ private struct AgentSettings: View {
                     AgentRow(agent: agent)
                 }
             } footer: {
-                Text("Each agent runs `todo mcp`, which follows the connection mode, so switching to a remote server needs no change here. Restart an agent after turning it on.")
+                Text("Each agent runs `todo mcp`, which follows the Your List setting, so moving your list needs no change here. Restart an agent after turning it on.")
                     .foregroundStyle(.secondary)
             }
             ResultLine()
@@ -224,92 +224,5 @@ struct AgentRow: View {
         if let p = agent.problem { return p }
         if !agent.installed && !agent.configured { return "Not installed" }
         return agent.configPath
-    }
-}
-
-private struct ConnectionSettings: View {
-    @Environment(AppState.self) private var state
-    @State private var remote = false
-    @State private var url = ""
-    @State private var token = ""
-    @State private var test: (ok: Bool, text: String)?
-    @State private var testing = false
-
-    var body: some View {
-        Form {
-            Section {
-                Picker("Server", selection: $remote) {
-                    Text("Local: this Mac runs it").tag(false)
-                    Text("Remote: a shared server").tag(true)
-                }
-                .pickerStyle(.radioGroup)
-            } footer: {
-                Text("Agents and the todo command follow this setting on their next request.")
-                    .foregroundStyle(.secondary)
-            }
-
-            if remote {
-                Section("Remote server") {
-                    TextField("URL", text: $url, prompt: Text("https://todo.example.com"))
-                    SecureField("Token", text: $token, prompt: Text(hasSavedToken ? "Saved (leave empty to keep)" : "Access token"))
-                    HStack {
-                        Button("Test Connection") { Task { await runTest() } }
-                            .disabled(url.isEmpty || testing)
-                        if testing { ProgressView().controlSize(.small) }
-                        if let test {
-                            Label(test.text, systemImage: test.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                .foregroundStyle(test.ok ? Theme.link : Theme.needs)
-                                .lineLimit(3)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    HStack {
-                        Spacer()
-                        Button("Use This Server") {
-                            Task {
-                                if await state.useRemote(url: url, token: token) { token = "" }
-                            }
-                        }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(url.isEmpty || !hasToken || state.busy)
-                    }
-                }
-            } else if !state.isLocal {
-                HStack {
-                    Spacer()
-                    Button("Use Local Server") { Task { await state.useLocal() } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(state.busy)
-                }
-            }
-            ResultLine()
-        }
-        .formStyle(.grouped)
-        .onAppear(perform: load)
-        .onChange(of: url) { test = nil }
-        .onChange(of: token) { test = nil }
-    }
-
-    private var hasSavedToken: Bool { !state.isLocal }
-
-    private func load() {
-        remote = !state.isLocal
-        if remote, let u = state.status?.serverUrl { url = u }
-    }
-
-    /// A token typed here, or one saved from an earlier remote setup.
-    private var hasToken: Bool { !token.isEmpty || hasSavedToken }
-
-    private func runTest() async {
-        guard hasToken else {
-            test = (false, "Enter the server's access token.")
-            return
-        }
-        testing = true
-        defer { testing = false }
-        switch await state.testRemote(url: url, token: token) {
-        case .success(let text): test = (true, text)
-        case .failure(let error): test = (false, error.localizedDescription)
-        }
     }
 }

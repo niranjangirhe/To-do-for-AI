@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import TodoCore
 import WebKit
 
 /// The install and its server, for the menus and Settings: the result of `todo status --json`, refreshed on a
@@ -58,6 +59,7 @@ final class AppState {
     }
 
     func refresh() async {
+        guard !switching else { return }  // the server is away for a moment
         service = ServerService.state
         let began = Date()
         do {
@@ -213,12 +215,61 @@ final class AppState {
         }
     }
 
-    // MARK: Connection
+    // MARK: Where the list is kept
 
-    func useLocal() async {
+    /// True while the server moves to another list; status checks and the
+    /// list window wait until it is done.
+    @ObservationIgnored private var switching = false
+
+    var place: ListPlace { status?.place ?? .thisMac }
+
+    /// Looks at a list without changing anything. No target: the one on
+    /// this Mac, or the saved online one.
+    func testDatabase(_ place: ListPlace, _ target: DatabaseTarget? = nil) async -> Result<DatabaseAnswer, DatabaseProblem> {
+        await database(["config", "test", "database", place == .online ? "online" : "local"], target)
+    }
+
+    /// Moves to the list on this Mac or to an online one. `todo` tests it
+    /// first, restarts the server, and goes back if the list doesn't open.
+    func useDatabase(_ place: ListPlace, _ target: DatabaseTarget? = nil) async -> Result<DatabaseAnswer, DatabaseProblem> {
+        busy = true
+        switching = true
         userStoppedAt = nil
-        await perform(["config", "set", "mode", "local"])
-        if lastError == nil { message = "Using the local server." }
+        message = nil
+        ListStore.shared.pause()
+        let result = await database(["config", "set", "database", place == .online ? "online" : "local"], target)
+        switching = false
+        await refresh()
+        ListStore.shared.resume()
+        busy = false
+        return result
+    }
+
+    /// Copies to-dos into the list in use, or only counts them.
+    func copyList(from place: ListPlace, _ target: DatabaseTarget? = nil, dryRun: Bool) async -> Result<DatabaseAnswer, DatabaseProblem> {
+        if !dryRun { busy = true }
+        let result = await database(["copy", "--from", place == .online ? "online" : "local"] + (dryRun ? ["--dry-run"] : []), target)
+        if !dryRun {
+            busy = false
+            if case .success = result {
+                ListStore.shared.pause()
+                ListStore.shared.resume()
+            }
+        }
+        return result
+    }
+
+    private func database(_ args: [String], _ target: DatabaseTarget?) async -> Result<DatabaseAnswer, DatabaseProblem> {
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        do {
+            let out = try await TodoCLI.run(args + (target == nil ? [] : ["--stdin"]) + ["--json"], input: target?.json)
+            return .success(try dec.decode(DatabaseAnswer.self, from: out))
+        } catch let f as TodoCLI.Failure {
+            return .failure((try? dec.decode(DatabaseProblem.self, from: f.output)) ?? DatabaseProblem(message: f.message))
+        } catch {
+            return .failure(DatabaseProblem(message: error.localizedDescription))
+        }
     }
 
     /// Checks a remote server without saving anything.

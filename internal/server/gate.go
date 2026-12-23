@@ -27,6 +27,7 @@ type Gate struct {
 	mu      sync.Mutex
 	h       http.Handler
 	problem string
+	detail  string
 	changed chan struct{} // closed on the next Ready or Fail
 }
 
@@ -35,8 +36,10 @@ func NewGate(opt Options) *Gate {
 	g := &Gate{opt: opt, changed: make(chan struct{})}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		_, problem, _ := g.state()
-		writeHealth(w, opt.Version, problem)
+		g.mu.Lock()
+		problem, detail := g.problem, g.detail
+		g.mu.Unlock()
+		writeHealth(w, opt.Version, problem, detail)
 	})
 	mux.Handle("POST /api/v1/admin/shutdown", auth.New(opt.Token).Require(false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if opt.Shutdown == nil {
@@ -55,16 +58,16 @@ func NewGate(opt Options) *Gate {
 }
 
 // Ready sends every request to h from now on.
-func (g *Gate) Ready(h http.Handler) { g.set(h, "") }
+func (g *Gate) Ready(h http.Handler) { g.set(h, "", "") }
 
-// Fail reports why the database can't be opened. It may be called again,
-// and followed by Ready.
-func (g *Gate) Fail(problem string) { g.set(nil, problem) }
+// Fail reports why the database can't be opened, with the technical message
+// if that says more. It may be called again, and followed by Ready.
+func (g *Gate) Fail(problem, detail string) { g.set(nil, problem, detail) }
 
-func (g *Gate) set(h http.Handler, problem string) {
+func (g *Gate) set(h http.Handler, problem, detail string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.h, g.problem = h, problem
+	g.h, g.problem, g.detail = h, problem, detail
 	close(g.changed)
 	g.changed = make(chan struct{})
 }
@@ -123,8 +126,8 @@ func unavailable(w http.ResponseWriter, r *http.Request, problem string) {
 
 func isAPI(path string) bool { return len(path) >= 5 && path[:5] == "/api/" }
 
-func writeHealth(w http.ResponseWriter, version, problem string) {
+func writeHealth(w http.ResponseWriter, version, problem, detail string) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(localserver.Health{
-		App: localserver.AppName, OK: true, Version: version, Schema: store.LatestVersion(), Problem: problem})
+		App: localserver.AppName, OK: true, Version: version, Schema: store.LatestVersion(), Problem: problem, ProblemDetail: detail})
 }

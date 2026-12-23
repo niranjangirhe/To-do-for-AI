@@ -73,6 +73,9 @@ final class ListStore {
     @ObservationIgnored let undoManager = UndoManager()
 
     @ObservationIgnored private var api: APIClient?
+    /// Which database the list on screen is in: the server's address stays
+    /// the same when it moves to another one.
+    @ObservationIgnored private var database: String?
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
@@ -157,8 +160,10 @@ final class ListStore {
         }
         do {
             let endpoint = try ConfigFile.endpoint(dataFolder: status.dataFolder)
-            if endpoint != api?.endpoint || phase == .stopped {
-                connect(endpoint)
+            if endpoint != api?.endpoint || status.database != database || phase == .stopped {
+                connect(endpoint, database: status.database)
+            } else if status.mode == "local", status.problem != nil, phase == .ready {
+                refresh()  // the online database went away
             } else if status.running ? ![.ready, .loading, .signedOut].contains(phase) : phase == .ready {
                 refresh()  // it answers again, or no longer does
             }
@@ -172,8 +177,20 @@ final class ListStore {
         if phase != .ready { phase = .problem(message) }
     }
 
-    private func connect(_ endpoint: Endpoint) {
-        let sameList = endpoint.baseURL == api?.endpoint.baseURL
+    /// The server is about to move to another list: let go of this one.
+    func pause() {
+        disconnect()
+        phase = .loading
+    }
+
+    /// After pause(): shows whichever list is in use now.
+    func resume() {
+        if api == nil { statusChanged(AppState.shared.status) }
+    }
+
+    private func connect(_ endpoint: Endpoint, database: String?) {
+        let sameList = endpoint.baseURL == api?.endpoint.baseURL && database == self.database
+        self.database = database
         disconnect()
         if !sameList {
             // Another list: nothing here belongs to it.

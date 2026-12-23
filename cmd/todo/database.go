@@ -18,13 +18,12 @@ import (
 // the private one on this computer. close also stops the private one.
 func openDatabase(ctx context.Context, home string, cfg *config.Config, log *slog.Logger) (db *store.DB, close func(), err error) {
 	if cfg.DatabaseURL != "" {
-		host, err := databaseHost(cfg)
-		if err != nil {
+		if _, err := databaseHost(cfg); err != nil {
 			return nil, nil, fmt.Errorf("database_url in %s: %w", config.Path(home), err)
 		}
 		db, err := store.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
-			return nil, nil, fmt.Errorf("can't open the online database at %s: %w", host, err)
+			return nil, nil, store.Explain(err, cfg.DatabaseURL)
 		}
 		return db, func() { db.Close() }, nil
 	}
@@ -67,9 +66,19 @@ func serveDatabase(ctx context.Context, home string, cfg *config.Config, gate *s
 			db, c, err := openDatabase(ctx, home, cfg, log)
 			if err == nil {
 				closeDB = c
+				opt.Problem = func() (string, string) {
+					p := db.Lost()
+					switch {
+					case p == nil:
+						return "", ""
+					case cfg.DatabaseURL == "":
+						return "The database on this computer doesn’t answer. Restart the server.", p.Detail
+					}
+					return p.Message, p.Detail
+				}
 				h, err := server.Handler(core.New(db), opt)
 				if err != nil {
-					gate.Fail(err.Error())
+					gate.Fail(err.Error(), "")
 					return
 				}
 				gate.Ready(h)
@@ -78,8 +87,12 @@ func serveDatabase(ctx context.Context, home string, cfg *config.Config, gate *s
 			if errors.Is(err, context.Canceled) {
 				return
 			}
-			log.Error("database", "err", err)
-			gate.Fail(err.Error())
+			detail := ""
+			if p := store.AsProblem(err); p != nil {
+				detail = p.Detail
+			}
+			log.Error("database", "err", err, "detail", detail)
+			gate.Fail(err.Error(), detail)
 			select {
 			case <-ctx.Done():
 				return
