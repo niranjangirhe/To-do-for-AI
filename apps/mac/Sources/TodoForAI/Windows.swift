@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TodoCore
 
 /// The app's windows. Managed with AppKit rather than SwiftUI `Window`
 /// scenes so none opens by itself at launch on macOS 14, and so the Dock
@@ -9,13 +10,11 @@ final class Windows: NSObject, NSWindowDelegate {
     static let shared = Windows()
 
     enum ID: Hashable {
-        case list, settings, setup, activity, item(String)
+        case list, activity, item(String)
 
         var frameName: String {
             switch self {
             case .list: "Window-list-2"  // 2: not the old web window's size
-            case .settings: "Window-settings"
-            case .setup: "Window-setup"
             case .activity: "Window-activity"
             case .item: "Window-item"
             }
@@ -24,11 +23,18 @@ final class Windows: NSObject, NSWindowDelegate {
 
     private var open: [ID: NSWindow] = [:]
 
-    func showList(selecting id: String? = nil) {
+    /// The main window with the page it was on, so that opening the app again
+    /// doesn't hide an unfinished setup.
+    func showMain() {
         show(.list, title: "To-do for AI", size: NSSize(width: 1200, height: 780), minSize: NSSize(width: 820, height: 480),
              style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) {
             MainView().environment(AppState.shared)
         }
+    }
+
+    func showList(selecting id: String? = nil) {
+        Pages.shared.showList()
+        showMain()
         if let id { ListStore.shared.reveal(id) }
     }
 
@@ -48,17 +54,19 @@ final class Windows: NSObject, NSWindowDelegate {
         }
     }
 
-    func showSettings(tab: SettingsTab? = nil) {
+    /// Settings, a page of the main window. `choosing` opens Your List with
+    /// that place chosen.
+    func showSettings(tab: SettingsTab? = nil, choosing place: ListPlace? = nil) {
         if let tab { AppState.shared.settingsTab = tab }
-        show(.settings, title: "To-do for AI Settings", size: NSSize(width: 580, height: 710)) {
-            SettingsView().environment(AppState.shared).tint(Theme.accent)
-        }
+        Pages.shared.listChoice = place
+        Pages.shared.showSettings()
+        showMain()
     }
 
+    /// First-run setup, a page of the main window.
     func showSetup() {
-        show(.setup, title: "Welcome to To-do for AI", size: NSSize(width: 560, height: 700)) {
-            SetupView().environment(AppState.shared).tint(Theme.accent)
-        }
+        Pages.shared.showSetup()
+        showMain()
     }
 
     func close(_ id: ID) { open[id]?.close() }
@@ -70,7 +78,7 @@ final class Windows: NSObject, NSWindowDelegate {
               let id = open.first(where: { $0.value === key })?.key else { return nil }
         switch id {
         case .item(let item): return item
-        case .list:
+        case .list where Pages.shared.page == .list:
             let store = ListStore.shared
             return store.phase == .ready ? store.selection.flatMap { store.row($0) == nil ? nil : $0 } : nil
         default: return nil
@@ -78,7 +86,7 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     func isKey(item id: String) -> Bool { open[.item(id)].map { $0 === NSApp.keyWindow || $0 === NSApp.mainWindow } ?? false }
-    var isListKey: Bool { NSApp.isActive && open[.list].map { $0 === NSApp.keyWindow } ?? false }
+    var isListKey: Bool { NSApp.isActive && Pages.shared.page == .list && open[.list].map { $0 === NSApp.keyWindow } ?? false }
     var list: NSWindow? { open[.list] }
 
     private func show<V: View>(_ id: ID, title: String, size: NSSize, minSize: NSSize? = nil,
@@ -132,7 +140,8 @@ final class Windows: NSObject, NSWindowDelegate {
 
     func usesListUndo(_ window: NSWindow) -> Bool {
         switch open.first(where: { $0.value === window })?.key {
-        case .list, .item: true
+        case .list: Pages.shared.page == .list
+        case .item: true
         default: false
         }
     }
@@ -142,7 +151,7 @@ final class Windows: NSObject, NSWindowDelegate {
               let id = open.first(where: { $0.value === w })?.key else { return }
         w.contentViewController = nil
         open[id] = nil
-        if id == .setup { UserDefaults.standard.set(true, forKey: SetupView.shownKey) }
+        if id == .list { Pages.shared.leaveSettings() }  // opens with the list next time
         if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
 }

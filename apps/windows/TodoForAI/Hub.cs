@@ -99,7 +99,7 @@ public sealed class Hub : IShell
             Store.ConnectTo(ServerConfig.Load(string.IsNullOrEmpty(s.DataFolder) ? ServerConfig.DefaultHome : s.DataFolder), list);
         }
         YourList.SetStatus(s?.List, state.Busy);
-        Main.SetServer(new ServerInfo(s != null, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem));
+        Main.SetServer(new ServerInfo(s != null, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem, s?.Place == ListPlace.Online));
         // It just came up: don't wait for the next attempt.
         var now = s?.Running == true;
         if (now && !running && Store.State != StoreState.Ready) _ = Store.RetryNow();
@@ -277,6 +277,12 @@ public sealed class Hub : IShell
     }
 
     public void ShowListSettings() => AppWindows.ShowSettings(SettingsTab.YourList);
+
+    public void UseOnlineList()
+    {
+        ShowListSettings();
+        YourList.Choose(ListPlace.Online);
+    }
 
     /// <summary>The web viewer, signed in with a one-time link.</summary>
     public async void OpenInBrowser(string? item = null)

@@ -5,7 +5,7 @@ The Windows app has these settings since 2026-12-23: Settings › Your list. The
 ## How it is built
 
 - `Core/YourListModel.cs` has everything the tab says and does, without WPF, so the app tests cover it (`YourListTests.cs`). `Core/ListPlace.cs` has the two places and their wording.
-- `YourListPage.xaml` is the tab. `MoveDialog.xaml` is the question before a switch, drawn over the settings window. Enter switches and Esc cancels.
+- `YourListPage.xaml` is the tab. The last step of `SetupWindow.xaml` shows the same page with `IsSetup`: no copying from other lists, and it only asks if the list in use has to-dos (`AskIfNeeded`). An empty list on this PC links to the tab with Online chosen. `MoveDialog.xaml` is the question before a switch, drawn over the settings or setup window. Enter switches and Esc cancels.
 - `AppState.cs` runs the commands below, one at a time. Status checks and the list window pause while it switches.
 - `Hub.cs` identifies the list by server address and database, because the address stays the same after a switch.
 - The server doesn't ask an online database by itself whether it is still there, so that one which sleeps when unused can sleep. The app asks when the settings or list window gets the focus.

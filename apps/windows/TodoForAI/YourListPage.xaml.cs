@@ -28,6 +28,19 @@ public partial class YourListPage : UserControl
         Unloaded += (_, _) => model.PropertyChanged -= Changed;
     }
 
+    /// <summary>As the last step of setup: without copying from other lists,
+    /// and a switch only asks when there is something to ask.</summary>
+    public bool IsSetup
+    {
+        get => isSetup;
+        set
+        {
+            isSetup = value;
+            PlacesTitle.Visibility = OfferArea.Visibility = CopyArea.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+    bool isSetup;
+
     /// <summary>A result can come below the edge of a small window.</summary>
     void Changed(object? sender, PropertyChangedEventArgs e)
     {
@@ -77,7 +90,7 @@ public partial class YourListPage : UserControl
     }
 
     void Test_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Test);
-    void Use_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Ask);
+    void Use_Click(object sender, RoutedEventArgs e) => Begin(sender, isSetup ? model.AskIfNeeded : model.Ask);
     void Copy_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Copy.Press);
 
     void Begin(object button, Func<Task> work)

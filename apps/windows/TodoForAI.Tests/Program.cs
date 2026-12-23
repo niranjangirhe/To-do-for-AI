@@ -23,6 +23,7 @@ public static class Program
         Run("xaml", () => { XamlTests.All(); return Task.CompletedTask; });
         Run("your list", YourListTests.All);
         Run("models, no server", ModelTests.WithoutServer);
+        Run("empty list", ModelTests.EmptyList);
         if (home != null) Run("server", () => ServerTests.All(home));
         else Console.WriteLine("(server tests skipped: pass -server <test data folder>)");
         Console.WriteLine();

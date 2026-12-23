@@ -113,7 +113,7 @@
                 <ContentControl Content="{Binding StatusNotice}" Focusable="False" />
             </Border>
 
-            <TextBlock Text="Where to keep your list" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+            <TextBlock x:Name="PlacesTitle" Text="Where to keep your list" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
             <Border Style="{StaticResource Group}" Padding="2">
                 <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Places}" IsEnabled="{Binding CanChoose}" Focusable="False"
                               AutomationProperties.Name="Where to keep your list">
@@ -173,9 +173,11 @@
             <Border Style="{StaticResource Group}" Visibility="{Binding HasMoved, Converter={StaticResource Show}}">
                 <ContentControl Content="{Binding Moved}" Focusable="False" />
             </Border>
-            <Border Style="{StaticResource Group}" Visibility="{Binding HasOffer, Converter={StaticResource Show}}">
-                <ContentControl Content="{Binding Offer}" Focusable="False" />
-            </Border>
+            <Grid x:Name="OfferArea">
+                <Border Style="{StaticResource Group}" Visibility="{Binding HasOffer, Converter={StaticResource Show}}">
+                    <ContentControl Content="{Binding Offer}" Focusable="False" />
+                </Border>
+            </Grid>
 
             <DockPanel LastChildFill="False" Margin="0,4,0,8" Visibility="{Binding ShowsThisPc, Converter={StaticResource Show}}">
                 <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" IsEnabled="{Binding IsFree}" />
@@ -187,6 +189,7 @@
                 <Button Style="{StaticResource StandardButton}" Content="Test connection" Click="Test_Click" IsEnabled="{Binding CanUseOnline}" />
                 <Button Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" Margin="8,0,0,0" IsEnabled="{Binding CanUseOnline}" />
             </StackPanel>
+            <Grid x:Name="CopyArea">
             <Expander Header="Advanced: copy to-dos from another list" DataContext="{Binding Copy}" d:DataContext="{d:DesignInstance core:CopyModel}"
                       IsExpanded="{Binding IsOpen, Mode=TwoWay}" HorizontalAlignment="Stretch" Expanded="Copy_Expanded">
                 <Expander.Style>
@@ -217,6 +220,7 @@
                             Click="Copy_Click" IsEnabled="{Binding CanPress}" Visibility="{Binding HasButton, Converter={StaticResource Show}}" />
                 </StackPanel>
             </Expander>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

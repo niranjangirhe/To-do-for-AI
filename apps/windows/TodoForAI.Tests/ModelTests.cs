@@ -11,10 +11,11 @@ sealed class FakeShell : IShell
 {
     public string? Clipboard;
     public bool ClipboardWorks = true;
-    public int Starts, Connections;
+    public int Starts, Connections, Onlines;
     public bool Copy(string text) { if (ClipboardWorks) Clipboard = text; return ClipboardWorks; }
     public void StartServer() => Starts++;
     public void ShowListSettings() => Connections++;
+    public void UseOnlineList() => Onlines++;
 }
 
 static class ModelTests
@@ -66,6 +67,53 @@ static class ModelTests
 
         store.ConnectTo(null);
         Same(m.Screen, Screen.Loading);
+        store.Close();
+    }
+
+    /// <summary>An empty list on this PC offers an online one; an online one
+    /// doesn't.</summary>
+    public static async Task EmptyList()
+    {
+        // Answers every request with an empty list.
+        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var address = $"http://127.0.0.1:{((System.Net.IPEndPoint)probe.LocalEndpoint).Port}";
+        probe.Stop();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add(address + "/");
+        server.Start();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    var c = await server.GetContextAsync();
+                    if (c.Request.Url!.AbsolutePath.EndsWith("/events"))
+                    {
+                        // Stays open, as the real one does.
+                        c.Response.SendChunked = true;
+                        await c.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(":\n\n"));
+                        await c.Response.OutputStream.FlushAsync();
+                        continue;
+                    }
+                    c.Response.Close(System.Text.Encoding.UTF8.GetBytes("""{"items":[],"projects":[],"author":{"type":"human","name":"Test"}}"""), false);
+                }
+            }
+            catch (System.Exception) { } // stopped
+        });
+        var store = new TodoStore();
+        var shell = new FakeShell();
+        var m = new MainModel(store, shell);
+        store.ConnectTo(new Endpoint(address, "x"));
+        await Until(() => m.Screen == Screen.Empty);
+        Check(!m.HasStateLink, "where the list is isn't known yet");
+        m.SetServer(new ServerInfo(true, true, false, false, null));
+        Same(m.StateLink, "Use an online list…");
+        m.StateLinkAction();
+        Check(shell.Onlines == 1 && shell.Connections == 0);
+        m.SetServer(new ServerInfo(true, true, false, false, null, IsOnline: true));
+        Check(m.Screen == Screen.Empty && !m.HasStateLink);
         store.Close();
     }
 }

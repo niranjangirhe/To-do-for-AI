@@ -107,7 +107,7 @@ enum StatusMenu {
         if state.service == .needsApproval { menu.addItem(Item("Allow in Login Items…") { state.allowInLoginItems() }) }
         menu.addItem(.separator())
         if full {
-            menu.addItem(Item("Open To-do for AI", key: "o") { Windows.shared.showList() })
+            menu.addItem(Item("Open To-do for AI", key: "o") { Windows.shared.showMain() })
             menu.addItem(Item("Quick Add…") { QuickAdd.shared.show() })
             menu.addItem(.separator())
         }
@@ -231,7 +231,7 @@ private struct MenuPanel: View {
 
     private var commands: [Command] {
         [
-            Command(title: "Open To-do for AI", keys: "⌘O", shortcut: .init("o")) { StatusItem.shared.close(); Windows.shared.showList() },
+            Command(title: "Open To-do for AI", keys: "⌘O", shortcut: .init("o")) { StatusItem.shared.close(); Windows.shared.showMain() },
             Command(title: "Quick Add", keys: HotKey.shared.active?.label ?? "", shortcut: nil) { StatusItem.shared.close(); QuickAdd.shared.show() },
             Command(title: "Agents and Server", keys: "", shortcut: nil) { showServerMenu() },
             Command(title: "Settings", keys: "⌘,", shortcut: .init(",")) { StatusItem.shared.close(); Windows.shared.showSettings() },

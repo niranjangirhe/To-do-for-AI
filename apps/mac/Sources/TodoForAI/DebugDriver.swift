@@ -20,6 +20,7 @@ import TodoCore
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
 ///     filter group <needs|running|ready|done|->   filter project <id|none|->
+///     reopen                       as when the app is opened again from the Finder
 ///     panel | quickadd | reply <id> <text>
 @MainActor
 final class DebugDriver {
@@ -157,18 +158,19 @@ final class DebugDriver {
             try? await Task.sleep(for: .milliseconds(500))
             return "ok"
         case "panel": StatusItem.shared.show(); return "ok"
+        case "reopen": return "\(NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: true) ?? true)"
         case "quickadd": QuickAdd.shared.show(); return "ok"
         case "reply": return "\(await ListStore.shared.answer(a[1], a[2...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
-            return "phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
+            return "page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
         default: return "unknown command"
         }
     }
 
     private func press(_ code: UInt16, _ chars: String, _ mods: NSEvent.ModifierFlags) {
         for t in [NSEvent.EventType.keyDown, .keyUp] {
-            guard let w = NSApp.keyWindow,
+            guard let w = NSApp.keyWindow ?? Windows.shared.list,  // also while another app is in front
                   let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: w.windowNumber, context: nil, characters: chars,
                                            charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) else { continue }

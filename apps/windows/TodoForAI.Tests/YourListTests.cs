@@ -65,6 +65,7 @@ static class YourListTests
         Status();
         await SwitchAndBring();
         await SwitchOnly();
+        await InSetup();
         await Failures();
         await CopyFailsAfterSwitch();
         await ChangeSaved();
@@ -224,6 +225,58 @@ static class YourListTests
         Same(f.Take(), "use ThisPc");
         Same(m.Moved!.Text, "Switched. Nothing was copied.");
         Same(m.Current, ListPlace.ThisPc);
+    }
+
+    static async Task InSetup()
+    {
+        // Nothing to leave behind: switches without a question.
+        var f = new FakeLists();
+        var m = f.Open();
+        m.Choose(ListPlace.Online);
+        m.Target.Address = Address;
+        f.Answers["test Online"] = new(true, Items: 12);
+        await m.AskIfNeeded();
+        Same(f.Take(), "test Online, count Online, use Online");
+        Check(!m.HasQuestion && m.HasMoved && m.Current == ListPlace.Online);
+        Same(m.Moved!.Text, "This list already has 12 to-dos.");
+
+        // A connection that fails keeps what was typed.
+        f = new FakeLists();
+        m = f.Open();
+        m.Choose(ListPlace.Online);
+        m.Target.Address = Address;
+        m.Target.Password = "x";
+        f.Answers["test Online"] = new(false, Message: "It doesn’t answer.");
+        await m.AskIfNeeded();
+        Same(f.Take(), "test Online");
+        Check(m.HasResult && m.Target.Address == Address && m.Target.Password == "x" && m.Current == ListPlace.ThisPc);
+        f.Answers.Clear();
+        f.Answers["use Online"] = new(false, Message: "It stopped.");
+        await m.AskIfNeeded();
+        Check(m.Result!.Text == "It stopped." && !m.HasMoved && m.Current == ListPlace.ThisPc);
+        f.Answers.Clear();
+        await m.AskIfNeeded();
+        Same(m.Moved!.Text, "This is a new list, with no to-dos yet.");
+
+        // To-dos here, all there already, or unreadable: asks.
+        foreach (var count in new DatabaseAnswer[] { new(true, Items: 2), new(true, Skipped: 2), new(false, Message: "no") })
+        {
+            f = new FakeLists();
+            m = f.Open();
+            m.Choose(ListPlace.Online);
+            m.Target.Address = Address;
+            f.Answers["count Online"] = count;
+            await m.AskIfNeeded();
+            Check(m.HasQuestion && m.Current == ListPlace.ThisPc);
+        }
+
+        // Settings and setup are both open: closing one keeps the other's.
+        m.Cancel();
+        m.Opened();
+        m.Closed();
+        Same(m.Target.Address, Address);
+        m.Closed();
+        Check(m.Target.IsEmpty);
     }
 
     static async Task Failures()

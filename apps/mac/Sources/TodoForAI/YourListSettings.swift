@@ -7,16 +7,10 @@ struct YourListSettings: View {
     @Environment(AppState.self) private var state
     @State private var choice: ListPlace = .thisMac
     @State private var changing = false  // the saved online address
-    @State private var target = DatabaseTarget()
-    @State private var working = false
-    @State private var result: Outcome?
-    @State private var confirm: Move?
+    @State private var mover = ListMover()
     /// To-dos in the other list, offered when the one in use is empty.
     @State private var offer: Int?
     @State private var showCopy = false
-    /// How the last move went; stays until something else is chosen.
-    @State private var moved: Outcome?
-    @State private var copying = false
 
     private var current: ListPlace { state.place }
 
@@ -28,14 +22,14 @@ struct YourListSettings: View {
                     PlaceRow(place: place, selected: choice == place, inUse: state.status != nil && current == place) { choice = place }
                 }
             }
-            .disabled(working)
+            .disabled(mover.working)
 
             switch choice {
             case .thisMac: if current != .thisMac { moveToThisMac }
             case .online: if current == .online && !changing { saved } else { online }
             }
 
-            if choice == current { movedLine }
+            if choice == current { MovedLine(mover: mover) }
             if let offer, offer > 0, choice == current, !showCopy {
                 Section {
                     LabeledContent("This list is empty. \(otherName) has \(Wording.toDos(offer)).") {
@@ -50,17 +44,18 @@ struct YourListSettings: View {
         }
         .formStyle(.grouped)
         .onAppear {
-            choice = current
-            target.address = state.status?.onlineAddress ?? ""
+            choice = Pages.shared.listChoice ?? current
+            Pages.shared.listChoice = nil
+            mover.target.address = state.status?.onlineAddress ?? ""
         }
         .task(id: current) { await lookForOther() }
         .onChange(of: current) { choice = current }
         .onChange(of: choice) {
-            result = nil
-            if choice != current { moved = nil }
+            mover.result = nil
+            if choice != current { mover.moved = nil }
         }
-        .onChange(of: target) { result = nil }
-        .sheet(item: $confirm) { move in
+        .onChange(of: mover.target) { mover.result = nil }
+        .sheet(item: $mover.confirm) { move in
             ConfirmMove(move: move, from: current) { bring in Task { await go(move, bring: bring) } }
         }
     }
@@ -72,10 +67,10 @@ struct YourListSettings: View {
             outcome
             HStack {
                 Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Use This List…") { Task { await ask(.thisMac) } }
+                if mover.working { ProgressView().controlSize(.small) }
+                Button("Use This List…") { Task { await mover.ask(.thisMac) } }
                     .prominentButton()
-                    .disabled(working || state.busy)
+                    .disabled(mover.working || state.busy)
             }
         }
     }
@@ -84,7 +79,7 @@ struct YourListSettings: View {
         Section {
             LabeledContent("Address and password are saved on this Mac.") {
                 Button("Change…") {
-                    target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
+                    mover.target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
                     changing = true
                 }
             }
@@ -97,118 +92,38 @@ struct YourListSettings: View {
 
     private var online: some View {
         Section("Your online database") {
-            TargetFields(target: $target, savedAddress: state.status?.onlineAddress)
+            TargetFields(target: $mover.target, savedAddress: state.status?.onlineAddress)
             outcome
             HStack {
                 if changing { Button("Cancel") { changing = false } }
                 Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Test Connection") { Task { _ = await test(.online) } }
-                Button("Use This List…") { Task { await ask(.online) } }.prominentButton()
+                if mover.working { ProgressView().controlSize(.small) }
+                Button("Test Connection") { Task { _ = await mover.test(.online) } }
+                Button("Use This List…") { Task { await mover.ask(.online) } }.prominentButton()
             }
-            .disabled(working || state.busy || target.isEmpty)
+            .disabled(mover.working || state.busy || mover.target.isEmpty)
         }
     }
 
     @ViewBuilder private var outcome: some View {
-        if let result { OutcomeLine(outcome: result) }
+        if let result = mover.result { OutcomeLine(outcome: result) }
     }
 
-    @ViewBuilder private var movedLine: some View {
-        if copying {
-            Section { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Copying your to-dos…") } }
-        } else if let moved {
-            Section {
-                switch moved {
-                case .good(let text):
-                    Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Theme.link)
-                case .bad(let p):
-                    HStack(alignment: .firstTextBaseline) {
-                        Label("The list was switched, but your to-dos weren’t copied. They are safe in \(otherPhrase). \(p.message)",
-                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.needs)
-                        Spacer(minLength: 8)
-                        if let d = p.detail, !d.isEmpty { DetailsButton(text: d) }
-                        Button("Try Again") { Task { await copyAlong() } }.disabled(state.busy)
-                    }
-                }
-            }
-        }
-    }
-
-    private var otherPhrase: String { current == .online ? "the list on this Mac" : "your online list" }
     private var otherName: String { current == .online ? "The list on this Mac" : "Your online list" }
 
     // MARK: Actions
 
-    /// Tests a place and says how it went. Returns the number of to-dos
-    /// there, or nil if it can't be used.
-    private func test(_ place: ListPlace) async -> Move? {
-        working = true
-        defer { working = false }
-        switch await state.testDatabase(place, place == .online ? target : nil) {
-        case .success(let a):
-            let n = a.items ?? 0
-            if place == .online {
-                result = .good(n == 0 ? "Connected. This database has no to-dos yet." : "Connected. This database already has \(Wording.toDos(n)).")
-            }
-            return Move(to: place, items: n, provider: a.provider)
-        case .failure(let p):
-            result = .bad(p)
-            return nil
-        }
-    }
-
-    private func ask(_ place: ListPlace) async {
-        moved = nil
-        // The same place with another address: nothing comes along.
-        guard place != current else {
-            confirm = await test(place)
-            return
-        }
-        // One after the other: both may start the database on this Mac.
-        guard var move = await test(place) else { return }
-        working = true
-        move.new = await state.countNew(for: place, place == .online ? target : nil)
-        working = false
-        confirm = move
-    }
-
     private func go(_ move: Move, bring: Bool) async {
-        working = true
-        moved = nil
-        defer { working = false }
-        switch await state.useDatabase(move.to, move.to == .online ? target : nil) {
-        case .success:
-            target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
-            changing = false
-            result = nil
-            if bring {
-                await copyAlong()
-            } else {
-                moved = .good("Switched. Nothing was copied.")
-                await lookForOther(isEmpty: move.items == 0)
-            }
-        case .failure(let p):
-            result = .bad(p)
-        }
-    }
-
-    /// After a move: brings the to-dos that the list in use doesn't have yet.
-    private func copyAlong() async {
-        guard let from = CopySection.other(state) else { return }
-        copying = true
-        defer { copying = false }
         offer = nil
-        switch await state.copyList(from: from, dryRun: false) {
-        case .success(let a): moved = .good("Switched, and copied \(Wording.toDos(a.items ?? 0)).")
-        case .failure(let p): moved = .bad(p)
-        }
+        guard await mover.go(move, bring: bring) else { return }
+        changing = false
+        if !bring { await lookForOther(isEmpty: move.items == 0) }
     }
 
     /// Is the list in use empty while the other one has to-dos?
     private func lookForOther(isEmpty: Bool? = nil) async {
         offer = nil
-        guard isEmpty ?? ListStore.shared.isEmpty, let from = CopySection.other(state) else { return }
+        guard isEmpty ?? ListStore.shared.isEmpty, let from = ListMover.other(state) else { return }
         if case .success(let a) = await state.copyList(from: from, dryRun: true) { offer = a.items }
     }
 }
@@ -224,14 +139,36 @@ struct Move: Identifiable {
     var id: String { to.rawValue }
 }
 
-private enum Outcome {
-    case good(String)
-    case bad(DatabaseProblem)
+/// How the last move went, with another try at the copy if that failed.
+struct MovedLine: View {
+    @Environment(AppState.self) private var state
+    let mover: ListMover
+
+    var body: some View {
+        if mover.copying {
+            Section { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Copying your to-dos…") } }
+        } else if let moved = mover.moved {
+            Section {
+                switch moved {
+                case .good(let text):
+                    Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Theme.link)
+                case .bad(let p):
+                    HStack(alignment: .firstTextBaseline) {
+                        Label("The list was switched, but your to-dos weren’t copied. They are safe in \(state.place == .online ? "the list on this Mac" : "your online list"). \(p.message)",
+                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.needs)
+                        Spacer(minLength: 8)
+                        if let d = p.detail, !d.isEmpty { DetailsButton(text: d) }
+                        Button("Try Again") { Task { await mover.copyAlong() } }.disabled(state.busy)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// How a test went. The technical message stays behind Details.
-private struct OutcomeLine: View {
-    let outcome: Outcome
+struct OutcomeLine: View {
+    let outcome: ListMover.Outcome
     @State private var showDetail = false
 
     var body: some View {
@@ -270,7 +207,7 @@ private struct DetailsButton: View {
 }
 
 /// One sentence on where the list is now, and whether it works.
-private struct StatusRow: View {
+struct StatusRow: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -333,7 +270,7 @@ private extension View {
     func rowButton() -> some View { buttonStyle(RowButtonStyle()).padding(-10) }
 }
 
-private struct PlaceRow: View {
+struct PlaceRow: View {
     let place: ListPlace
     let selected: Bool
     let inUse: Bool
@@ -359,7 +296,7 @@ private struct PlaceRow: View {
 }
 
 /// The address of an online database, pasted whole or in parts.
-private struct TargetFields: View {
+struct TargetFields: View {
     @Binding var target: DatabaseTarget
     let savedAddress: String?
 
@@ -391,7 +328,7 @@ private struct TargetFields: View {
 
 /// Says what a move does before it happens, and asks whether the to-dos
 /// that the other list doesn't have should come along.
-private struct ConfirmMove: View {
+struct ConfirmMove: View {
     let move: Move
     let from: ListPlace
     let go: (_ bring: Bool) -> Void
@@ -515,15 +452,6 @@ private struct CopySection: View {
     @State private var problem: DatabaseProblem?
     @State private var working = false
 
-    /// The user's list that isn't in use: on this Mac, or online if one was
-    /// used before.
-    static func other(_ state: AppState) -> ListPlace? {
-        switch state.place {
-        case .online: .thisMac
-        case .thisMac: state.status?.onlineAddress == nil ? nil : .online
-        }
-    }
-
     var body: some View {
         Section {
             // Not a DisclosureGroup: in a form only its small arrow can be clicked.
@@ -545,7 +473,7 @@ private struct CopySection: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Picker("Copy from", selection: $source) {
-                    if let o = Self.other(state) {
+                    if let o = ListMover.other(state) {
                         Text(o == .thisMac ? "The list on this Mac" : "Your online list").tag(Source.mine)
                     }
                     Text("Another online database").tag(Source.another)
@@ -573,7 +501,7 @@ private struct CopySection: View {
             }
         }
         .task(id: Key(isOpen: isOpen, source: source, place: state.place)) {
-            if Self.other(state) == nil { source = .another }
+            if ListMover.other(state) == nil { source = .another }
             clear()
             if isOpen, source == .mine { await run(dryRun: true) }
         }
@@ -616,7 +544,7 @@ private struct CopySection: View {
     private func clear() { count = nil; done = nil; problem = nil }
 
     private func run(dryRun: Bool) async {
-        let from: ListPlace = source == .another ? .online : Self.other(state) ?? .online
+        let from: ListPlace = source == .another ? .online : ListMover.other(state) ?? .online
         working = true
         defer { working = false }
         let result = await state.copyList(from: from, source == .another ? target : nil, dryRun: dryRun)

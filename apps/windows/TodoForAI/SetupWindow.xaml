@@ -3,28 +3,39 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TodoForAI"
         Title="Welcome to To-do for AI" Icon="AppIcon.ico"
-        Width="580" SizeToContent="Height" ResizeMode="NoResize"
+        Width="680" Height="740" MinWidth="540" MinHeight="460"
+        PreviewKeyDown="Window_PreviewKeyDown"
         WindowStartupLocation="CenterScreen">
-    <StackPanel Margin="24">
-        <TextBlock x:Name="Heading" Text="Set up To-do for AI" FontSize="22" FontWeight="SemiBold" />
-        <TextBlock Margin="0,6,0,18" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
-                   Text="A to-do list you share with your AI agents. Each item keeps the context needed to pick the work up later, in any agent." />
+    <Grid>
+    <DockPanel Margin="24">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="Intro" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
 
-        <StackPanel x:Name="Steps" />
-
-        <TextBlock Text="Agents" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
-        <local:AgentList Margin="4,0,0,0" />
-
-        <local:ResultLine />
-
-        <DockPanel Margin="0,18,0,0" LastChildFill="False">
-            <Button DockPanel.Dock="Left" Style="{StaticResource StandardButton}" Content="Open list" Click="OpenList_Click" />
-            <Button x:Name="SetUpButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Set up" MinWidth="90" Margin="8,0,0,0"
-                    IsDefault="True" Click="SetUp_Click" />
-            <Button x:Name="LaterButton" DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Later" IsCancel="True"
-                    Click="Close_Click" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0" LastChildFill="False">
+            <Button x:Name="BackButton" DockPanel.Dock="Left" Style="{StaticResource StandardButton}" Content="Back" MinWidth="90" Click="Back_Click" />
+            <Button x:Name="NextButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinWidth="90" Margin="8,0,0,0" Click="Next_Click" />
+            <Button x:Name="SkipButton" DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Skip for now" Click="Skip_Click" />
             <ProgressBar x:Name="Working" DockPanel.Dock="Right" IsIndeterminate="True" Width="60" Height="4"
                          Margin="0,0,12,0" Visibility="Collapsed" />
         </DockPanel>
-    </StackPanel>
+
+        <Grid>
+            <!-- 1: this computer and its agents -->
+            <ScrollViewer x:Name="ComputerStep" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel>
+                    <StackPanel x:Name="Steps" />
+                    <TextBlock Text="Agents" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
+                    <local:AgentList Margin="4,0,0,0" />
+                    <local:ResultLine />
+                </StackPanel>
+            </ScrollViewer>
+            <!-- 2: where the list is kept, as in Settings -->
+            <local:YourListPage x:Name="ListStep" IsSetup="True" Margin="-16,0" Visibility="Collapsed" />
+        </Grid>
+    </DockPanel>
+    <!-- The question before a switch lies over the whole window. -->
+    <local:MoveDialog x:Name="Question" />
+    </Grid>
 </Window>

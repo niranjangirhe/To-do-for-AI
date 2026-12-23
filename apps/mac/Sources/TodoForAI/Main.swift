@@ -33,8 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StatusItem.shared.install()
         HotKey.shared.start()
         let firstLaunch = !UserDefaults.standard.bool(forKey: SetupView.shownKey) && !Instance.isSideBySide
-        if args.contains("--show-setup") || firstLaunch { Windows.shared.showSetup() }
         if args.contains("--show-list") { Windows.shared.showList() }
+        if args.contains("--show-setup") || firstLaunch { Windows.shared.showSetup() }
         if args.contains("--show-settings") { Windows.shared.showSettings() }
         if args.contains("--quick-add") { QuickAdd.shared.show() }
         #if DEBUG
@@ -42,9 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// Opening the app again (Finder, Spotlight) while it runs shows the list.
+    /// Opening the app again (Finder, Spotlight) while it runs shows its window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        Windows.shared.showList()
+        Windows.shared.showMain()
         return false
     }
 

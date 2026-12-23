@@ -19,9 +19,9 @@ The approved look is in `docs/UI-DESIGN.md`. In short:
 
 **Quick Add** (⌃⌥Space from any app, changeable or off in Settings) and **notifications** (only when an agent asks something; you can reply in the notification; off switch in Settings).
 
-**First run:** one screen: *"To-do for AI is set up"* with a check per step (data folder, server running, agents connected, `todo` command installed), and a button to open the list. Each step that needs a permission asks there, not by surprise later.
+**First run:** a page of the main window, in two steps. First *"To-do for AI is set up"* with a check per step (data folder, server running, agents connected, `todo` command installed, notifications). Then *where your list should be kept*: on this Mac (one click), or online, with the connection fields right there. It switches at once if the list in use is empty, and otherwise asks whether to bring its to-dos along. Until this is finished, setup comes back at the next launch. An empty list on this Mac also offers "Use an Online List…". Each step that needs a permission asks there, not by surprise later.
 
-**Settings:** Your List (on this Mac, or in an online database), Agents (on/off per agent), Start at login, Command-line tool (installed at …), Uninstall….
+**Settings:** a page of the main window, with Back to where you were (`Pages.swift`). Your List (on this Mac, or in an online database), Agents (on/off per agent), Start at login, Command-line tool (installed at …), Uninstall….
 
 ---
 

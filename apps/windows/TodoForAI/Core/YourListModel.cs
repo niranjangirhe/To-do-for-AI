@@ -90,6 +90,7 @@ public sealed class MoveQuestion : Observable
         (From, To, this.items) = (from, to, items);
         this.count = count is { Ok: true } ? count.Items : 0;
         skipped = count is { Ok: true } ? count.Skipped : 0;
+        LeavesNothing = count is { Ok: true, Items: 0, Skipped: 0 };
         // Chosen beforehand for a list that is new or already shares to-dos
         // with this one, but not for an unrelated one.
         bring = this.count > 0 && (items == 0 || skipped > 0);
@@ -104,7 +105,10 @@ public sealed class MoveQuestion : Observable
 
     public ListPlace From { get; }
     public ListPlace To { get; }
+    public int Items => items;
     public bool ListWasEmpty => items == 0;
+    /// <summary>The list in use was read, and has no to-dos at all.</summary>
+    public bool LeavesNothing { get; }
 
     public string Heading => To switch
     {
@@ -147,7 +151,9 @@ public sealed class YourListModel : Observable
     readonly IListWork work;
     readonly Func<bool> listIsEmpty;
     ListStatus? status;
-    bool busy, changing, opened;
+    bool busy, changing;
+    /// <summary>How many windows show this: Settings, and setup.</summary>
+    int opened;
     string working = "";
     ListPlace choice;
     Notice? result, moved, offer;
@@ -341,7 +347,8 @@ public sealed class YourListModel : Observable
     /// <summary>The window was closed: typed passwords don't stay around.</summary>
     public void Closed()
     {
-        opened = false;
+        opened = Math.Max(0, opened - 1);
+        if (opened > 0) return; // the other window goes on
         if (IsWorking) return; // Done() does it
         Moved = null;
         Reset();
@@ -351,7 +358,7 @@ public sealed class YourListModel : Observable
     void Done()
     {
         Working = "";
-        if (!opened) Reset();
+        if (opened == 0) Reset();
     }
 
     void Reset()
@@ -368,7 +375,7 @@ public sealed class YourListModel : Observable
     /// <summary>The window was opened.</summary>
     public void Opened()
     {
-        opened = true;
+        opened++;
         if (IsKnown && !IsWorking) _ = LookForOther(listIsEmpty());
     }
 
@@ -406,14 +413,31 @@ public sealed class YourListModel : Observable
 
     /// <summary>"Use this list…": tests it, counts what could come along, and
     /// asks.</summary>
-    public async Task Ask()
+    public async Task Ask() => Question = await Prepare() ?? Question;
+
+    /// <summary>For setup: asks only if the list in use has to-dos, or can't
+    /// be read, so that none are left behind silently.</summary>
+    public async Task AskIfNeeded()
     {
-        if (!IsFree || Question != null) return;
+        if (await Prepare() is not { } q) return;
+        if (!q.LeavesNothing)
+        {
+            Question = q;
+            return;
+        }
+        await Go(q);
+        if (Current == q.To && Moved is { IsGood: true })
+            Moved = new Notice(true, q.ListWasEmpty ? "This is a new list, with no to-dos yet." : $"This list already has {ListPlaces.ToDos(q.Items)}.");
+    }
+
+    async Task<MoveQuestion?> Prepare()
+    {
+        if (!IsFree || Question != null) return null;
         var (from, to) = (Current, choice);
         Moved = null;
         try
         {
-            if (await Test(to) is not { } a) return;
+            if (await Test(to) is not { } a) return null;
             DatabaseAnswer? count = null;
             // One after the other: both may start the database on this PC.
             if (to != from)
@@ -423,7 +447,7 @@ public sealed class YourListModel : Observable
             }
             // The list was changed elsewhere meanwhile: what the question
             // would say isn't true any more.
-            if (from == Current && to == choice) Question = new MoveQuestion(from, to, a.Items, count);
+            return from == Current && to == choice ? new MoveQuestion(from, to, a.Items, count) : null;
         }
         finally { Done(); }
     }
@@ -434,6 +458,12 @@ public sealed class YourListModel : Observable
     {
         if (Question is not { } q || !IsFree) return;
         Question = null;
+        await Go(q);
+    }
+
+    async Task Go(MoveQuestion q)
+    {
+        if (!IsFree) return;
         Offer = null;
         Working = "Switching…";
         try

@@ -125,7 +125,7 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 
 By default on your own computer: the app runs a small private Postgres database in its data folder (`postgres/`). There is nothing to set up, it works offline, and only programs on your computer can reach it.
 
-Choose where it is in the app, in **Settings › Your List** (**Your list** on Windows):
+Setup asks where to keep it. You can change that later in **Settings › Your List** (**Your list** on Windows):
 
 - **Only on this Mac** or **this PC**: the default.
 - **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**. The app asks whether to bring your to-dos along.
@@ -162,7 +162,7 @@ Without the app, `todo uninstall` does the same from a terminal (`--delete-data`
 
 ### The Windows app
 
-Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It installs for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents. The installer isn't signed yet, so Windows shows "Windows protected your PC" the first time: choose **More info › Run anyway**.
+Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It installs for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list. The installer isn't signed yet, so Windows shows "Windows protected your PC" the first time: choose **More info › Run anyway**.
 
 The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\todo-for-ai`.
 

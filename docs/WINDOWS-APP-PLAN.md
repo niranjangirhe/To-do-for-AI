@@ -34,7 +34,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
 
 **List window:** native, as drawn in [UI-DESIGN.md](UI-DESIGN.md) (§6 below). Until 0.2 it was the web viewer in a WebView2 control; "Open in browser" still opens that viewer.
 
-**First run, Settings, Quick Add, Uninstall:** same screens and the same rules as the Mac app (MAC-APP-PLAN §1 and steps 5-6). Changes to agent configs wait for the "Set up" click.
+**First run, Settings, Quick Add, Uninstall:** same screens and the same rules as the Mac app (MAC-APP-PLAN §1 and steps 5-6). Changes to agent configs wait for the "Set up" click. Setup and Settings stay windows of their own here. Setup's second step asks where the list is kept, as on the Mac; closing the window at any point counts as seen.
 
 **Launch arguments:** `--show-list`, `--show-setup`, `--show-settings`, `--quick-add`, `--check-for-updates`. Windows itself starts the app with `-ToastActivated` when a notification is used while it isn't running.
 

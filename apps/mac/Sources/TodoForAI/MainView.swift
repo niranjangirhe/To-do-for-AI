@@ -1,7 +1,7 @@
 import SwiftUI
 import TodoCore
 
-/// The list window: sidebar, list and the selected to-do.
+/// The main window: the list, with Settings and setup as its other pages.
 struct MainView: View {
     @Bindable private var store = ListStore.shared
     @Environment(AppState.self) private var state
@@ -9,16 +9,38 @@ struct MainView: View {
 
     var body: some View {
         Group {
+            switch Pages.shared.page {
+            case .list: list
+            case .settings: SettingsView()
+            case .setup: SetupView()
+            }
+        }
+        .overlay(alignment: .bottom) { ToastView() }
+        .sheet(item: Bindable(Sheets.shared).main) { SheetContent(request: $0) }
+        .tint(Theme.accent)
+    }
+
+    /// Sidebar, list and the selected to-do, or why there is no list.
+    private var list: some View {
+        Group {
             switch store.phase {
             case .loading:
                 ProgressView("Getting your to-dos…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.detailBackground)
+                    .overlay(alignment: .bottomLeading) { settings }
             case .ready where store.isEmpty:
                 StateScreen(symbol: "checklist", title: "No to-dos yet",
                             text: "Add one yourself, or tell an agent:\n“save this as a to-do for later.”") {
                     Button("New To-do") { Actions.newItem() }.prominentButton()
+                    if state.status != nil, state.place == .thisMac {
+                        Button("Use an Online List…") { Windows.shared.showSettings(tab: .list, choosing: .online) }
+                            .buttonStyle(.plain)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.link)
+                    }
                 }
+                .overlay(alignment: .bottomLeading) { settings }
             case .ready:
                 split
             case .stopped:
@@ -31,6 +53,7 @@ struct MainView: View {
                         Text(error).foregroundStyle(Theme.needs).multilineTextAlignment(.center).textSelection(.enabled)
                     }
                 }
+                .overlay(alignment: .bottomLeading) { settings }
             case .signedOut:
                 StateScreen(symbol: "lock", title: "Can’t sign in to your list",
                             text: "The server didn’t accept this app’s access token. Restart the server, then try again.") {
@@ -45,9 +68,18 @@ struct MainView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { ToastView() }
-        .sheet(item: Bindable(Sheets.shared).main) { SheetContent(request: $0) }
-        .tint(Theme.accent)
+    }
+
+    /// Where the sidebar has it, for the screens without one.
+    private var settings: some View {
+        Button { Windows.shared.showSettings() } label: {
+            Label("Settings", systemImage: "gearshape")
+                .foregroundStyle(Theme.secondary)
+                .padding(18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Settings (⌘,)")
     }
 
     private var tryAgain: some View { Button("Try Again") { store.retry() }.prominentButton() }

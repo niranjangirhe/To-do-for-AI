@@ -6,24 +6,43 @@ enum SettingsTab: Hashable {
 }
 
 /// Settings: server and command-line tool, agents, where the list is kept.
+/// A page of the main window that doesn't need the list, so it can also be
+/// reached when the list doesn't open.
 struct SettingsView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        @Bindable var state = state
-        TabView(selection: $state.settingsTab) {
-            GeneralSettings()
-                .tabItem { Label("General", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
-            AgentSettings()
-                .tabItem { Label("Agents", systemImage: "sparkles") }
-                .tag(SettingsTab.agents)
-            YourListSettings()
-                .tabItem { Label("Your List", systemImage: "checklist") }
-                .tag(SettingsTab.list)
+        NavigationSplitView {
+            List(selection: Binding(get: { Optional(state.settingsTab) }, set: { if let t = $0 { state.settingsTab = t } })) {
+                Label("General", systemImage: "gearshape").tag(SettingsTab.general)
+                Label("Agents", systemImage: "sparkles").tag(SettingsTab.agents)
+                Label("Your List", systemImage: "checklist").tag(SettingsTab.list)
+            }
+            .listStyle(.sidebar)
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 224, max: 300)
+        } detail: {
+            Group {
+                switch state.settingsTab {
+                case .general: GeneralSettings()
+                case .agents: AgentSettings()
+                case .list: YourListSettings()
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.detailBackground)
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { Pages.shared.leaveSettings() } label: { Label("Back", systemImage: "chevron.left") }
+                        .keyboardShortcut("[")
+                        .help("Back (⌘[)")
+                }
+            }
         }
-        .padding(20)
-        .frame(width: 580, height: 710)
+        .navigationSplitViewStyle(.balanced)
         .onDisappear { state.clearMessage() }
     }
 }

@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace TodoForAI.Core;
 
 /// <summary>What the app knows about the server from `todo status`.</summary>
-public sealed record ServerInfo(bool Known, bool Running, bool Busy, bool StoppedByUser, string? Problem);
+public sealed record ServerInfo(bool Known, bool Running, bool Busy, bool StoppedByUser, string? Problem, bool IsOnline = false);
 
 /// <summary>What only Windows can do, so the models stay testable.</summary>
 public interface IShell
@@ -17,6 +17,8 @@ public interface IShell
     bool Copy(string text);
     void StartServer();
     void ShowListSettings();
+    /// <summary>The same settings, with the online list chosen.</summary>
+    void UseOnlineList();
 }
 
 /// <summary>What fills the window when there is no list to show.</summary>
@@ -569,7 +571,8 @@ public sealed class MainModel : Observable
         var problem = FormModel.Sentence(store.Problem ?? "");
         (StateIcon, StateTitle, StateText, StateButton, StateLink) = now switch
         {
-            Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do", ""),
+            Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do",
+                server is { Known: true, IsOnline: false } ? "Use an online list…" : ""),
             Screen.Stopped => (Icon.Offline, "The list is stopped",
                 "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
             Screen.SignIn => (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "List settings"),
@@ -596,7 +599,11 @@ public sealed class MainModel : Observable
         else TryAgain();
     }
 
-    public void StateLinkAction() => shell.ShowListSettings();
+    public void StateLinkAction()
+    {
+        if (screen == Screen.Empty) shell.UseOnlineList();
+        else shell.ShowListSettings();
+    }
 
     public void TryAgain() => _ = store.RetryNow();
 

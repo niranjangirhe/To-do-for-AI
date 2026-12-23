@@ -185,8 +185,15 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     /// Puts the keyboard in the toolbar's search field.
     @objc private func search() {
         Windows.shared.showList()
-        guard let toolbar = Windows.shared.list?.toolbar else { return }
-        for case let item as NSSearchToolbarItem in toolbar.items { return item.beginSearchInteraction() }
+        Task {
+            // Coming from Settings, the list's toolbar takes a moment.
+            for _ in 0..<20 {
+                for case let item as NSSearchToolbarItem in Windows.shared.list?.toolbar?.items ?? [] {
+                    return item.beginSearchInteraction()
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 
     @objc private func undo() { undoManager?.undo() }

@@ -41,8 +41,23 @@ struct Sidebar: View {
         .help(name)
     }
 
-    /// Whether agents can use the list; the details are in Settings.
     private var footer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Windows.shared.showSettings() } label: {
+                Label { Text("Settings") } icon: { Image(systemName: "gearshape").foregroundStyle(Theme.secondary) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Settings (⌘,)")
+            agents
+        }
+    }
+
+    /// Whether agents can use the list; the details are in Settings.
+    private var agents: some View {
         Button {
             Windows.shared.showSettings(tab: state.problem == nil ? .agents : .general)
         } label: {
@@ -58,7 +73,8 @@ struct Sidebar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
