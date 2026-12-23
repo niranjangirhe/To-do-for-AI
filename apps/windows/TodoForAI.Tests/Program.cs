@@ -21,6 +21,7 @@ public static class Program
         var home = args.SkipWhile(a => a != "-server").Skip(1).FirstOrDefault();
         Run("logic", () => { LogicTests.All(); return Task.CompletedTask; });
         Run("xaml", () => { XamlTests.All(); return Task.CompletedTask; });
+        Run("your list", YourListTests.All);
         Run("models, no server", ModelTests.WithoutServer);
         if (home != null) Run("server", () => ServerTests.All(home));
         else Console.WriteLine("(server tests skipped: pass -server <test data folder>)");

@@ -242,6 +242,47 @@
         </Setter>
     </Style>
 
+    <!-- One of a few choices with an explanation: the whole row is the
+         button. -->
+    <Style x:Key="ChoiceRow" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Padding" Value="14,11,16,12" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource InnerFocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Back" Background="Transparent" CornerRadius="4">
+                        <DockPanel Margin="{TemplateBinding Padding}">
+                            <Border x:Name="Ring" DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="10" BorderThickness="1.5"
+                                    VerticalAlignment="Top" Margin="0,1,12,0"
+                                    BorderBrush="{DynamicResource CheckLineBrush}" Background="{DynamicResource CardBrush}">
+                                <Ellipse x:Name="Dot" Width="8" Height="8" Visibility="Hidden" Fill="{DynamicResource OnAccentBrush}" />
+                            </Border>
+                            <ContentPresenter />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{DynamicResource PressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Ring" Property="Background" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Back" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Text fields. local:Ui.Placeholder is the grey text while empty. -->
 
     <Style x:Key="Field" TargetType="TextBox">
@@ -279,6 +320,52 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Text" Value="">
+                            <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Line" Property="BorderThickness" Value="0,0,0,2" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The same for a password. local:Ui.Password is its text, for bindings. -->
+    <Style x:Key="SecretField" TargetType="PasswordBox">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="9,6" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="PasswordBox">
+                    <Grid>
+                        <Border CornerRadius="4" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" />
+                        <Border x:Name="Line" CornerRadius="4" BorderThickness="0,0,0,1" IsHitTestVisible="False"
+                                BorderBrush="{DynamicResource StrongLineBrush}" />
+                        <TextBlock x:Name="Hint" Visibility="Collapsed" IsHitTestVisible="False"
+                                   Text="{TemplateBinding local:Ui.Placeholder}"
+                                   Padding="2,0,0,0" Margin="{TemplateBinding Padding}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="local:Ui.Password" Value="">
                             <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">

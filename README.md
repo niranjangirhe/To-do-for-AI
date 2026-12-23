@@ -125,13 +125,13 @@ To-do for AI should work with whatever agent you use, so it offers several ways 
 
 By default on your own computer: the app runs a small private Postgres database in its data folder (`postgres/`). There is nothing to set up, it works offline, and only programs on your computer can reach it.
 
-**On the Mac**, choose where it is in **Settings › Your List**:
+Choose where it is in the app, in **Settings › Your List** (**Your list** on Windows):
 
-- **Only on this Mac**: the default.
+- **Only on this Mac** or **this PC**: the default.
 - **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**. The app asks whether to bring your to-dos along.
 - **A list someone shares with you**: a To-do for AI server that you or your team already runs.
 
-On Windows, or from a terminal, the same is done with these commands (they read the address from standard input, so it doesn't end up in your shell's history or the process list):
+From a terminal, the same is done with these commands (they read the address from standard input, so it doesn't end up in your shell's history or the process list):
 
 ```sh
 todo config test database online --stdin   # changes nothing

@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using TodoForAI.Core;
 
 namespace TodoForAI;
 
@@ -14,7 +16,7 @@ namespace TodoForAI;
 /// in local mode a scheduled task runs the app's own todow.exe; in remote
 /// mode there is no task.
 /// </summary>
-public sealed class AppState
+public sealed class AppState : IListWork
 {
     public static AppState Shared { get; } = new();
 
@@ -87,12 +89,14 @@ public sealed class AppState
             if (s == null) return LastError == null ? "Checking…" : "Not available";
             var state = s.Running ? "Running" : (s.Mode == "remote" ? "Not reachable" : "Stopped");
             var version = s.ServerVersion != null ? $" · v{s.ServerVersion}" : "";
-            return $"{state} · {s.Mode}{version}";
+            var place = s.Place switch { ListPlace.ThisPc => "on this PC", ListPlace.Online => "online list", _ => "shared list" };
+            return $"{state} · {place}{version}";
         }
     }
 
     public async Task Refresh()
     {
+        if (Switching) return; // checks again when it is done
         // One at a time: the timer can fire while an action's refresh runs.
         // A refresh asked for meanwhile runs once more afterwards, so an
         // action always shows its result.
@@ -130,6 +134,7 @@ public sealed class AppState
             LastError = e.Message;
             return;
         }
+        if (Switching) return; // it began meanwhile, and waits for this
         if (Status.Mode == "local" && Status.Running && userStoppedAt is { } stopped && began > stopped)
             userStoppedAt = null;
         if (Status.Mode != serviceMode) await MatchService(Status.Mode);
@@ -302,6 +307,7 @@ public sealed class AppState
 
     public Task StartServer()
     {
+        if (Switching) return Task.CompletedTask; // it starts by itself
         userStoppedAt = null;
         lastStartAttempt = DateTime.Now;
         return Perform(["server", "start"]);
@@ -327,40 +333,90 @@ public sealed class AppState
         if (LastError == null) Note("Agents set up.");
     }
 
-    // Connection
+    // Where the list is (IListWork, behind Settings › Your list)
 
-    public async Task UseLocal()
+    /// <summary>The server is moving to another list: it is away for a
+    /// moment, and nothing may start it or load from it.</summary>
+    public bool Switching { get; private set; }
+
+    /// <summary>To-dos were copied into the list in use.</summary>
+    public event Action? ListCopied;
+
+    /// <summary>One at a time: several may start and stop the database on
+    /// this PC.</summary>
+    readonly SemaphoreSlim databaseTurn = new(1, 1);
+
+    async Task<DatabaseAnswer> Database(string[] args, DatabaseTarget? target)
     {
-        userStoppedAt = null;
-        await Perform(["config", "set", "mode", "local"]);
-        if (LastError == null) Note("Using the local server.");
+        await databaseTurn.WaitAsync();
+        try { return await TodoCli.Database(args, target); }
+        finally { databaseTurn.Release(); }
     }
 
-    /// <summary>Checks a remote server without saving anything. An empty
-    /// token uses the saved one.</summary>
-    public async Task<(bool Ok, string Text)> TestRemote(string url, string token)
+    static string Name(ListPlace place) => place == ListPlace.Online ? "online" : "local";
+
+    public Task<DatabaseAnswer> TestDatabase(ListPlace place, DatabaseTarget? target) =>
+        Database(["config", "test", "database", Name(place)], target);
+
+    public Task<DatabaseAnswer> CountNew(ListPlace place, DatabaseTarget? target) =>
+        Database(["copy", "--to", Name(place), "--dry-run"], target);
+
+    /// <summary>`todo` tests the list first, restarts the server, and goes
+    /// back if the list doesn't open.</summary>
+    public Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target) =>
+        Switch(() => Database(["config", "set", "database", Name(place)], target));
+
+    public async Task<DatabaseAnswer> CopyFrom(ListPlace place, DatabaseTarget? target, bool dryRun)
     {
-        var args = new List<string> { "config", "test", "--url", url };
+        if (dryRun) return await Database(["copy", "--from", Name(place), "--dry-run"], target);
+        SetBusy(true);
+        try
+        {
+            var a = await Database(["copy", "--from", Name(place)], target);
+            if (a.Ok) ListCopied?.Invoke();
+            return a;
+        }
+        finally { SetBusy(false); }
+    }
+
+    /// <summary>Checks a shared server without saving anything. An empty
+    /// token uses the saved one.</summary>
+    public Task<DatabaseAnswer> TestShared(string url, string token) => Shared_(["config", "test", "--url", url], token);
+
+    /// <summary>`todo` checks the server before it saves anything. An empty
+    /// token keeps the saved one.</summary>
+    public Task<DatabaseAnswer> UseShared(string url, string token) =>
+        Switch(() => Shared_(["config", "set", "mode", "remote", "--url", url], token));
+
+    static async Task<DatabaseAnswer> Shared_(List<string> args, string token)
+    {
         if (token.Length > 0) args.Add("--token-stdin");
         try
         {
-            return (true, (await TodoCli.Run(args, token.Length > 0 ? token : null)).Trim());
+            await TodoCli.Run(args, token.Length > 0 ? token : null);
+            return new DatabaseAnswer(true);
         }
-        catch (Exception e)
-        {
-            return (false, e.Message);
-        }
+        catch (Exception e) { return DatabaseAnswer.Failed(e.Message); }
     }
 
-    /// <summary>Switches to a remote server (checked first by `todo config
-    /// set`). An empty token keeps the saved one.</summary>
-    public async Task<bool> UseRemote(string url, string token)
+    async Task<DatabaseAnswer> Switch(Func<Task<DatabaseAnswer>> work)
     {
-        var args = new List<string> { "config", "set", "mode", "remote", "--url", url };
-        if (token.Length > 0) args.Add("--token-stdin");
-        await Perform(args, token.Length > 0 ? token : null);
-        if (LastError == null) Note($"Using {url}. Agents follow on their next request.");
-        return LastError == null;
+        Message = null;
+        Switching = true;
+        SetBusy(true);
+        try
+        {
+            // A check that is under way may be starting the server.
+            while (refreshing) await Task.Delay(50);
+            userStoppedAt = null;
+            return await work();
+        }
+        finally
+        {
+            Switching = false;
+            Busy = false;
+            await Refresh();
+        }
     }
 
     // Command-line tool (Windows: a copy in %LOCALAPPDATA%\Programs\todo-for-ai\bin

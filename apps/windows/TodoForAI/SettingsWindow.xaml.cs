@@ -1,17 +1,17 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 
 namespace TodoForAI;
 
-public enum SettingsTab { General, Agents, Connection }
+public enum SettingsTab { General, Agents, YourList }
 
-/// <summary>Settings: server and command-line tool, agents, connection mode
-/// (Mac SettingsView).</summary>
+/// <summary>Settings: server and command-line tool, agents, and where
+/// the list is (Mac SettingsView).</summary>
 public partial class SettingsWindow : Window
 {
     readonly AppState state = AppState.Shared;
-    bool loading;
 
     public SettingsWindow()
     {
@@ -23,12 +23,17 @@ public partial class SettingsWindow : Window
         Loaded += (_, _) =>
         {
             state.Changed += Update;
-            LoadConnection();
+            Hub.Shared.YourList.Opened();
             Update();
         };
+        // The server doesn't ask an online database by itself whether it is
+        // still there (one that sleeps when unused stays asleep), so ask when
+        // the user looks.
+        Activated += (_, _) => { if (state.Status?.Place == Core.ListPlace.Online) Hub.Shared.WindowActivated(); };
         Closed += (_, _) =>
         {
             state.Changed -= Update;
+            Hub.Shared.YourList.Closed();
             state.ClearMessage();
         };
     }
@@ -39,7 +44,7 @@ public partial class SettingsWindow : Window
     {
         var s = state.Status;
         ServerStatus.Text = state.StatusLine;
-        StartsAtLogOn.Text = state.IsLocal ? state.StartsAtLogOn : "No (remote mode: this PC runs no server)";
+        StartsAtLogOn.Text = state.IsLocal ? state.StartsAtLogOn : "No (the shared list has a server of its own)";
         ServerButtons.Visibility = state.IsLocal && s != null ? Visibility.Visible : Visibility.Collapsed;
         StartButton.Visibility = s?.Running == true ? Visibility.Collapsed : Visibility.Visible;
         StopButton.Visibility = RestartButton.Visibility = s?.Running == true ? Visibility.Visible : Visibility.Collapsed;
@@ -54,11 +59,6 @@ public partial class SettingsWindow : Window
             : $"Version {s?.Version ?? "?"} (a build folder: no updates).";
         UpdateButton.IsEnabled = Updater.IsInstalled;
         UninstallButton.IsEnabled = !state.Busy && s != null;
-        DatabaseText.Text = !state.IsLocal ? "Kept by the remote server."
-            : s?.Database is null or "local" ? "This computer (a private database the server runs; no setup needed)."
-            : "Online database at " + s.Database + " (set in config.toml).";
-
-        UpdateConnection();
     }
 
     void Notifications_Click(object sender, RoutedEventArgs e) => AppSettings.Notifications = NotificationsBox.IsChecked == true;
@@ -103,73 +103,5 @@ public partial class SettingsWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    // Connection
-
-    /// <summary>A token saved from an earlier remote setup can be kept.</summary>
-    bool HasSavedToken => !state.IsLocal;
-
-    bool HasToken => TokenBox.Password.Length > 0 || HasSavedToken;
-
-    void LoadConnection()
-    {
-        loading = true;
-        var remote = !state.IsLocal;
-        LocalRadio.IsChecked = !remote;
-        RemoteRadio.IsChecked = remote;
-        if (remote && state.Status?.ServerUrl is { } u) UrlBox.Text = u;
-        loading = false;
-    }
-
-    void UpdateConnection()
-    {
-        var remote = RemoteRadio.IsChecked == true;
-        RemotePanel.Visibility = remote ? Visibility.Visible : Visibility.Collapsed;
-        UseLocalButton.Visibility = !remote && !state.IsLocal ? Visibility.Visible : Visibility.Collapsed;
-        UseLocalButton.IsEnabled = !state.Busy;
-        TokenLabel.Text = HasSavedToken ? "Token (saved; leave empty to keep it)" : "Token";
-        var url = UrlBox.Text.Trim();
-        TestButton.IsEnabled = url.Length > 0 && Testing.Visibility != Visibility.Visible;
-        UseRemoteButton.IsEnabled = url.Length > 0 && HasToken && !state.Busy;
-    }
-
-    void Mode_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || loading) return;
-        UpdateConnection();
-    }
-
-    void Input_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        TestResult.Text = "";
-        UpdateConnection();
-    }
-
-    async void Test_Click(object sender, RoutedEventArgs e)
-    {
-        if (!HasToken)
-        {
-            ShowTest(false, "Enter the server's access token.");
-            return;
-        }
-        Testing.Visibility = Visibility.Visible;
-        UpdateConnection();
-        var (ok, text) = await state.TestRemote(UrlBox.Text.Trim(), TokenBox.Password);
-        Testing.Visibility = Visibility.Collapsed;
-        ShowTest(ok, text);
-        UpdateConnection();
-    }
-
-    void ShowTest(bool ok, string text)
-    {
-        TestResult.Text = (ok ? "✓ " : "✗ ") + text;
-        TestResult.SetResourceReference(ForegroundProperty, ok ? "DoneBrush" : "ErrorBrush");
-    }
-
-    async void UseRemote_Click(object sender, RoutedEventArgs e)
-    {
-        if (await state.UseRemote(UrlBox.Text.Trim(), TokenBox.Password)) TokenBox.Clear();
-    }
-
-    async void UseLocal_Click(object sender, RoutedEventArgs e) => await state.UseLocal();
+    void Window_PreviewKeyDown(object sender, KeyEventArgs e) => e.Handled = Question.HandleKey(e);
 }

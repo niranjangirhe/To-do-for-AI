@@ -10,6 +10,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 )
 
 // The test binary plays three parts, chosen by environment variables:
@@ -30,7 +32,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(envHelper); mode != "" {
 		os.Exit(runJobHelper(mode))
 	}
-	os.Exit(m.Run())
+	pgtest.Main(m)
 }
 
 // runJobHelper puts this process in a job that ends its processes when

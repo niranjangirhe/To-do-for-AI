@@ -153,8 +153,8 @@ static partial class XamlTests
             "ListRow" => [typeof(NavEntry), typeof(HeaderRow), typeof(ItemRow)],
             "NavRow" => [typeof(NavEntry)],
             "EntryRow" => [typeof(HeaderRow), typeof(ItemRow)],
-            "ToneText" => [typeof(ItemRow)],
-            "ToneGlyph" => [typeof(NavEntry), typeof(ItemRow), typeof(TrayCard)],
+            "ToneText" => [typeof(ItemRow), typeof(Notice)],
+            "ToneGlyph" => [typeof(NavEntry), typeof(ItemRow), typeof(TrayCard), typeof(Notice)],
             _ => [],
         };
     }

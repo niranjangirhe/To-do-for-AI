@@ -16,7 +16,7 @@ public interface IShell
     /// <summary>False when another program holds the clipboard.</summary>
     bool Copy(string text);
     void StartServer();
-    void ShowConnectionSettings();
+    void ShowListSettings();
 }
 
 /// <summary>What fills the window when there is no list to show.</summary>
@@ -316,6 +316,12 @@ public sealed class MainModel : Observable
             Detail = null;
             DetailOpen = false;
             Raise(nameof(Selected));
+            // Undo, and what is being edited or deleted, belong to the list
+            // before. A new to-do that is being typed goes to this one.
+            Toast = null;
+            if (dialog is FormModel { IsNew: true } or ConfirmDialog { Back: FormModel { IsNew: true } })
+                (dialog as FormModel ?? (FormModel)((ConfirmDialog)dialog).Back!).RefreshProjects();
+            else Dialog = null;
             if (current.Kind != NavKind.View) current = Nav[0];
             Raise(nameof(CurrentNav));
         }
@@ -486,11 +492,11 @@ public sealed class MainModel : Observable
             Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do", ""),
             Screen.Stopped => (Icon.Offline, "The list is stopped",
                 "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
-            Screen.Disconnected => (Icon.Info, "Can’t reach your shared list", problem + " The list will show as soon as it answers.", "Try again", "Connection settings"),
+            Screen.Disconnected => (Icon.Info, "Can’t reach your shared list", problem + " The list will show as soon as it answers.", "Try again", "List settings"),
             Screen.SignIn => server.IsLocal
-                ? (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "Connection settings")
-                : (Icon.Info, "Can’t sign in to your shared list", "The server didn’t accept the access token. Enter it again in Connection settings.", "Try again", "Connection settings"),
-            Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", ""),
+                ? (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "List settings")
+                : (Icon.Info, "Can’t sign in to your shared list", "The server didn’t accept the access token. Enter it again in List settings.", "Try again", "List settings"),
+            Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", "List settings"),
             _ => (Icon.None, "", "", "", ""),
         };
         var banner = now != Screen.List || store.State == StoreState.Ready ? ""
@@ -514,7 +520,7 @@ public sealed class MainModel : Observable
         else TryAgain();
     }
 
-    public void StateLinkAction() => shell.ShowConnectionSettings();
+    public void StateLinkAction() => shell.ShowListSettings();
 
     public void TryAgain() => _ = store.RetryNow();
 

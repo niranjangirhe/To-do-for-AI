@@ -1,6 +1,14 @@
 # Windows: the "Your List" settings
 
-Notes for whoever builds this in the Windows app. The shared part (Go) and the Mac screens are done and on `main`, but not released: the next release waits for these Windows screens, so that both apps get them together. The Windows app still has the old Connection settings. To-do: `td_dwx17n`.
+The Windows app has these settings since 2026-12-23: Settings › Your list. They do the same as the ones on the Mac and are not released yet; the next release brings both. To-do: `td_dwx17n`.
+
+## How it is built
+
+- `Core/YourListModel.cs` has everything the tab says and does, without WPF, so the app tests cover it (`YourListTests.cs`). `Core/ListPlace.cs` has the three places and their wording.
+- `YourListPage.xaml` is the tab. `MoveDialog.xaml` is the question before a switch, drawn over the settings window. Enter switches and Esc cancels.
+- `AppState.cs` runs the commands below, one at a time. Status checks and the list window pause while it switches.
+- `Hub.cs` identifies the list by server address and database, because the address stays the same after a switch.
+- The server doesn't ask an online database by itself whether it is still there, so that one which sleeps when unused can sleep. The app asks when the settings or list window gets the focus.
 
 ## Designs to refer to
 
@@ -62,15 +70,23 @@ The app keeps no logic of its own: it runs `todo`, always with `--json`.
 - To Neon, a switch took about 7 seconds and a copy about 4 with a 250 ms round trip, now and then 10 seconds more. Show that something is happening, and allow up to two minutes.
 - Which to-dos are copied is decided by `todo`: those with neither the same ID nor the same contents in the other list.
 
-## Check on Windows
+## Checked on Windows
 
-The Go tests that run the real program (`cmd/todo/dbconfig_test.go`) don't run on Windows, so these are untested there:
+On 2026-12-23, with the installed app in Windows Sandbox (Windows 11) and a second Postgres as the online database. The Go tests that run the real program (`cmd/todo/dbconfig_test.go`) now run on Windows too.
 
-- [ ] Switching restarts the server, both under the scheduled task and with the startup entry
-- [ ] A switch that fails goes back to the list that worked
-- [ ] An agent that stays connected follows the switch
-- [ ] Copying from the local database while the online one is in use (starts and stops the local Postgres)
-- [ ] No console window appears, and the password isn't in the process list or the logs
-- [ ] Keyboard, Narrator, light and dark, 100% and 200% scaling
+- [x] Switching restarts the server under the scheduled task
+- [ ] The same with the startup entry, on a PC that refuses the scheduled task
+- [x] A switch that fails goes back to the list that worked
+- [x] An agent that stays connected follows the switch
+- [x] Copying from the local database while the online one is in use
+- [x] No console window appears, and the password isn't in the process list or the logs
+- [x] The online database goes away and comes back while the app is open
+- [x] A shared list, there and back
+- [x] Keyboard, light and dark, 100% scaling, a small window
+- [x] Names for screen readers, read through UI Automation
+- [ ] Narrator by ear
+- [ ] 200% scaling
+- [ ] A real Neon or Supabase database from the Windows app
+- [ ] Windows 10
 
 Use a separate `TODO_FOR_AI_HOME` with its own port and an empty test database. Never test against the user's real list.

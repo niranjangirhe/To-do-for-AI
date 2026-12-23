@@ -25,6 +25,7 @@ public sealed class Hub : IShell
     public TodoStore Store { get; } = new();
     public MainModel Main { get; }
     public TrayModel Tray { get; } = new();
+    public YourListModel YourList { get; }
 
     readonly AppState state = AppState.Shared;
     readonly NeedsYouWatcher watcher = new();
@@ -33,9 +34,15 @@ public sealed class Hub : IShell
     Notifications? notifications;
     Hotkey? hotkey;
     bool running;
+    string? problem;
+    StoreState listState;
     int cleanedFor = -1;
 
-    Hub() => Main = new MainModel(Store, this);
+    Hub()
+    {
+        Main = new MainModel(Store, this);
+        YourList = new YourListModel(state, () => Store.State == StoreState.Ready && Store.OpenItems.Count == 0 && Store.Projects.Count == 0);
+    }
 
     /// <summary>Shows a plain balloon from the tray icon, and runs the
     /// action when it is clicked.</summary>
@@ -51,6 +58,7 @@ public sealed class Hub : IShell
         hotkey = new Hotkey(AppWindows.ShowQuickAdd);
         hotkey.Set(AppSettings.QuickAddKey);
         state.Changed += Follow;
+        state.ListCopied += Reload;
         Store.Changed += ListChanged;
         minute.Tick += (_, _) => { Main.Update(); UpdateTray(); };
         minute.Start();
@@ -64,6 +72,7 @@ public sealed class Hub : IShell
     {
         SystemEvents.PowerModeChanged -= Woke;
         state.Changed -= Follow;
+        state.ListCopied -= Reload;
         minute.Stop();
         askSoon.Stop();
         hotkey?.Dispose();
@@ -81,17 +90,41 @@ public sealed class Hub : IShell
     void Follow()
     {
         var s = state.Status;
-        if (s != null) Store.ConnectTo(ServerConfig.Load(string.IsNullOrEmpty(s.DataFolder) ? ServerConfig.DefaultHome : s.DataFolder));
+        if (state.Switching) Store.Pause();
+        else if (s != null)
+        {
+            Store.Resume();
+            // The server on this PC keeps its address with another database.
+            var list = s.Place == ListPlace.Online ? $"{s.Database} {s.OnlineAddress}" : "";
+            Store.ConnectTo(ServerConfig.Load(string.IsNullOrEmpty(s.DataFolder) ? ServerConfig.DefaultHome : s.DataFolder), list);
+        }
+        YourList.SetStatus(s?.List, state.Busy);
         Main.SetServer(new ServerInfo(s != null, state.IsLocal, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem));
         // It just came up: don't wait for the next attempt.
         var now = s?.Running == true;
         if (now && !running && Store.State != StoreState.Ready) _ = Store.RetryNow();
         running = now;
+        // The online database went away or came back; the server sends no
+        // event for that.
+        if (now && !state.Switching && s!.Problem != problem)
+        {
+            problem = s.Problem;
+            if (problem != null || Store.State != StoreState.Ready) _ = Store.RetryNow();
+        }
         UpdateTray();
     }
 
+    void Reload() => _ = Store.RetryNow();
+
     void ListChanged()
     {
+        // The list noticed first that its database is away, or back: Settings
+        // shouldn't say otherwise until the next check.
+        if (Store.State != listState)
+        {
+            listState = Store.State;
+            if (state.IsLocal && (listState == StoreState.Failed || (listState == StoreState.Ready && problem != null))) _ = state.Refresh();
+        }
         UpdateTray();
         Notify();
     }
@@ -243,7 +276,7 @@ public sealed class Hub : IShell
         _ = Store.RetryNow();
     }
 
-    public void ShowConnectionSettings() => AppWindows.ShowSettings(SettingsTab.Connection);
+    public void ShowListSettings() => AppWindows.ShowSettings(SettingsTab.YourList);
 
     /// <summary>The web viewer, signed in with a one-time link.</summary>
     public async void OpenInBrowser(string? item = null)

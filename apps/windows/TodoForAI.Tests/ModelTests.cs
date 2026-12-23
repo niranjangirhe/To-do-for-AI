@@ -14,7 +14,7 @@ sealed class FakeShell : IShell
     public int Starts, Connections;
     public bool Copy(string text) { if (ClipboardWorks) Clipboard = text; return ClipboardWorks; }
     public void StartServer() => Starts++;
-    public void ShowConnectionSettings() => Connections++;
+    public void ShowListSettings() => Connections++;
 }
 
 static class ModelTests

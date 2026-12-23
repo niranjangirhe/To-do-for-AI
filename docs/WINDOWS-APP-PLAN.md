@@ -4,7 +4,7 @@
 
 **Goal:** installing the app is all a user does. After running the installer and opening the app once, the server runs (also after a reboot), Claude Code, Codex and Antigravity can save and pull items with no manual setup, `todo` works in a new terminal, the list shows in the app, and switching to Remote mode doesn't touch any agent config.
 
-**Next:** the Your List settings, as already built for the Mac. The next release waits for them: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md).
+**Your list settings:** built on 2026-12-23, like the ones on the Mac. How they work and what was checked: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md).
 
 Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Background: DESIGN.md §9.
 
@@ -24,7 +24,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
    Agents      ▸  ✓ Claude Code
                   ✓ Codex
                   ○ Antigravity (not installed)
-   Connection  ▸  ● Local   ○ Remote…
+   Your list   ▸  ● Only on this PC   ○ Online, for all your devices…   ○ A list someone shares with you…
    Stop server
    ─────────────────────────────────────────
    Settings…
@@ -205,7 +205,7 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - A copy run with `TODO_FOR_AI_HOME` never touches the per-user task, the `todo` command on the PATH or agent entries, so it can be tested beside a real install.
    - `config.moveHome` keeps the old data folder while `postgres\data\postmaster.pid` exists.
    Tested on this PC with the packaged copy and a test data folder: Postgres killed (back in about 2 s), `todo.exe` killed (the next start stops the leftover Postgres and starts a fresh one), a second server on the same folder (it waits, then reports "another To-do for AI server is using the local database"), Stop server (no `postgres.exe` left), items kept throughout. Not tested: an elevated terminal (this account isn't an administrator), reboot.
-6. **First run, Settings, Quick Add.** Done. Settings has General (server, starts at log on, command-line tool, data folder, updates, uninstall), Agents, and Connection, with a read-only Database line under it where `td_dwx17n`'s setting will go. Quick Add was checked on screen with a test data folder.
+6. **First run, Settings, Quick Add.** Done. Settings has General (server, starts at log on, command-line tool, data folder, updates, uninstall), Agents, and Your list ([WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md)), which replaced the first Connection tab. Quick Add was checked on screen with a test data folder.
 7. **Uninstall.** Settings → Uninstall runs `todo uninstall` (with `--delete-data --yes` if the box is ticked), removes the startup entry and the app's registry settings, then runs Velopack's `Update.exe uninstall --silent` a few seconds after the app quits. Uninstalling from Apps & features runs the same `todo uninstall` through Velopack's uninstall hook (items kept).
 8. **Installer, updates, release.** Velopack 1.2.161, package id `TodoForAI`, Start menu shortcut only. Installed in `%LOCALAPPDATA%\TodoForAI\current`; no admin. The app checks GitHub releases a minute after launch, then daily, and on Check for updates. Before installing an update it runs `todo server disable` (clean stop, task removed so agents can't start the server from the old folder), ends anything still running from the app folder, then lets Velopack swap the folder; the new version registers the task again and refreshes the `todo` copy. The `v*` tag workflow has a `windows` job that adds the installer, `releases.win.json` and the update packages to the release the Mac job made; `appcast.xml` is untouched. Size: installer 131 MB, installed 271 MB.
 9. **Clean-machine test** in Windows Sandbox or a new user account: install, reboot, each agent saves and pulls, Remote and back, update with agents open, uninstall. Not done yet: Windows Sandbox needs a reboot of this PC first.

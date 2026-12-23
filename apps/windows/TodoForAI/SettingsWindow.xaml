@@ -3,11 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TodoForAI"
         Title="To-do for AI Settings" Icon="AppIcon.ico"
-        Width="680" Height="640" MinWidth="540" MinHeight="460"
+        Width="680" Height="720" MinWidth="540" MinHeight="460"
+        PreviewKeyDown="Window_PreviewKeyDown"
         WindowStartupLocation="CenterScreen">
+    <Grid>
     <DockPanel Margin="16">
         <local:ResultLine DockPanel.Dock="Bottom" />
-        <TabControl x:Name="Tabs">
+        <TabControl x:Name="Tabs" AutomationProperties.Name="Settings">
             <TabItem Header="General">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="16">
@@ -73,44 +75,17 @@
                     <StackPanel Margin="16">
                         <local:AgentList />
                         <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   Text="Each agent runs `todo mcp`, which follows the connection mode, so switching to a remote server needs no change here. Restart an agent after turning it on." />
+                                   Text="Each agent runs `todo mcp`, which follows your list wherever you keep it, so switching lists needs no change here. Restart an agent after turning it on." />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem x:Name="ConnectionTab" Header="Connection">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="16">
-                    <RadioButton x:Name="LocalRadio" Content="Local: this PC runs the server" Margin="0,0,0,6" Checked="Mode_Changed" />
-                    <RadioButton x:Name="RemoteRadio" Content="Remote: a shared server" Checked="Mode_Changed" />
-                    <TextBlock Margin="0,6,0,16" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
-                               Text="Agents and the todo command follow this setting on their next request." />
-
-                    <StackPanel x:Name="RemotePanel">
-                        <TextBlock Text="URL" Margin="0,0,0,4" />
-                        <TextBox x:Name="UrlBox" AutomationProperties.Name="URL" TextChanged="Input_Changed" />
-                        <TextBlock x:Name="TokenLabel" Text="Token" Margin="0,10,0,4" />
-                        <PasswordBox x:Name="TokenBox" AutomationProperties.Name="Token" PasswordChanged="Input_Changed" />
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="TestButton" Content="Test connection" Padding="14,5" Click="Test_Click" />
-                            <ProgressBar x:Name="Testing" IsIndeterminate="True" Width="50" Height="4" Margin="12,0,0,0"
-                                         Visibility="Collapsed" />
-                        </StackPanel>
-                        <TextBlock x:Name="TestResult" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <Button x:Name="UseRemoteButton" Style="{StaticResource AccentButton}" Content="Use this server" Padding="14,5" Margin="0,14,0,0"
-                                HorizontalAlignment="Right" Click="UseRemote_Click" />
-                    </StackPanel>
-                    <Button x:Name="UseLocalButton" Style="{StaticResource AccentButton}" Content="Use local server" Padding="14,5"
-                            HorizontalAlignment="Right" Click="UseLocal_Click" />
-
-                    <!-- Where the local server keeps the list. A setting to
-                         choose "This computer" or an online database comes
-                         with td_dwx17n and goes here. -->
-                    <TextBlock Text="Database" Style="{StaticResource SectionTitle}" Margin="0,24,0,8" />
-                    <TextBlock x:Name="DatabaseText" TextWrapping="Wrap" />
-                </StackPanel>
-                </ScrollViewer>
+            <TabItem Header="Your list">
+                <local:YourListPage x:Name="YourList" />
             </TabItem>
         </TabControl>
     </DockPanel>
+    <!-- The question before a switch lies over the whole window. -->
+    <local:MoveDialog x:Name="Question" />
+    </Grid>
 </Window>

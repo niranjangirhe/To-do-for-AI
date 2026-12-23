@@ -1,0 +1,63 @@
+<UserControl x:Class="TodoForAI.MoveDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             xmlns:core="clr-namespace:TodoForAI.Core"
+             d:DataContext="{d:DesignInstance core:YourListModel}"
+             FontSize="14" Visibility="{Binding HasQuestion, Converter={StaticResource Show}}">
+    <UserControl.Resources>
+        <DataTemplate DataType="{x:Type core:MoveQuestion}">
+            <Border Style="{StaticResource Dialog}" AutomationProperties.Name="{Binding Heading}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16"
+                            KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource AccentButton}" Content="{Binding Button}" MinWidth="96" Click="Go_Click" />
+                            <Button Style="{StaticResource StandardButton}" Content="Cancel" MinWidth="96" Margin="8,0,0,0" Click="Cancel_Click" />
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"
+                                  KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
+                        <StackPanel Margin="24,20,24,22">
+                            <TextBlock Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"
+                                       TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock Text="{Binding There}" Style="{StaticResource Secondary}" />
+                            <StackPanel Margin="0,14,0,0" Visibility="{Binding CanBring, Converter={StaticResource Show}}">
+                                <Border Style="{StaticResource Card}" Padding="1" Margin="0,0,0,8">
+                                    <RadioButton x:Name="BringChoice" Style="{StaticResource ChoiceRow}" GroupName="Move" IsChecked="{Binding Bring}"
+                                                 AutomationProperties.Name="{Binding BringReadAs}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding BringTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding BringText}" Style="{StaticResource Secondary}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </Border>
+                                <Border Style="{StaticResource Card}" Padding="1">
+                                    <RadioButton Style="{StaticResource ChoiceRow}" GroupName="Move" IsChecked="{Binding Leave}"
+                                                 AutomationProperties.Name="{Binding LeaveReadAs}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding LeaveTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding LeaveText}" Style="{StaticResource Secondary}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Nothing}" Style="{StaticResource Secondary}" Margin="0,10,0,0"
+                                       Visibility="{Binding CanBring, Converter={StaticResource Hide}}" />
+                            <TextBlock Text="Your agents follow by themselves, and you can switch back at any time."
+                                       Style="{StaticResource Secondary}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource ScrimBrush}" KeyboardNavigation.TabNavigation="Cycle"
+            KeyboardNavigation.ControlTabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+        <ContentControl x:Name="Host" Content="{Binding Question}" Focusable="False" Margin="16" VerticalAlignment="Center" />
+    </Border>
+</UserControl>

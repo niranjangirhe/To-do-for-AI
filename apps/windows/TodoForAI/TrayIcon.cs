@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 using Icon = System.Drawing.Icon;
+using TodoForAI.Core;
 
 namespace TodoForAI;
 
@@ -117,16 +118,19 @@ public sealed class TrayIcon : IDisposable
         if (agents.Items.Count == 0) agents.Items.Add(Entry("Checking…"));
         menu.Items.Add(agents);
 
-        var connection = new MenuItem { Header = "Connection" };
-        var local = Entry("Local", state.UseLocal);
-        local.IsChecked = state.IsLocal;
-        local.IsEnabled = !state.Busy && !state.IsLocal;
-        connection.Items.Add(local);
-        // Switching to remote needs a URL and token: Settings.
-        var remote = Entry(state.IsLocal ? "Remote…" : "Remote · " + s?.ServerUrl, () => AppWindows.ShowSettings(SettingsTab.Connection));
-        remote.IsChecked = !state.IsLocal;
-        connection.Items.Add(remote);
-        menu.Items.Add(connection);
+        // Moving the list asks first, so each one only opens its settings.
+        var places = new MenuItem { Header = "Your list" };
+        foreach (var place in ListPlaces.All)
+        {
+            var item = Entry(place.Title() + (s?.Place == place ? "" : "…"), () =>
+            {
+                AppWindows.ShowSettings(SettingsTab.YourList);
+                Hub.Shared.YourList.Choose(place);
+            });
+            item.IsChecked = s?.Place == place;
+            places.Items.Add(item);
+        }
+        menu.Items.Add(places);
 
         if (state.IsLocal && s != null)
         {

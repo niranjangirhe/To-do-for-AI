@@ -6,7 +6,7 @@ namespace TodoForAI.Core;
 public enum Icon
 {
     None, Overview, Ask, Running, Ready, Done, Folder, Settings, Search, Plus, Copy, Check, Edit, More,
-    Menu, Back, Close, Minimize, Maximize, Restore, Info, Offline, Trash, Browser,
+    Menu, Back, Close, Minimize, Maximize, Restore, Info, Alert, Offline, Trash, Browser,
 }
 
 public enum NavKind { View, Project, NoProject, Separator }

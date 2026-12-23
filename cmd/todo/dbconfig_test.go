@@ -1,7 +1,3 @@
-//go:build !windows
-
-// Windows has a TestMain of its own (detach_windows_test.go).
-
 package main
 
 import (
@@ -24,8 +20,6 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 )
-
-func TestMain(m *testing.M) { pgtest.Main(m) }
 
 // program is the real todo with a data folder and port of its own.
 type program struct {

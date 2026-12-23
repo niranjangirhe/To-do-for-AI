@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using TodoForAI.Core;
 
 namespace TodoForAI;
 
@@ -16,7 +17,11 @@ namespace TodoForAI;
 /// </summary>
 public static class TodoCli
 {
-    public sealed class Failure(string message) : Exception(message);
+    public sealed class Failure(string message, string output = "") : Exception(message)
+    {
+        /// <summary>What it wrote to stdout: with --json, the reason.</summary>
+        public string Output => output;
+    }
 
     static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -80,9 +85,30 @@ public static class TodoCli
         if (p.ExitCode != 0)
         {
             var msg = (stderr.Length > 0 ? stderr : stdout).Trim().Replace("todo: ", "");
-            throw new Failure(msg.Length > 0 ? msg : $"todo {psi.ArgumentList[0]} failed");
+            throw new Failure(msg.Length > 0 ? msg : $"todo {psi.ArgumentList[0]} failed", stdout);
         }
         return stdout;
+    }
+
+    /// <summary>A command that tests, switches or copies a list. It answers
+    /// with JSON also when it fails.</summary>
+    public static async Task<DatabaseAnswer> Database(IEnumerable<string> args, DatabaseTarget? target)
+    {
+        try
+        {
+            var text = await Run([.. args, .. target == null ? Array.Empty<string>() : ["--stdin"], "--json"], target?.Json);
+            return JsonSerializer.Deserialize<DatabaseAnswer>(text, Json) ?? DatabaseAnswer.Failed("todo returned nothing.");
+        }
+        catch (Failure f)
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<DatabaseAnswer>(f.Output, Json) is { Message.Length: > 0 } a) return a with { Ok = false };
+            }
+            catch (JsonException) { /* not JSON: the message says it */ }
+            return DatabaseAnswer.Failed(f.Message);
+        }
+        catch (Exception e) { return DatabaseAnswer.Failed(e.Message); }
     }
 
     public static Task<string> Run(params string[] args) => Run((IEnumerable<string>)args);
@@ -127,14 +153,23 @@ public sealed record InstallStatus(
     string DataFolder,
     string Mode,
     string? Database,
+    string? Provider,
+    string? OnlineAddress,
     string ServerUrl,
     bool Running,
     string? ServerVersion,
     bool Managed,
     string? ServiceExe,
     string? Problem,
+    string? ProblemDetail,
     string? Cli,
-    List<AgentStatus>? Agents);
+    List<AgentStatus>? Agents)
+{
+    public ListPlace Place => ListPlaces.From(Mode, Database);
+
+    public ListStatus List => new(Place, Running, ServerUrl, Database, Provider, OnlineAddress,
+        string.IsNullOrEmpty(Problem) ? null : Problem, string.IsNullOrEmpty(ProblemDetail) ? null : ProblemDetail);
+}
 
 public sealed record AgentStatus(
     string Agent,

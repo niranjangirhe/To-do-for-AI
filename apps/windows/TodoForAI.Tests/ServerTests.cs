@@ -338,6 +338,19 @@ static class ServerTests
             store.ConnectTo(endpoint);
             await Until(() => store.State == StoreState.Ready);
             Check(ids.All(id => store.Find(id) != null));
+            // Paused for a switch: the rows stay, and nothing fails.
+            var (generation, changes) = (store.Generation, 0);
+            store.Changed += () => changes++;
+            _ = store.Refresh();
+            store.Pause();
+            await Task.Delay(300);
+            Check(store.State == StoreState.Ready && !store.CanChange && store.Problem == null && ids.All(id => store.Find(id) != null), store.State.ToString());
+            store.Resume();
+            store.ConnectTo(endpoint);
+            var late = await AgentItem("Added after the pause", null);
+            ids.Add(late);
+            await Until(() => store.Find(late) != null);
+            Same(store.Generation, generation);
         }
         finally
         {

@@ -1,0 +1,246 @@
+<UserControl x:Class="TodoForAI.YourListPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             xmlns:local="clr-namespace:TodoForAI"
+             xmlns:core="clr-namespace:TodoForAI.Core"
+             d:DataContext="{d:DesignInstance core:YourListModel}"
+             Foreground="{DynamicResource TextBrush}" FontSize="14">
+    <UserControl.Resources>
+
+        <Style x:Key="Group" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <!-- A sentence on how something is or went -->
+        <DataTemplate DataType="{x:Type core:Notice}">
+            <DockPanel>
+                <TextBox DockPanel.Dock="Bottom" Text="{Binding Detail, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="32,10,0,2"
+                         Style="{StaticResource LongField}" FontFamily="{StaticResource CodeFont}" FontSize="12" MaxHeight="160"
+                         AutomationProperties.Name="Details"
+                         Visibility="{Binding ShowsDetail, Converter={StaticResource Show}}" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                    <Button Style="{StaticResource LinkButton}" Content="Details" Height="32" Click="Details_Click"
+                            Visibility="{Binding HasDetail, Converter={StaticResource Show}}" />
+                    <Button Style="{StaticResource StandardButton}" Content="{Binding Button}" Margin="4,0,0,0" Click="Notice_Click"
+                            IsEnabled="{Binding CanPress}" Visibility="{Binding HasButton, Converter={StaticResource Show}}" />
+                </StackPanel>
+                <local:Glyph DockPanel.Dock="Left" Kind="{Binding Icon}" IconSize="18" Style="{StaticResource ToneGlyph}"
+                             VerticalAlignment="Top" Margin="1,1,13,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2"
+                               Visibility="{Binding HasHeading, Converter={StaticResource Show}}" />
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               local:Ui.Announce="{Binding ReadAs}" AutomationProperties.Name="{Binding ReadAs}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource ToneText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasHeading}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Then}" Style="{StaticResource Secondary}" Margin="0,2,0,0"
+                               Visibility="{Binding HasThen, Converter={StaticResource Show}}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- The address of an online database, whole or in parts -->
+        <DataTemplate DataType="{x:Type core:DatabaseTarget}">
+            <StackPanel>
+                <UniformGrid Rows="1" Margin="-3,0,-3,12" MaxWidth="360" HorizontalAlignment="Left">
+                    <RadioButton Style="{StaticResource Segment}" Content="Paste the address" Margin="3,0" IsChecked="{Binding IsWhole}" />
+                    <RadioButton Style="{StaticResource Segment}" Content="Fill in the parts" Margin="3,0" IsChecked="{Binding UsesParts}" />
+                </UniformGrid>
+                <StackPanel Visibility="{Binding IsWhole, Converter={StaticResource Show}}">
+                    <TextBlock Text="Address" Style="{StaticResource FieldLabel}" />
+                    <TextBox Style="{StaticResource Field}" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
+                             local:Ui.Placeholder="postgresql://user@host/database" AutomationProperties.Name="Address" />
+                </StackPanel>
+                <Grid Visibility="{Binding UsesParts, Converter={StaticResource Show}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Host" Style="{StaticResource FieldLabel}" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="db.example.com" AutomationProperties.Name="Host" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Port" Style="{StaticResource FieldLabel}" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="5432" AutomationProperties.Name="Port" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2">
+                        <TextBlock Text="Database" Style="{StaticResource FieldLabel}" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding Database, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="postgres" AutomationProperties.Name="Database" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="2">
+                        <TextBlock Text="User" Style="{StaticResource FieldLabel}" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="User" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Password" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
+                <PasswordBox Style="{StaticResource SecretField}" local:Ui.Password="{Binding Password, Mode=TwoWay}"
+                             local:Ui.Placeholder="{Binding PasswordHint}" AutomationProperties.Name="Password"
+                             AutomationProperties.HelpText="{Binding PasswordHint}" />
+                <TextBlock Style="{StaticResource Secondary}" Margin="0,12,0,0">
+                    Where to find it: open your project in <Hyperlink NavigateUri="https://console.neon.tech" RequestNavigate="Link_RequestNavigate">Neon</Hyperlink>
+                    or <Hyperlink NavigateUri="https://supabase.com/dashboard" RequestNavigate="Link_RequestNavigate">Supabase</Hyperlink>
+                    and click <Bold>Connect</Bold>. In Supabase, pick <Bold>Session pooler</Bold>; it works on every network.
+                </TextBlock>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="16">
+            <Border Style="{StaticResource Group}">
+                <ContentControl Content="{Binding StatusNotice}" Focusable="False" />
+            </Border>
+
+            <TextBlock Text="Where to keep your list" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+            <Border Style="{StaticResource Group}" Padding="2">
+                <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Places}" IsEnabled="{Binding CanChoose}" Focusable="False"
+                              AutomationProperties.Name="Where to keep your list">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type core:PlaceChoice}">
+                            <RadioButton Style="{StaticResource ChoiceRow}" IsChecked="{Binding IsChosen}"
+                                         AutomationProperties.Name="{Binding ReadAs}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="In use now" FontSize="12" FontWeight="SemiBold" Margin="12,1,0,0"
+                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                   Visibility="{Binding IsInUse, Converter={StaticResource Show}}" />
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Text}" Style="{StaticResource Secondary}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </RadioButton>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+
+            <!-- Online, in use -->
+            <Border Style="{StaticResource Group}" Visibility="{Binding ShowsSaved, Converter={StaticResource Show}}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="ChangeButton" DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Change…" Click="Change_Click"
+                                AutomationProperties.Name="Change the address or password"
+                                IsEnabled="{Binding IsFree}" />
+                        <TextBlock Text="Address and password are saved on this PC." TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0"
+                               Text="You can switch to the list on this PC meanwhile. It is a separate list: new to-dos there won’t appear online."
+                               Visibility="{Binding ShowsMeanwhile, Converter={StaticResource Show}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Online -->
+            <StackPanel Visibility="{Binding ShowsOnline, Converter={StaticResource Show}}">
+                <TextBlock Text="Your online database" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+                <Border Style="{StaticResource Group}">
+                    <ContentControl Content="{Binding Target}" IsEnabled="{Binding CanChoose}" Focusable="False" />
+                </Border>
+            </StackPanel>
+
+            <!-- Shared -->
+            <StackPanel Visibility="{Binding ShowsShared, Converter={StaticResource Show}}">
+                <TextBlock Text="The shared server" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+                <Border Style="{StaticResource Group}">
+                    <StackPanel IsEnabled="{Binding CanChoose}">
+                        <TextBlock Text="Web address" Style="{StaticResource FieldLabel}" />
+                        <TextBox Style="{StaticResource Field}" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="https://todo.example.com" AutomationProperties.Name="Web address" />
+                        <TextBlock Text="Access token" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
+                        <PasswordBox Style="{StaticResource SecretField}" local:Ui.Password="{Binding Token, Mode=TwoWay}"
+                                     local:Ui.Placeholder="{Binding TokenHint}" AutomationProperties.Name="Access token"
+                                     AutomationProperties.HelpText="{Binding TokenHint}" />
+                        <TextBlock Text="The server decides where this list is stored, so there is nothing else to choose."
+                                   Style="{StaticResource Secondary}" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- What is going on, and how it went -->
+            <Border Style="{StaticResource Group}" Visibility="{Binding ShowsWorking, Converter={StaticResource Show}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Working}" AutomationProperties.LiveSetting="Polite"
+                               local:Ui.Announce="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    <ProgressBar IsIndeterminate="{Binding ShowsWorking, Mode=OneWay}" Height="4" Margin="0,10,0,2" AutomationProperties.Name="{Binding Working}" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="ResultCard" Style="{StaticResource Group}" Visibility="{Binding HasResult, Converter={StaticResource Show}}">
+                <ContentControl Content="{Binding Result}" Focusable="False" />
+            </Border>
+            <Border Style="{StaticResource Group}" Visibility="{Binding HasMoved, Converter={StaticResource Show}}">
+                <ContentControl Content="{Binding Moved}" Focusable="False" />
+            </Border>
+            <Border Style="{StaticResource Group}" Visibility="{Binding HasOffer, Converter={StaticResource Show}}">
+                <ContentControl Content="{Binding Offer}" Focusable="False" />
+            </Border>
+
+            <DockPanel LastChildFill="False" Margin="0,4,0,8" Visibility="{Binding ShowsThisPc, Converter={StaticResource Show}}">
+                <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" IsEnabled="{Binding IsFree}" />
+            </DockPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,8"
+                        Visibility="{Binding ShowsOnline, Converter={StaticResource Show}}">
+                <Button Style="{StaticResource StandardButton}" Content="Cancel" Click="CancelChange_Click" Margin="0,0,8,0"
+                        IsEnabled="{Binding CanChoose}" Visibility="{Binding CanCancelChange, Converter={StaticResource Show}}" />
+                <Button Style="{StaticResource StandardButton}" Content="Test connection" Click="Test_Click" IsEnabled="{Binding CanUseOnline}" />
+                <Button Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" Margin="8,0,0,0" IsEnabled="{Binding CanUseOnline}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,8"
+                        Visibility="{Binding ShowsShared, Converter={StaticResource Show}}">
+                <Button Style="{StaticResource StandardButton}" Content="Test connection" Click="Test_Click" IsEnabled="{Binding CanUseShared}" />
+                <Button Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" Margin="8,0,0,0" IsEnabled="{Binding CanUseShared}" />
+            </StackPanel>
+
+            <Expander Header="Advanced: copy to-dos from another list" DataContext="{Binding Copy}" d:DataContext="{d:DesignInstance core:CopyModel}"
+                      IsExpanded="{Binding IsOpen, Mode=TwoWay}" HorizontalAlignment="Stretch" Expanded="Copy_Expanded">
+                <Expander.Style>
+                    <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsShown}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Expander.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding Intro}" Style="{StaticResource Secondary}" />
+                    <TextBlock Text="Copy from" Style="{StaticResource FieldLabel}" Margin="0,14,0,6" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                        <RadioButton Style="{StaticResource Segment}" Content="{Binding OtherTitle}" MinWidth="150" Margin="0,0,6,0" IsChecked="{Binding IsOther}"
+                                     Visibility="{Binding HasOther, Converter={StaticResource Show}}" />
+                        <RadioButton Style="{StaticResource Segment}" Content="Another online database" MinWidth="190" IsChecked="{Binding IsAnother}" />
+                    </StackPanel>
+                    <ContentControl Content="{Binding Target}" Focusable="False" Margin="0,14,0,0"
+                                    Visibility="{Binding IsAnother, Converter={StaticResource Show}}" />
+                    <ProgressBar IsIndeterminate="{Binding IsChecking, Mode=OneWay}" Height="4" Margin="0,16,0,2" AutomationProperties.Name="Reading the other list"
+                                 Visibility="{Binding IsChecking, Converter={StaticResource Show}}" />
+                    <ContentControl Content="{Binding Notice}" Focusable="False" Margin="0,14,0,0"
+                                    Visibility="{Binding HasNotice, Converter={StaticResource Show}}" />
+                    <Button Style="{StaticResource StandardButton}" Content="{Binding Button}" HorizontalAlignment="Right" Margin="0,14,0,0"
+                            Click="Copy_Click" IsEnabled="{Binding CanPress}" Visibility="{Binding HasButton, Converter={StaticResource Show}}" />
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

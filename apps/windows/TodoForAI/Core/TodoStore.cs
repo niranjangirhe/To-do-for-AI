@@ -42,6 +42,10 @@ public sealed class TodoStore
     public int Generation { get; private set; }
 
     ApiClient? client;
+    /// <summary>What ConnectTo was told; stays while paused.</summary>
+    Endpoint? endpoint;
+    string database = "";
+    bool paused;
     CancellationTokenSource? stop;
     List<ItemSummary> open = [];
     List<ItemSummary> done = [];
@@ -82,22 +86,48 @@ public sealed class TodoStore
     // Connecting
 
     /// <summary>Uses this server from now on (null: none yet). The same one
-    /// again does nothing.</summary>
-    public void ConnectTo(Endpoint? endpoint)
+    /// again does nothing. The server on this PC keeps its address when it
+    /// opens another database, so `list` says which one that is: another
+    /// one is another list.</summary>
+    public void ConnectTo(Endpoint? to, string list = "")
     {
-        if (endpoint == client?.Endpoint) return;
+        if (to == client?.Endpoint && (to == null || list == database)) return;
         Close();
+        (endpoint, database, paused) = (to, list, false);
         Generation++;
+        halfAnswered.Clear();
         open = []; done = []; found = null; Projects = []; Me = "";
         progress.Clear(); pending.Clear();
         DoneLoaded = false; LoadedAt = null; Problem = null;
         State = StoreState.Loading;
-        if (endpoint != null)
-        {
-            client = new ApiClient(endpoint);
-            stop = new CancellationTokenSource();
-            _ = Follow(client, stop.Token);
-        }
+        Open();
+        Changed?.Invoke();
+    }
+
+    void Open()
+    {
+        if (endpoint == null) return;
+        client = new ApiClient(endpoint);
+        stop = new CancellationTokenSource();
+        _ = Follow(client, stop.Token);
+    }
+
+    /// <summary>While the server moves to another list: nothing is loaded or
+    /// changed, and what is on the screen stays. Resume goes on with the same
+    /// list; ConnectTo with another one starts over.</summary>
+    public void Pause()
+    {
+        if (paused || client == null) return;
+        paused = true;
+        Close();
+        Changed?.Invoke();
+    }
+
+    public void Resume()
+    {
+        if (!paused) return;
+        paused = false;
+        Open();
         Changed?.Invoke();
     }
 
@@ -199,7 +229,7 @@ public sealed class TodoStore
             var foundTask = query.Length > 0 ? Search_(c, query, token) : Task.FromResult<List<ItemSummary>?>(null);
             await Task.WhenAll(openTask, doneTask, projectsTask, meTask, foundTask);
             var details = await LoadProgress(c, openTask.Result.Concat(foundTask.Result ?? []), token);
-            if (generation != Generation) return;
+            if (generation != Generation || c != client) return;
             if (change != changes) { again = true; return; }
 
             open = openTask.Result;
@@ -216,7 +246,8 @@ public sealed class TodoStore
         }
         catch (Exception e) when (e is ApiException or OperationCanceledException or ObjectDisposedException)
         {
-            if (generation != Generation) return;
+            // Another server, or paused: the connection was closed on purpose.
+            if (generation != Generation || (c != client && paused)) return;
             Fail(e as ApiException);
         }
         Changed?.Invoke();

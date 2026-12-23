@@ -22,6 +22,29 @@ public static class Ui
     public static string GetPlaceholder(DependencyObject o) => (string)o.GetValue(PlaceholderProperty);
     public static void SetPlaceholder(DependencyObject o, string value) => o.SetValue(PlaceholderProperty, value);
 
+    /// <summary>A PasswordBox's password, which WPF doesn't let a binding
+    /// reach by itself. Null until it is bound.</summary>
+    public static readonly DependencyProperty PasswordProperty = DependencyProperty.RegisterAttached(
+        "Password", typeof(string), typeof(Ui),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, PasswordChanged));
+    public static string? GetPassword(DependencyObject o) => (string?)o.GetValue(PasswordProperty);
+    public static void SetPassword(DependencyObject o, string? value) => o.SetValue(PasswordProperty, value);
+
+    static void PasswordChanged(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        if (o is not PasswordBox box) return;
+        box.PasswordChanged -= PasswordTyped;
+        var text = e.NewValue as string ?? "";
+        if (box.Password != text) box.Password = text;
+        box.PasswordChanged += PasswordTyped;
+    }
+
+    static void PasswordTyped(object sender, RoutedEventArgs e)
+    {
+        var box = (PasswordBox)sender;
+        box.SetCurrentValue(PasswordProperty, box.Password);
+    }
+
     /// <summary>Shows Markdown in a RichTextBox.</summary>
     public static readonly DependencyProperty MarkdownProperty = DependencyProperty.RegisterAttached(
         "Markdown", typeof(string), typeof(Ui), new PropertyMetadata(null, MarkdownChanged));

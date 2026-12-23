@@ -1,16 +1,16 @@
-<!-- Draft. Released once the Windows app has the Your List settings too: then rename this file to v<version>.md, replace VERSION, and update the Windows part. -->
+<!-- Draft. For the release: rename this file to v<version>.md and replace VERSION. -->
 
 
-To-do for AI VERSION brings redesigned, native apps for Mac and Windows, and lets you choose in the Mac app where your list is kept.
+To-do for AI VERSION brings redesigned, native apps for Mac and Windows, and lets you choose in the app where your list is kept.
 
 ## What's new
 - **New design on Mac, Windows and the web page.** A native list window with what needs you first, a panel in the menu bar or tray, Quick Add, and answering your agents' questions from a notification.
-- **Choose where your list is kept (Mac).** Settings › **Your List**: only on this Mac, in an online database you own such as Neon or Supabase, or a list someone shares with you. Test the connection before you use it; if a switch fails, you stay on the list that worked.
+- **Choose where your list is kept.** Settings › **Your List**: only on this computer, in an online database you own such as Neon or Supabase, or a list someone shares with you. Test the connection before you use it; if a switch fails, you stay on the list that worked.
 - **Your to-dos can come along.** When you switch, the app says how many to-dos the other list doesn't have yet and offers to copy them. Nothing is copied twice, and the list you leave stays as it is.
 - **Clearer problems.** If your online list can't be reached, the app says why and what to do.
 - **New commands** for the same things: `todo config test database`, `todo config set database` and `todo copy`.
 
-On Windows, the Your List settings come in a later version. Until then, use the commands above. See [Where your list is kept](https://github.com/niranjangirhe/To-do-for-AI#where-your-list-is-kept).
+More about it: [Where your list is kept](https://github.com/niranjangirhe/To-do-for-AI#where-your-list-is-kept).
 
 ## Good to know
 - Copying happens once; it doesn't keep two lists in step.
