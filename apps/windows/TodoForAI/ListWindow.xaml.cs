@@ -34,12 +34,16 @@ public partial class ListWindow : Window
         SizeChanged += (_, e) => { if (e.WidthChanged) LayOut(Root.ActualWidth > 0 ? Root.ActualWidth : e.NewSize.Width); };
         // Agents may have changed a shared online list from another
         // computer, which sends no event here.
-        Activated += (_, _) => Hub.Shared.WindowActivated();
+        Activated += (_, _) => { Hub.Shared.WindowActivated(); KeepRow(); };
         main.PropertyChanged += Main_PropertyChanged;
+        main.RowsChanged += KeepRow;
+        Theme.Changed += KeepRow;
         Hub.Shared.Store.Changed += Badge;
         Closed += (_, _) =>
         {
             main.PropertyChanged -= Main_PropertyChanged;
+            main.RowsChanged -= KeepRow;
+            Theme.Changed -= KeepRow;
             Hub.Shared.Store.Changed -= Badge;
         };
         Loaded += (_, _) =>
@@ -143,6 +147,9 @@ public partial class ListWindow : Window
                 {
                     var back = beforeDialog;
                     beforeDialog = null;
+                    // Not to a row: the focus would choose it, and what was just
+                    // added is open now. The list goes to the chosen row.
+                    if (back is ListBoxItem { DataContext: ListEntry }) back = null;
                     Later(() => { if (back is not UIElement { IsVisible: true, IsEnabled: true } u || !u.Focus()) FocusList(); });
                 }
                 break;
@@ -155,13 +162,50 @@ public partial class ListWindow : Window
     void Later(Action action) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (IsLoaded) action(); });
 
     void FocusDialog() => Later(() =>
-        // A question starts on Cancel, a form on its first field.
-        DialogHost.MoveFocus(new TraversalRequest(main.Dialog is ConfirmDialog ? FocusNavigationDirection.Last : FocusNavigationDirection.First)));
+    {
+        // A question starts on Cancel, a form on its first field. That is
+        // looked up: "First" can mean the form's buttons, which come before
+        // its fields in the layout, and what was typed next would be lost.
+        DialogHost.UpdateLayout();
+        if (main.Dialog is FormModel && Ui.Below<TextBox>(DialogHost) is { } field) field.Focus();
+        else DialogHost.MoveFocus(new TraversalRequest(main.Dialog is ConfirmDialog ? FocusNavigationDirection.Last : FocusNavigationDirection.First));
+    });
+
+    bool keeping;
+
+    /// <summary>The rows may have been made anew, by an agent's change or
+    /// another theme. The chosen one keeps its highlight, and the keyboard
+    /// goes back to it if its row took the focus along.</summary>
+    void KeepRow()
+    {
+        if (keeping) return;
+        keeping = true;
+        Later(() =>
+        {
+            keeping = false;
+            if (main.Selected is { } row && Rows.SelectedItem != row) Rows.SelectedItem = row;
+            // Not from another window of the app.
+            if (!IsActive || main.HasDialog) return;
+            if (Keyboard.FocusedElement is Visual at && at != this && at.IsDescendantOf(this)) return;
+            if (Keyboard.FocusedElement is FrameworkContentElement) return; // a link in the notes
+            if (Keyboard.FocusedElement is DependencyObject other && Ui.Above<ContextMenu>(other) != null) return;
+            FocusList();
+        });
+    }
+
+    void Rows_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Rows.SelectedItem == null) KeepRow();
+    }
 
     void FocusList()
     {
         if (main.HasDialog) return;
-        if (!main.ShowsList || !FocusSelected(Rows)) Body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        if (main.ShowsList && FocusSelected(Rows)) return;
+        // An empty view or no list: its name in the navigation pane, not
+        // whatever comes first in the window.
+        if (NavPane.IsVisible && FocusSelected(NavList)) return;
+        Body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
     /// <summary>WPF gives the focus to the window itself when the row or box
@@ -176,13 +220,16 @@ public partial class ListWindow : Window
     static bool FocusSelected(ListBox list)
     {
         if (list.SelectedItem == null) return list.Items.Count > 0 && list.Focus();
+        // A row that was just added has nothing on screen before a layout.
+        list.UpdateLayout();
         list.ScrollIntoView(list.SelectedItem);
+        list.UpdateLayout();
         return list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is ListBoxItem i ? i.Focus() : list.Focus();
     }
 
     void FocusSearch()
     {
-        if (main.HasDialog) return;
+        if (main.HasDialog || main.ShowsState) return;
         if (main.IsNarrow)
         {
             main.DetailOpen = false;

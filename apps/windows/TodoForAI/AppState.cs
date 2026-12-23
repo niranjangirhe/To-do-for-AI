@@ -312,6 +312,7 @@ public sealed class AppState
     /// <summary>How the server starts at log on, for Settings.</summary>
     public string StartsAtLogOn =>
         Status?.Managed == true ? "Yes (scheduled task)"
+        : SideBySide ? "No (this is a test copy)"
         : Fallback ? "Yes, through this app (Windows didn't allow a scheduled task)"
         : "No";
 

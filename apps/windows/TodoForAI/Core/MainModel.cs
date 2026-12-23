@@ -112,10 +112,11 @@ public sealed class MainModel : Observable
     public bool ShowsMenu => narrow && !ShowsBack;
     /// <summary>The search box is in the title bar unless that is too
     /// narrow; then a button opens one under the heading.</summary>
-    public bool ShowsTitleSearch => !narrow;
+    public bool ShowsTitleSearch => !narrow && !ShowsState;
+    public bool ShowsSearchButton => ShowsMenu && !ShowsState;
     bool searchOpen;
     public bool SearchOpen { get => searchOpen; set { if (Set(ref searchOpen, value)) Raise(nameof(ShowsBarSearch)); } }
-    public bool ShowsBarSearch => narrow && !ShowsBack && (searchOpen || IsSearching);
+    public bool ShowsBarSearch => narrow && !ShowsBack && !ShowsState && (searchOpen || IsSearching);
 
     bool narrow;
     /// <summary>One column: an open to-do replaces the list.</summary>
@@ -142,7 +143,7 @@ public sealed class MainModel : Observable
     void RaiseLayout()
     {
         Raise(nameof(ShowsList)); Raise(nameof(ShowsDetail)); Raise(nameof(ShowsItemCommands)); Raise(nameof(ShowsBack));
-        Raise(nameof(NewLabel)); Raise(nameof(ShowsNew)); Raise(nameof(ShowsMenu)); Raise(nameof(ShowsTitleSearch)); Raise(nameof(ShowsBarSearch));
+        Raise(nameof(NewLabel)); Raise(nameof(ShowsNew)); Raise(nameof(ShowsMenu)); Raise(nameof(ShowsTitleSearch)); Raise(nameof(ShowsSearchButton)); Raise(nameof(ShowsBarSearch));
     }
 
     // Search
@@ -182,11 +183,17 @@ public sealed class MainModel : Observable
     ItemRow? selected;
     bool syncing;
 
-    /// <summary>The chosen row. The list box sets it, also to null while its
+    /// <summary>After every look at Entries, so the window can keep the
+    /// keyboard and the highlight on the chosen row.</summary>
+    public event Action? RowsChanged;
+
+    /// <summary>The chosen row; null while the to-do that is open isn't in
+    /// this view. A list box told to choose a row it doesn't have would not
+    /// choose it later either. The list box sets it, also to null while its
     /// items change, which doesn't count.</summary>
     public ListEntry? Selected
     {
-        get => selected;
+        get => selected != null && Entries.Contains(selected) ? selected : null;
         set
         {
             if (syncing) return;
@@ -326,9 +333,11 @@ public sealed class MainModel : Observable
     void UpdateNav()
     {
         var open = store.OpenItems;
+        // Beside "The list is stopped", numbers would look current.
+        var counted = !ShowsState || screen == Screen.Empty;
         foreach (var n in Nav)
             if (n.Kind == NavKind.View && n.Group is { } g and not Group.Done)
-                n.Show(n.Label, open.Count(i => Wording.GroupOf(store.StatusOf(i)) == g));
+                n.Show(n.Label, counted ? open.Count(i => Wording.GroupOf(store.StatusOf(i)) == g) : 0);
         var want = Nav.Where(n => n.Kind == NavKind.View).ToList();
         if (store.Projects.Count > 0)
         {
@@ -368,10 +377,11 @@ public sealed class MainModel : Observable
             foreach (var i in members) want.Add(Row(i, g, now));
         }
         syncing = true;
-        try { Lists.Sync(Entries, want); }
+        try { Lists.Sync(Entries, want, selected); }
         finally { syncing = false; }
         // The list box drops a selection whose row it lost sight of.
         Raise(nameof(Selected));
+        RowsChanged?.Invoke();
 
         EmptyText = Entries.Count > 0 ? ""
             : IsSearching ? (store.Search != searchText.Trim() || store.Found == null ? "Searching…" : "Nothing matches your search.")
@@ -428,7 +438,7 @@ public sealed class MainModel : Observable
     public Screen Screen
     {
         get => screen;
-        private set { if (Set(ref screen, value)) { Raise(nameof(ShowsState)); Raise(nameof(IsLoadingScreen)); RaiseLayout(); } }
+        private set { if (Set(ref screen, value)) { Raise(nameof(ShowsState)); Raise(nameof(IsLoadingScreen)); RaiseLayout(); UpdateNav(); } }
     }
     public bool ShowsState => screen is not (Screen.List or Screen.Loading);
     public bool IsLoadingScreen => screen == Screen.Loading;

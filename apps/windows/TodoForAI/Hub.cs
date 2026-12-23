@@ -28,6 +28,7 @@ public sealed class Hub : IShell
 
     readonly AppState state = AppState.Shared;
     readonly NeedsYouWatcher watcher = new();
+    readonly DispatcherTimer askSoon = new() { Interval = TimeSpan.FromMilliseconds(500) };
     readonly DispatcherTimer minute = new() { Interval = TimeSpan.FromMinutes(1) };
     Notifications? notifications;
     Hotkey? hotkey;
@@ -53,6 +54,7 @@ public sealed class Hub : IShell
         Store.Changed += ListChanged;
         minute.Tick += (_, _) => { Main.Update(); UpdateTray(); };
         minute.Start();
+        askSoon.Tick += (_, _) => Notify();
         SystemEvents.PowerModeChanged += Woke;
         Follow();
         UpdateTray();
@@ -63,6 +65,7 @@ public sealed class Hub : IShell
         SystemEvents.PowerModeChanged -= Woke;
         state.Changed -= Follow;
         minute.Stop();
+        askSoon.Stop();
         hotkey?.Dispose();
         notifications?.Dispose();
         Store.Close();
@@ -90,7 +93,13 @@ public sealed class Hub : IShell
     void ListChanged()
     {
         UpdateTray();
-        var (asks, ended) = watcher.Look(Store);
+        Notify();
+    }
+
+    void Notify()
+    {
+        var (asks, ended) = watcher.Look(Store, DateTimeOffset.Now);
+        askSoon.IsEnabled = watcher.Waiting;
         foreach (var id in ended) notifications?.Remove(id);
         if (Store.State == StoreState.Ready && cleanedFor != Store.Generation)
         {
@@ -256,6 +265,8 @@ public sealed class Hub : IShell
     /// </summary>
     public static void RemoveOldWebData()
     {
+        // The folder belongs to the installed app, not to a test copy.
+        if (AppState.SideBySide) return;
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TodoForAI", "WebView2");
         try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
         catch (Exception e) { Updater.Log("old web data: " + e.Message); }

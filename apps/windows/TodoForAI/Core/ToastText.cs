@@ -19,7 +19,7 @@ public static class ToastText
     /// anywhere else opens the to-do.</summary>
     public static string Question(Ask ask) => new XElement("toast",
         new XAttribute("launch", Arguments("open", ask.ItemId)),
-        Words(ask.Heading, ask.Text),
+        Words(ask.Heading, ask.Question.Length == 0 ? ask.Title : ask.ShortTitle, ask.Question),
         new XElement("actions",
             new XElement("input", new XAttribute("id", AnswerBox), new XAttribute("type", "text"), new XAttribute("placeHolderContent", "Write an answer")),
             new XElement("action", new XAttribute("content", "Send"), new XAttribute("arguments", Arguments("reply", ask.ItemId)),
@@ -34,8 +34,11 @@ public static class ToastText
                 new XAttribute("activationType", "foreground"))),
         new XElement("audio", new XAttribute("silent", "true"))).ToString(SaveOptions.DisableFormatting);
 
-    static XElement Words(string heading, string text) => new("visual",
-        new XElement("binding", new XAttribute("template", "ToastGeneric"), new XElement("text", Clean(heading, 120)), new XElement("text", Clean(text, 400))));
+    static XElement Words(string heading, string title, string question = "") => new("visual",
+        new XElement("binding", new XAttribute("template", "ToastGeneric"),
+            new XElement("text", Clean(heading, 120)),
+            new XElement("text", Clean(title, 200)),
+            question.Length == 0 ? null : new XElement("text", Clean(question, 400))));
 
     /// <summary>Agents write these: no characters XML refuses, and not more
     /// than Windows takes.</summary>

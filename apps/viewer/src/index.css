@@ -804,11 +804,10 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--card);
-  padding: 12px 24px 18px;
+  padding: 12px 6px 18px 24px;
   position: sticky;
   top: 91px;
   max-height: calc(100vh - 91px - 26px);
-  overflow-y: auto;
   /* Stays below the header even at the very end of the page. */
   margin-bottom: -54px;
 }
@@ -817,8 +816,28 @@ kbd {
   min-width: 0;
   max-width: 700px;
 }
-.item > * {
+.item > *,
+.item-scroll > * {
   flex: none;
+}
+/* Only the text scrolls, so Close stays in reach and the scrollbar keeps
+   clear of the rounded corners and of the page's own. */
+.item > .item-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ring) transparent;
+  /* Room for the focus rings, which the scrolling would cut off. */
+  margin: -4px 0 -4px -6px;
+  padding: 4px 12px 4px 6px;
+}
+.item.beside .item-top {
+  margin-right: 8px;
 }
 .item-top {
   display: flex;

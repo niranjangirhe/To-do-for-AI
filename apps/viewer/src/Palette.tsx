@@ -6,6 +6,7 @@ import { focusWhenOpen } from './focus'
 import { Icon, type IconName } from './icons'
 import { itemKey } from './ItemView'
 import { useProjects } from './List'
+import { isMac } from './keys'
 import { cached } from './live'
 import { setTheme, themes } from './theme'
 import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views } from './urls'
@@ -255,7 +256,7 @@ export function Palette() {
                 >
                   <Icon name={e.icon} size={18} />
                   <span className="clip grow">{e.label}</span>
-                  <span className="hint">{on && e.item ? 'Return to open' : e.hint}</span>
+                  <span className="hint">{on && e.item ? `${isMac ? 'Return' : 'Enter'} to open` : e.hint}</span>
                 </div>
               )
             })}

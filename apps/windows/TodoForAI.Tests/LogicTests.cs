@@ -32,9 +32,13 @@ static class LogicTests
 
     static void Toasts()
     {
-        var ask = new Ask("td_a&b", "Claude \"Code\" is asking", "Fix <b>this</b> & that \u0001\uD800 😀?");
+        var ask = new Ask("td_a&b", "Claude \"Code\" is asking", "My title", "Fix <b>this</b> & that \u0001\uD800 😀?");
         var x = System.Xml.Linq.XElement.Parse(ToastText.Question(ask));
-        Same(string.Join("|", x.Descendants("text").Select(t => t.Value)), "Claude \"Code\" is asking|Fix <b>this</b> & that  😀?");
+        Same(string.Join("|", x.Descendants("text").Select(t => t.Value)), "Claude \"Code\" is asking|My title|Fix <b>this</b> & that  😀?");
+        Same(System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Title = new string('t', 90) })).Descendants("text").ElementAt(1).Value.Length, 60);
+        Same(System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Question = "" })).Descendants("text").Count(), 2);
+        Same(new Ask("i", "h", new string('t', 90), "Why?").Text, new string('t', 59) + "…: Why?");
+        Same(new Ask("i", "h", "Title", "").Text, "Title");
         Same(ToastText.Parse((string)x.Attribute("launch")!), new ToastCommand("open", "td_a&b"));
         var send = x.Descendants("action").Single();
         Same(ToastText.Parse((string)send.Attribute("arguments")!), new ToastCommand("reply", "td_a&b"));
@@ -43,7 +47,7 @@ static class LogicTests
         foreach (var bad in new[] { "", "action=run&item=x", "action=open", "item=x", "&&=" }) Check(ToastText.Parse(bad) == null, bad);
         // Cut between the halves of an emoji would be no XML.
         for (var i = 395; i < 403; i++)
-            System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Text = new string('x', i) + "😀😀😀😀" }));
+            System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { Question = new string('x', i) + "😀😀😀😀" }));
     }
 
     static void Layouts()
@@ -148,7 +152,7 @@ static class LogicTests
         var row = new ItemSummary("td_1", "todo", "T", "", null, "open", "normal", DateTimeOffset.UnixEpoch);
         Same(Wording.RowStatus(row, "open", null, false), "Not started");
         Same(Wording.RowStatus(row with { Steps = 2 }, "open", null, false), "Started earlier");
-        Same(Wording.RowStatus(row, "blocked", asked.Progress, false), "Shared");
+        Same(Wording.RowStatus(row, "blocked", asked.Progress, false), "Right to build?");
         Same(Wording.RowStatus(row, "blocked", null, false), "Needs you");
         Same(Wording.RowStatus(row, "in_progress", [E(Claude, "pulled")], false), "Started");
         Same(Wording.RowStatus(row, "cancelled", null, false), "Cancelled");
@@ -231,6 +235,22 @@ static class LogicTests
             var want = pool.OrderBy(_ => random.Next()).Take(random.Next(13)).ToList();
             Lists.Sync(have, want);
             if (!have.SequenceEqual(want)) { Check(false, "sync " + i); return; }
+        }
+        // The pinned row never moves; the others move around it.
+        var moved = new List<string>();
+        void Note(object? _, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            foreach (var o in e.OldItems ?? e.NewItems!) moved.Add((string)o!);
+        }
+        for (var i = 0; i < 500; i++)
+        {
+            var pin = have.Count > 0 ? have[random.Next(have.Count)] : null;
+            var want = pool.OrderBy(_ => random.Next()).Where(r => r == pin || random.Next(3) > 0).ToList();
+            moved.Clear();
+            have.CollectionChanged += Note;
+            Lists.Sync(have, want, pin);
+            have.CollectionChanged -= Note;
+            if (!have.SequenceEqual(want) || (pin != null && moved.Contains(pin))) { Check(false, "sync around a pinned row " + i); return; }
         }
         var events = 0;
         have.CollectionChanged += (_, _) => events++;

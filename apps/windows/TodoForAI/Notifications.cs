@@ -41,11 +41,21 @@ sealed class Notifications : IDisposable
     {
         this.appId = appId;
         this.used = used;
-        var clsid = Clsid(appId);
-        Register(appId, clsid);
-        Marshal.ThrowExceptionForHR(CoRegisterClassObject(ref clsid, new Factory(), 4 /* CLSCTX_LOCAL_SERVER */, 1 /* REGCLS_MULTIPLEUSE */, out cookie));
-        notifier = ToastNotificationManager.CreateToastNotifier(appId);
+        // Listen first: when Windows started the app for a notification, it
+        // hands over the answer the moment the class below is registered.
         Used += used;
+        try
+        {
+            var clsid = Clsid(appId);
+            Register(appId, clsid);
+            Marshal.ThrowExceptionForHR(CoRegisterClassObject(ref clsid, new Factory(), 4 /* CLSCTX_LOCAL_SERVER */, 1 /* REGCLS_MULTIPLEUSE */, out cookie));
+            notifier = ToastNotificationManager.CreateToastNotifier(appId);
+        }
+        catch
+        {
+            Used -= used;
+            throw;
+        }
     }
 
     /// <summary>Null when Windows won't have it.</summary>
