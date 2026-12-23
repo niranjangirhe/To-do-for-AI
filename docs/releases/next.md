@@ -1,4 +1,7 @@
-To-do for AI 0.2.5 brings redesigned, native apps for Mac and Windows, and lets you choose in the Mac app where your list is kept.
+<!-- Draft. Released once the Windows app has the Your List settings too: then rename this file to v<version>.md, replace VERSION, and update the Windows part. -->
+
+
+To-do for AI VERSION brings redesigned, native apps for Mac and Windows, and lets you choose in the Mac app where your list is kept.
 
 ## What's new
 - **New design on Mac, Windows and the web page.** A native list window with what needs you first, a panel in the menu bar or tray, Quick Add, and answering your agents' questions from a notification.
@@ -15,13 +18,13 @@ On Windows, the Your List settings come in a later version. Until then, use the 
 - Coming from 0.1? Your old items aren't moved over. They stay in `todo.db` in the data folder.
 
 ## Install on a Mac (macOS 14 or later, Apple Silicon or Intel)
-1. Download `To-do-for-AI-0.2.5.dmg` and drag **To-do for AI** into Applications.
+1. Download `To-do-for-AI-VERSION.dmg` and drag **To-do for AI** into Applications.
 2. Open it. The app isn't notarized yet, so macOS blocks the first launch: open **System Settings › Privacy & Security** and click **Open Anyway**.
 3. On the setup screen, click **Set Up** to connect Claude Code, Codex and Antigravity and install the `todo` command.
 
 Already installed? Choose **Check for Updates…** in the app's menu.
 
 ## Install on Windows (10 or 11)
-Download and run `To-do-for-AI-0.2.5-windows-setup.exe`. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
+Download and run `To-do-for-AI-VERSION-windows-setup.exe`. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
 
 `SHA256SUMS.txt` lists checksums for the Mac downloads.

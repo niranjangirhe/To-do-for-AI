@@ -1,6 +1,6 @@
 # Windows: the "Your List" settings
 
-Notes for whoever builds this in the Windows app. The shared part (Go) and the Mac screens are done and shipped in 0.2.5. The Windows app still has the old Connection settings. To-do: `td_dwx17n`.
+Notes for whoever builds this in the Windows app. The shared part (Go) and the Mac screens are done and on `main`, but not released: the next release waits for these Windows screens, so that both apps get them together. The Windows app still has the old Connection settings. To-do: `td_dwx17n`.
 
 ## Designs to refer to
 

@@ -1,6 +1,6 @@
 # Where the list is kept: settings plan
 
-Status: **approved on 2026-12-23. Go part and Mac screens built.** Checked against a real Neon project the same day. Shipped in 0.2.5. Left: Windows ([WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md)), web, and the check against Supabase (step 4). To-do: `td_dwx17n`.
+Status: **approved on 2026-12-23. Go part and Mac screens built.** Checked against a real Neon project the same day. Not released yet: Mac and Windows ship together. Left: Windows ([WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md)), web, and the check against Supabase (step 4). To-do: `td_dwx17n`.
 
 Mockups (Mac): https://claude.ai/artifact/MioTCG5FXcjBosVqHm3thF
 
