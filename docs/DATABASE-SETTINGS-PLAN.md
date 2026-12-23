@@ -16,14 +16,14 @@ Settings gets a **Your List** tab in place of Connection. It says where the list
 | Online, for all your devices | Local server, online Postgres | Address and password |
 | A list someone shares with you | Remote server (exists today) | Web address and access token |
 
-Copying to-dos from another list is under Advanced. When a new list is empty and the old one isn't, the screen offers the copy directly.
+Switching between the list on this Mac and the online one asks, before it happens, whether to bring along the to-dos the other list doesn't have (with their number). This is preselected if the other list is empty or already shares to-dos with this one, not for an unrelated list. If the copy fails after the switch, the screen says so and offers Try Again. Copying is also under Advanced.
 
 ## Decisions
 
 | | Proposal | Why |
 |---|---|---|
 | Password | Stays in `config.toml`, readable only by the user, as the access tokens are | The Mac app is signed ad hoc by default, so macOS may ask for Keychain access again after each update. Can move to the Keychain once releases use a Developer ID |
-| Same to-do in both lists when copying | Keep the one already in the destination, and count it as skipped | Never overwrites. "Newer wins" could undo an edit without anyone noticing |
+| Same to-do in both lists when copying (same ID, or the same contents) | Keep the one already in the destination, and count it as skipped | Never overwrites. "Newer wins" could undo an edit without anyone noticing |
 | Copying from an older database version | Refuse, and ask to open that list once with this version first | The source must not be changed by a copy |
 | Self-hosted Postgres at home | Encryption required there too; a self-signed certificate is accepted | Already how `store.ParseAddress` works |
 | Web page | Decide when the web part starts | The Mac app uses the `todo` command, so nothing here depends on it |
@@ -34,7 +34,7 @@ New commands, all with `--json`. Addresses and passwords arrive on standard inpu
 
 - `todo config test database`: connects, checks sign-in, encryption, permission and version, and counts the to-dos. Changes nothing, so it can't use `store.Open`, which creates tables.
 - `todo config set database online | local`: tests, saves, then restarts the server. If the new server reports a problem, the old setting is put back and the server restarted.
-- `todo copy --from local | online [--dry-run]`: copies into the list in use, in one transaction. `--dry-run` gives the counts for the confirmation.
+- `todo copy --from local | online [--dry-run]`: copies into the list in use, or with `--to` out of it, in one transaction. `--dry-run` gives the counts for the confirmation.
 
 Details:
 - Switching to this Mac keeps the online address under another key (`saved_database_url`), so switching back needs no retyping. An older `todo` ignores that key.

@@ -16,6 +16,9 @@ struct YourListSettings: View {
     /// To-dos in the other list, offered when the one in use is empty.
     @State private var offer: Int?
     @State private var showCopy = false
+    /// How the last move went; stays until something else is chosen.
+    @State private var moved: Outcome?
+    @State private var copying = false
 
     private var current: ListPlace { state.place }
 
@@ -35,6 +38,7 @@ struct YourListSettings: View {
             case .shared: shared
             }
 
+            if choice == current { movedLine }
             if let offer, offer > 0, choice == current, !showCopy {
                 Section {
                     LabeledContent("This list is empty. \(otherName) has \(Wording.toDos(offer)).") {
@@ -55,12 +59,15 @@ struct YourListSettings: View {
         }
         .task(id: current) { await lookForOther() }
         .onChange(of: current) { choice = current }
-        .onChange(of: choice) { result = nil }
+        .onChange(of: choice) {
+            result = nil
+            if choice != current { moved = nil }
+        }
         .onChange(of: target) { result = nil }
         .onChange(of: url) { result = nil }
         .onChange(of: token) { result = nil }
         .sheet(item: $confirm) { move in
-            ConfirmMove(move: move, from: current) { Task { await go(move) } }
+            ConfirmMove(move: move, from: current) { bring in Task { await go(move, bring: bring) } }
         }
     }
 
@@ -131,6 +138,28 @@ struct YourListSettings: View {
         if let result { OutcomeLine(outcome: result) }
     }
 
+    @ViewBuilder private var movedLine: some View {
+        if copying {
+            Section { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Copying your to-dos…") } }
+        } else if let moved {
+            Section {
+                switch moved {
+                case .good(let text):
+                    Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Theme.link)
+                case .bad(let p):
+                    HStack(alignment: .firstTextBaseline) {
+                        Label("The list was switched, but your to-dos weren’t copied. They are safe in \(otherPhrase). \(p.message)",
+                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.needs)
+                        Spacer(minLength: 8)
+                        if let d = p.detail, !d.isEmpty { DetailsButton(text: d) }
+                        Button("Try Again") { Task { await copyAlong() } }.disabled(state.busy)
+                    }
+                }
+            }
+        }
+    }
+
+    private var otherPhrase: String { current == .online ? "the list on this Mac" : "your online list" }
     private var otherName: String { current == .online ? "The list on this Mac" : "Your online list" }
 
     // MARK: Actions
@@ -160,11 +189,23 @@ struct YourListSettings: View {
     }
 
     private func ask(_ place: ListPlace) async {
-        if let move = await test(place) { confirm = move }
+        moved = nil
+        // Between the user's own lists, their to-dos can come along.
+        guard current != .shared, place != .shared, place != current else {
+            confirm = await test(place)
+            return
+        }
+        // One after the other: both may start the database on this Mac.
+        guard var move = await test(place) else { return }
+        working = true
+        move.new = await state.countNew(for: place, place == .online ? target : nil)
+        working = false
+        confirm = move
     }
 
-    private func go(_ move: Move) async {
+    private func go(_ move: Move, bring: Bool) async {
         working = true
+        moved = nil
         defer { working = false }
         if move.to == .shared {
             if await state.useRemote(url: url, token: token) { token = "" }
@@ -175,9 +216,26 @@ struct YourListSettings: View {
             target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
             changing = false
             result = nil
-            await lookForOther(isEmpty: move.items == 0)
+            if bring {
+                await copyAlong()
+            } else {
+                moved = .good("Switched. Nothing was copied.")
+                await lookForOther(isEmpty: move.items == 0)
+            }
         case .failure(let p):
             result = .bad(p)
+        }
+    }
+
+    /// After a move: brings the to-dos that the list in use doesn't have yet.
+    private func copyAlong() async {
+        guard let from = CopySection.other(state) else { return }
+        copying = true
+        defer { copying = false }
+        offer = nil
+        switch await state.copyList(from: from, dryRun: false) {
+        case .success(let a): moved = .good("Switched, and copied \(Wording.toDos(a.items ?? 0)).")
+        case .failure(let p): moved = .bad(p)
         }
     }
 
@@ -194,6 +252,8 @@ struct Move: Identifiable {
     let to: ListPlace
     var items: Int?
     var provider: String?
+    /// How many to-dos could come along. nil: between these lists none can.
+    var new: Result<DatabaseAnswer, DatabaseProblem>?
     var id: String { to.rawValue }
 }
 
@@ -368,35 +428,74 @@ private struct TargetFields: View {
     private var keepsPassword: Bool { !target.usesParts && !target.isEmpty && target.address == savedAddress }
 }
 
-/// Says what a move does before it happens.
+/// Says what a move does before it happens, and asks whether the to-dos
+/// that the other list doesn't have should come along.
 private struct ConfirmMove: View {
     let move: Move
     let from: ListPlace
-    let go: () -> Void
+    let go: (_ bring: Bool) -> Void
+    @State private var bring: Bool
     @Environment(\.dismiss) private var dismiss
+
+    init(move: Move, from: ListPlace, go: @escaping (Bool) -> Void) {
+        self.move = move
+        self.from = from
+        self.go = go
+        // Chosen beforehand for a list that is new or already shares to-dos
+        // with this one, but not for an unrelated one.
+        var bring = false
+        if case .success(let a) = move.new, (a.items ?? 0) > 0 { bring = move.items == 0 || (a.skipped ?? 0) > 0 }
+        _bring = State(initialValue: bring)
+    }
+
+    private var newCount: Int {
+        if case .success(let a) = move.new { a.items ?? 0 } else { 0 }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
-            Group {
-                Text(there)
-                Text(from == .shared ? "The shared list stays as it is." : "The list you use now stays where it is, unchanged. You can switch back at any time.")
-                Text(move.to == .shared || from == .shared
-                    ? "Nothing is copied by switching."
-                    : "Nothing is copied by switching. You can copy to-dos afterwards, under Advanced.")
-                Text("Your agents follow by themselves.")
+            text(there)
+            if newCount > 0 {
+                VStack(spacing: 8) {
+                    option(true, bringTitle, bringText)
+                    option(false, (move.items ?? 0) == 0 ? "Start with an empty list" : "Only switch",
+                           "Your to-dos stay in \(fromPhrase). You can copy them later.")
+                }
+            } else {
+                text(nothingToBring)
             }
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            text("Your agents follow by themselves, and you can switch back at any time.")
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Switch") { dismiss(); go() }.keyboardShortcut(.defaultAction).prominentButton()
+                Button(bring ? "Switch and Copy" : "Switch") { dismiss(); go(bring) }.keyboardShortcut(.defaultAction).prominentButton()
             }
             .padding(.top, 4)
         }
         .padding(22)
-        .frame(width: 420)
+        .frame(width: 440)
+    }
+
+    private func text(_ s: String) -> some View {
+        Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func option(_ value: Bool, _ title: String, _ explanation: String) -> some View {
+        Button { bring = value } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: bring == value ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(bring == value ? Theme.link : Theme.ring)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).fontWeight(.semibold)
+                    Text(explanation).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .buttonStyle(RowButtonStyle())
+        .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(bring == value ? .isSelected : [])
     }
 
     private var title: String {
@@ -407,11 +506,37 @@ private struct ConfirmMove: View {
         }
     }
 
+    private var fromPhrase: String { from == .online ? "your online list" : from == .shared ? "the shared list" : "the list on this Mac" }
+
     private var there: String {
-        switch move.to {
-        case .thisMac: "The list on this Mac is separate and has \(Wording.toDos(move.items ?? 0))."
-        case .online: "The online list is separate and has \(Wording.toDos(move.items ?? 0))."
+        let n = move.items ?? 0
+        return switch move.to {
+        case .thisMac: n == 0 ? "The list on this Mac is empty." : "The list on this Mac has \(Wording.toDos(n))."
+        case .online: n == 0 ? "The online list is empty." : "The online list has \(Wording.toDos(n))."
         case .shared: "The shared list is separate from yours."
+        }
+    }
+
+    /// To-dos that both lists have already.
+    private var skipped: Int {
+        if case .success(let a) = move.new { a.skipped ?? 0 } else { 0 }
+    }
+
+    private var bringTitle: String {
+        let new = skipped > 0 ? "new " : ""
+        return newCount == 1 ? "Bring my \(new)to-do along" : "Bring my \(newCount) \(new)to-dos along"
+    }
+
+    private var bringText: String {
+        (newCount == 1 ? "It is copied, and also stays in \(fromPhrase)." : "They are copied, and also stay in \(fromPhrase).")
+            + (skipped == 0 ? "" : skipped == 1 ? " 1 more is already there and isn’t copied again." : " \(skipped) more are already there and aren’t copied again.")
+    }
+
+    private var nothingToBring: String {
+        switch move.new {
+        case nil: "Nothing is copied by switching. \(from == .shared ? "The shared list" : "The list you use now") stays as it is."
+        case .success(let a): (a.skipped ?? 0) > 0 ? "Everything in \(fromPhrase) is already there, so there is nothing to copy." : "Your current list has no to-dos to bring along."
+        case .failure: "Your to-dos in \(fromPhrase) can’t be read right now, so they can’t come along. They stay there, and you can copy them later."
         }
     }
 }
@@ -458,7 +583,7 @@ private struct CopySection: View {
             .rowButton()
             .accessibilityValue(isOpen ? "expanded" : "collapsed")
             if isOpen {
-                Text("A one-time copy into the list you are using now. It does not keep the two in step.")
+                Text("A one-time copy into the list you are using now, \(state.place == .online ? "your online list" : "the one on this Mac"). To copy the other way, switch lists above: your to-dos can come along.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Picker("Copy from", selection: $source) {

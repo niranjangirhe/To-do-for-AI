@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -31,12 +32,20 @@ var errDryRun = errors.New("dry run")
 
 // CopyList adds the items of src that dst doesn't have: with all context
 // versions, progress and tags, and the same ids, authors and dates. An item
-// in both stays as it is in dst. src is only read. Everything happens in one
+// in both stays as it is in dst. In both means the same id, which a copy
+// keeps, or else the same contents: one written separately in each list. src is only read. Everything happens in one
 // transaction, so a copy that fails leaves dst as it was. With dryRun it
-// only counts.
+// only counts, and dst may be nil for a list that doesn't exist yet.
 func CopyList(ctx context.Context, src, dst *store.DB, dryRun bool) (*CopyResult, error) {
 	res := &CopyResult{}
 	err := src.Snapshot(ctx, func(from querier) error {
+		if dst == nil {
+			if !dryRun {
+				return errors.New("there is no list to copy to")
+			}
+			c := copier{from: from, res: res, dryRun: true, used: map[string]bool{}}
+			return c.run(ctx)
+		}
 		return dst.Write(ctx, func(to querier) error {
 			if same, err := store.SameDatabase(ctx, to, from); err != nil {
 				return err
@@ -60,11 +69,41 @@ func CopyList(ctx context.Context, src, dst *store.DB, dryRun bool) (*CopyResult
 }
 
 type copier struct {
-	from, to querier
+	from, to querier // to is nil if there is no list yet
 	res      *CopyResult
 	dryRun   bool
 	projects map[string]string // id in the source → id in the destination
 	used     map[string]bool   // source projects of copied items
+	same     map[string]int    // contents of destination items the source has no id for → how many
+}
+
+// contentsSQL identifies what an item says, whatever its id, dates and history.
+const contentsSQL = `
+	SELECT json_build_array(i.id, md5(json_build_array(i.kind, i.title, i.summary, i.notes, i.status,
+	       COALESCE(p.git_remote, p.name, ''), COALESCE(cv.body, ''))::text))::text
+	FROM todo_for_ai.items i
+	LEFT JOIN todo_for_ai.projects p ON p.id = i.project_id
+	LEFT JOIN todo_for_ai.context_versions cv ON cv.item_id = i.id AND cv.version = i.context_version`
+
+// contentsOf returns id → contents, for all items or those in ids.
+func contentsOf(ctx context.Context, q querier, ids []string) (map[string]string, error) {
+	query, args := contentsSQL, []any(nil)
+	if ids != nil {
+		query, args = contentsSQL+` WHERE i.id IN (`+idList+`)`, []any{toJSON(ids)}
+	}
+	rows, err := stringsOf(ctx, q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		var pair [2]string
+		if err := json.Unmarshal([]byte(r), &pair); err != nil {
+			return nil, err
+		}
+		out[pair[0]] = pair[1]
+	}
+	return out, nil
 }
 
 type jsonRow = map[string]json.RawMessage
@@ -73,6 +112,21 @@ func (c *copier) run(ctx context.Context) error {
 	ids, err := stringsOf(ctx, c.from, `SELECT id FROM todo_for_ai.items ORDER BY created_at, id`)
 	if err != nil {
 		return fmt.Errorf("read the list to copy: %w", err)
+	}
+	if c.to != nil {
+		// Each item there stands for one here at most, and not for one if it
+		// is the copy of another.
+		there, err := contentsOf(ctx, c.to, nil)
+		if err != nil {
+			return fmt.Errorf("read the list to copy to: %w", err)
+		}
+		for _, id := range ids {
+			delete(there, id)
+		}
+		c.same = map[string]int{}
+		for _, h := range there {
+			c.same[h]++
+		}
 	}
 	if !c.dryRun {
 		if err := c.copyProjects(ctx); err != nil {
@@ -132,9 +186,12 @@ func (c *copier) copyProjects(ctx context.Context) error {
 }
 
 func (c *copier) copyBatch(ctx context.Context, ids []string) error {
-	have, err := stringsOf(ctx, c.to, `SELECT id FROM todo_for_ai.items WHERE id IN (`+idList+`)`, toJSON(ids))
-	if err != nil {
-		return err
+	var have []string
+	var err error
+	if c.to != nil {
+		if have, err = stringsOf(ctx, c.to, `SELECT id FROM todo_for_ai.items WHERE id IN (`+idList+`)`, toJSON(ids)); err != nil {
+			return err
+		}
 	}
 	existing := map[string]bool{}
 	for _, id := range have {
@@ -145,6 +202,20 @@ func (c *copier) copyBatch(ctx context.Context, ids []string) error {
 		if !existing[id] {
 			missing = append(missing, id)
 		}
+	}
+	if len(c.same) > 0 && len(missing) > 0 {
+		here, err := contentsOf(ctx, c.from, missing)
+		if err != nil {
+			return err
+		}
+		missing = slices.DeleteFunc(missing, func(id string) bool {
+			h := here[id]
+			if c.same[h] == 0 {
+				return false
+			}
+			c.same[h]--
+			return true
+		})
 	}
 	c.res.Skipped += len(ids) - len(missing)
 	if len(missing) == 0 {

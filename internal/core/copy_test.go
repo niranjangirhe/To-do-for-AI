@@ -146,6 +146,61 @@ func TestCopyIntoListWithItems(t *testing.T) {
 	}
 }
 
+func TestCopySkipsTheSameContents(t *testing.T) {
+	ctx := context.Background()
+	s, src := openList(t, pgtest.NewDatabase(t))
+	d, dst := openList(t, pgtest.NewDatabase(t))
+	milk := CreateInput{Title: "Buy milk", Summary: "s", Context: "2 litres", Repo: "github.com/acme/home", Author: claude}
+	mustCreate(t, d, milk)
+	first := mustCreate(t, s, milk)
+	for _, change := range []func(*CreateInput){
+		func(in *CreateInput) { in.Title = "Buy bread" },
+		func(in *CreateInput) { in.Context = "3 litres" },
+		func(in *CreateInput) { in.Repo = "github.com/acme/office" },
+	} {
+		in := milk
+		change(&in)
+		mustCreate(t, s, in)
+	}
+	mustCreate(t, s, milk) // twice here, once there: one is still missing there
+	want := CopyResult{Items: 4, Projects: 2, Skipped: 1}
+	for _, dryRun := range []bool{true, false} {
+		if res, err := CopyList(ctx, src, dst, dryRun); err != nil || *res != want {
+			t.Fatalf("dry run %v: %+v, %v", dryRun, res, err)
+		}
+	}
+	// Again, also after an edit there: the id says that it was copied.
+	title := "Renamed there"
+	all, err := d.List(ctx, ListFilter{Query: "bread"})
+	if err != nil || len(all.Items) != 1 {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	if _, err := d.Update(ctx, all.Items[0].ID, UpdateInput{Title: &title, Author: codex}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := CopyList(ctx, src, dst, false); err != nil || *res != (CopyResult{Skipped: 5}) {
+		t.Fatalf("again: %+v, %v", res, err)
+	}
+	// Done here but open there isn't the same.
+	if _, err := s.Complete(ctx, first.ID, "Done.", claude); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := CopyList(ctx, src, dst, true); err != nil || res.Items != 1 {
+		t.Errorf("done here: %+v, %v", res, err)
+	}
+}
+
+func TestCountWithoutAList(t *testing.T) {
+	s, src := openList(t, pgtest.NewDatabase(t))
+	fill(t, s)
+	if res, err := CopyList(context.Background(), src, nil, true); err != nil || *res != (CopyResult{Items: 5, Projects: 2}) {
+		t.Errorf("%+v, %v", res, err)
+	}
+	if _, err := CopyList(context.Background(), src, nil, false); err == nil {
+		t.Error("copied into nothing")
+	}
+}
+
 func TestCopyManyItems(t *testing.T) {
 	ctx := context.Background()
 	s, src := openList(t, pgtest.NewDatabase(t))

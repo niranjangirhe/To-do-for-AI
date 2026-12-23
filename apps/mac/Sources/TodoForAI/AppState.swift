@@ -245,6 +245,11 @@ final class AppState {
         return result
     }
 
+    /// Counts the to-dos in the list in use that another one doesn't have.
+    func countNew(for place: ListPlace, _ target: DatabaseTarget? = nil) async -> Result<DatabaseAnswer, DatabaseProblem> {
+        await database(["copy", "--to", place == .online ? "online" : "local", "--dry-run"], target)
+    }
+
     /// Copies to-dos into the list in use, or only counts them.
     func copyList(from place: ListPlace, _ target: DatabaseTarget? = nil, dryRun: Bool) async -> Result<DatabaseAnswer, DatabaseProblem> {
         if !dryRun { busy = true }

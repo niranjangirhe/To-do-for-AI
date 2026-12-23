@@ -44,11 +44,13 @@ Each database is a list of its own; "todo copy" copies between them.
 
 const copyUsage = `Usage:
   todo copy --from local|online [--stdin] [--dry-run] [--json]
+  todo copy --to local|online [--stdin] [--dry-run] [--json]
 
-Copies to-dos into the list in use from the one on this computer, the online
-one used before, or with --stdin any other online one. To-dos that are
-already here stay as they are. The other list is only read. One time only:
-the lists aren't kept in step.
+Copies to-dos into the list in use, or with --to out of it. The other list is
+the one on this computer, the online one used before, or with --stdin any
+other online one. To-dos that are already there, or say exactly the same,
+aren't copied again. The list copied from is only read. One time only: the
+lists aren't kept in step.
 `
 
 // silentError ends the program with an error that was already printed.
@@ -290,11 +292,13 @@ func copyCmd(ctx context.Context, home string, args []string) error {
 	fs := flag.NewFlagSet("copy", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, copyUsage) }
 	from := fs.String("from", "", "local or online")
-	stdin := fs.Bool("stdin", false, "with --from online: read the address from standard input")
+	to := fs.String("to", "", "local or online")
+	stdin := fs.Bool("stdin", false, "with online: read the address from standard input")
 	dryRun := fs.Bool("dry-run", false, "only count")
 	asJSON := fs.Bool("json", false, "print JSON")
 	fs.Parse(args)
-	if fs.NArg() != 0 || (*from != dbLocal && *from != dbOnline) || (*from == dbLocal && *stdin) {
+	other := *from + *to // exactly one of them
+	if fs.NArg() != 0 || (*from != "" && *to != "") || (other != dbLocal && other != dbOnline) || (other == dbLocal && *stdin) {
 		fs.Usage()
 		os.Exit(2)
 	}
@@ -302,7 +306,7 @@ func copyCmd(ctx context.Context, home string, args []string) error {
 	if err != nil {
 		return err
 	}
-	res, address, err := copyList(ctx, home, cfg, *from, *stdin, *dryRun)
+	res, address, err := copyList(ctx, home, cfg, other, *to != "", *stdin, *dryRun)
 	if err != nil {
 		return fail(*asJSON, err, address)
 	}
@@ -316,20 +320,22 @@ func copyCmd(ctx context.Context, home string, args []string) error {
 	if *dryRun {
 		verb = "Would copy"
 	}
-	fmt.Printf("%s %d to-dos in %d projects. %d were already here and stay as they are.\n", verb, res.Items, res.Projects, res.Skipped)
+	fmt.Printf("%s %d to-dos in %d projects. %d were already there and stay as they are.\n", verb, res.Items, res.Projects, res.Skipped)
 	return nil
 }
 
-// copyList also returns the online address involved, to explain errors.
-func copyList(ctx context.Context, home string, cfg *config.Config, from string, stdin, dryRun bool) (res *core.CopyResult, address string, err error) {
+// copyList copies between the list in use and another one, out of the one in
+// use if out is set. It also returns the online address involved, to explain
+// errors.
+func copyList(ctx context.Context, home string, cfg *config.Config, other string, out, stdin, dryRun bool) (res *core.CopyResult, address string, err error) {
 	if cfg.Mode != config.ModeLocal {
-		return nil, "", errors.New("you are using a shared list; copying works only into a list of your own")
+		return nil, "", errors.New("you are using a shared list; copying works only between lists of your own")
 	}
 	inUse := dbLocal
 	if cfg.DatabaseURL != "" {
 		inUse = dbOnline
 	}
-	if from == inUse && !stdin {
+	if other == inUse && !stdin {
 		return nil, "", core.ErrSameDatabase
 	}
 	// Errors are explained here, where it is known which list they are about.
@@ -354,12 +360,16 @@ func copyList(ctx context.Context, home string, cfg *config.Config, from string,
 		}, nil
 	}
 
-	if from == dbOnline {
+	if other == dbOnline {
 		if address, err = onlineAddress(cfg, stdin); err != nil {
 			return nil, address, err
 		}
 	}
-	src, closeSrc, err := open(from, address, store.OpenSource)
+	from, fromAddr, to, toAddr := other, address, inUse, cfg.DatabaseURL
+	if out {
+		from, fromAddr, to, toAddr = to, toAddr, from, fromAddr
+	}
+	src, closeSrc, err := open(from, fromAddr, store.OpenSource)
 	if errors.Is(err, localpg.ErrNoDatabase) {
 		return &core.CopyResult{}, address, nil
 	}
@@ -370,7 +380,14 @@ func copyList(ctx context.Context, home string, cfg *config.Config, from string,
 	if src == nil {
 		return &core.CopyResult{}, address, nil // no list there yet
 	}
-	dst, closeDst, err := open(inUse, cfg.DatabaseURL, store.Open)
+	openDst := store.Open
+	if dryRun {
+		openDst = store.OpenSource // creates nothing; nil without a list
+	}
+	dst, closeDst, err := open(to, toAddr, openDst)
+	if dryRun && errors.Is(err, localpg.ErrNoDatabase) {
+		dst, closeDst, err = nil, func() {}, nil
+	}
 	if err != nil {
 		return nil, address, err
 	}

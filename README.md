@@ -128,7 +128,7 @@ By default on your own computer: the app runs a small private Postgres database 
 **On the Mac**, choose where it is in **Settings › Your List**:
 
 - **Only on this Mac**: the default.
-- **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**.
+- **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**. The app asks whether to bring your to-dos along.
 - **A list someone shares with you**: a To-do for AI server that you or your team already runs.
 
 On Windows, or from a terminal, the same is done with these commands (they read the address from standard input, so it doesn't end up in your shell's history or the process list):
@@ -141,12 +141,14 @@ todo copy --from local --dry-run           # what would be copied into the list 
 todo copy --from local
 ```
 
+With `--to online` or `--to local`, `todo copy` copies out of the list in use instead.
+
 About an online list:
 
 - The connection is always encrypted, also to a Postgres you host yourself.
 - On Supabase, use the **Session pooler** address; the direct one needs IPv6.
-- It is a separate list. Switching copies nothing and deletes nothing, and if the new list doesn't open, the old setting is put back.
-- **Copying is a one-time copy** into the list in use; it doesn't keep two lists in step. Either everything is copied or nothing. To-dos that are already there stay as they are, and the other list is only read.
+- It is a separate list. Switching never deletes anything, and copies to-dos only if you choose that. If the new list doesn't open, the old setting is put back.
+- **Copying happens once**; it doesn't keep two lists in step. Either everything is copied or nothing. Only to-dos that aren't there yet are copied: one copied before is recognised even if it was edited since, and so is one that says exactly the same (title, summary, notes, status, project and context). What is already there stays as it is.
 - If the database can't be reached, the app and `todo status` say so and the server keeps trying. It never falls back to the local list.
 - Changes made on another device show up when you reload the list, not live.
 - Anyone with the address can read and change the whole list, so this is for one person's devices.

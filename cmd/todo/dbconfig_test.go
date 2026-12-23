@@ -158,6 +158,11 @@ func TestSwitchAndCopy(t *testing.T) {
 	p.must(!a.OK && a.Code == "wrong_password", "wrong password", a)
 	p.must(p.status().Database == "local", "after a failed switch", p.status())
 
+	a = p.json(string(target), "copy", "--to", "online", "--stdin", "--dry-run")
+	p.must(a.OK && a.Items == 2, "count before switching", a)
+	a = p.json(string(target), "config", "test", "database", "online", "--stdin")
+	p.must(a.OK && !a.HasList, "counting created something", a)
+
 	a = p.json(string(target), "config", "set", "database", "online", "--stdin")
 	p.must(a.OK && a.Items == 0, "switch online", a)
 	s := p.status()
@@ -182,10 +187,13 @@ func TestSwitchAndCopy(t *testing.T) {
 	p.must(!strings.Contains(list(), "three"), "agent on the local list", list())
 	a = p.json("", "copy", "--from", "online")
 	p.must(a.OK && a.Items == 1 && a.Skipped == 2, "copy from online", a)
+	add("four")
+	a = p.json("", "copy", "--to", "online")
+	p.must(a.OK && a.Items == 1 && a.Skipped == 3, "copy to online", a)
 
 	// The saved address works without typing it again.
 	a = p.json("", "config", "set", "database", "online")
-	p.must(a.OK && a.Items == 3, "online again", a)
+	p.must(a.OK && a.Items == 4, "online again", a)
 }
 
 // The new setting passes the test but the server can't open the list: the
