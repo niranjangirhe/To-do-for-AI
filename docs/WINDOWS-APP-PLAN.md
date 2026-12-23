@@ -4,6 +4,8 @@
 
 **Goal:** installing the app is all a user does. After running the installer and opening the app once, the server runs (also after a reboot), Claude Code, Codex and Antigravity can save and pull items with no manual setup, `todo` works in a new terminal, the list shows in the app, and switching to Remote mode doesn't touch any agent config.
 
+**Next:** the Your List settings, as on the Mac since 0.2.5: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md).
+
 Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Background: DESIGN.md §9.
 
 ---
