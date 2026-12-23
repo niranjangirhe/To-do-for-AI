@@ -70,10 +70,13 @@ export const isAnswered = (it: Item) => {
   return it.status === 'open' && !!p && isAnswer(p)
 }
 
+/** The status in the open to-do: "Answered" until an agent picks it up. */
+export const statusWords = (it: Item) => (isAnswered(it) ? 'Answered' : statusLabel(it.status))
+
 /** Who has it: the person it's for, or the agent working on it. */
 export function whoHas(it: Item, me: string): string {
   if (it.for) return isMe(it.for, me) ? 'Me' : friendlyName(it.for)
-  if (it.status !== 'open') {
+  if (it.status !== 'open' || isAnswered(it)) {
     const p = newest(it, (e) => e.author.type === 'agent')
     if (p) return friendlyName(p.author.name)
     if (isClosed(it.status)) return authorName(it.updated_by, me)

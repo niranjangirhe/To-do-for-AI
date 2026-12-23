@@ -130,6 +130,18 @@ public static class Ui
         catch (Exception e) { Updater.Log("open in browser: " + e.Message); }
     }
 
+    /// <summary>The first T inside a visual that can take the focus.</summary>
+    public static T? Below<T>(DependencyObject from) where T : UIElement
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = VisualTreeHelper.GetChild(from, i);
+            if (child is T { IsVisible: true, IsEnabled: true, Focusable: true } found) return found;
+            if (Below<T>(child) is { } inside) return inside;
+        }
+        return null;
+    }
+
     /// <summary>The nearest T above a visual or text element.</summary>
     public static T? Above<T>(object? from) where T : DependencyObject
     {

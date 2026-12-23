@@ -357,7 +357,7 @@
                             </Button>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="SearchButton" Style="{StaticResource CommandButton}" Margin="0,0,8,0"
-                                        Visibility="{Binding ShowsMenu, Converter={StaticResource Show}}" Click="SearchButton_Click"
+                                        Visibility="{Binding ShowsSearchButton, Converter={StaticResource Show}}" Click="SearchButton_Click"
                                         AutomationProperties.Name="Search to-dos" ToolTip="Search to-dos (Ctrl F)">
                                     <local:Glyph Kind="Search" />
                                 </Button>
@@ -451,7 +451,7 @@
                             <Grid>
                                 <ListBox x:Name="Rows" Style="{StaticResource PlainList}" Padding="8,0,8,12"
                                          ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-                                         ItemContainerStyle="{StaticResource EntryRow}"
+                                         ItemContainerStyle="{StaticResource EntryRow}" SelectionChanged="Rows_SelectionChanged"
                                          AutomationProperties.Name="To-dos"
                                          MouseLeftButtonUp="Rows_MouseLeftButtonUp" KeyDown="Rows_KeyDown"
                                          ContextMenuOpening="Rows_ContextMenuOpening">

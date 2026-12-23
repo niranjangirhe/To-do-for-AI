@@ -25,9 +25,11 @@ public abstract class Observable : INotifyPropertyChanged
 
 public static class Lists
 {
-    /// <summary>Makes `have` equal to `want` with the fewest moves, so a list
-    /// on screen keeps its selection, focus and scroll position.</summary>
-    public static void Sync<T>(ObservableCollection<T> have, IReadOnlyList<T> want) where T : class
+    /// <summary>Makes `have` equal to `want` with few moves, so a list on
+    /// screen keeps its selection, focus and scroll position. `pin` never
+    /// moves itself, the others move around it: WPF makes a new row for one
+    /// that moves, and the keyboard focus would be lost with the old one.</summary>
+    public static void Sync<T>(ObservableCollection<T> have, IReadOnlyList<T> want, T? pin = null) where T : class
     {
         var keep = new HashSet<T>(want);
         for (var i = have.Count - 1; i >= 0; i--)
@@ -38,7 +40,9 @@ public static class Lists
             var at = -1;
             for (var j = i + 1; j < have.Count; j++)
                 if (ReferenceEquals(have[j], want[i])) { at = j; break; }
-            if (at >= 0) have.Move(at, i); else have.Insert(i, want[i]);
+            if (at < 0) have.Insert(i, want[i]);
+            else if (!ReferenceEquals(want[i], pin)) have.Move(at, i);
+            else for (; at > i; at--) have.Move(i, at);
         }
     }
 }

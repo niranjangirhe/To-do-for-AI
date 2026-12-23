@@ -18,7 +18,7 @@ import {
   isAnswered,
   isClosed,
   questionOf,
-  statusLabel,
+  statusWords,
   whoHas,
 } from './words'
 
@@ -69,7 +69,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
     beside ? (
       <aside className="item beside" aria-label="Selected to-do">
         {top}
-        {children}
+        <div className="item-scroll">{children}</div>
       </aside>
     ) : (
       <article className="item page">
@@ -109,7 +109,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
         {it.title}
       </H>
       <p className="muted">
-        {statusLabel(status)}, {whoHas(shown, me)}, {it.project?.name ?? 'No project'}
+        {statusWords(shown)}, {whoHas(shown, me)}, {it.project?.name ?? 'No project'}
       </p>
       {it.kind === 'handoff' && (
         <p>

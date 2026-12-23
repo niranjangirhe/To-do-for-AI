@@ -30,6 +30,9 @@ static class Native
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] static extern void FlushMenuThemes();
     [DllImport("user32.dll")] static extern IntPtr GetSystemMenu(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool revert);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
@@ -65,6 +68,20 @@ static class Native
         {
             return false;
         }
+    }
+
+    /// <summary>The window menu (right click on a title bar) dark when
+    /// Windows is. Windows has no documented call for it; these two are what
+    /// its own programs use since version 1903. Without them it is light.</summary>
+    public static void FollowThemeInMenus()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)) return;
+        try
+        {
+            SetPreferredAppMode(1); // AllowDark
+            FlushMenuThemes();
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
     }
 
     /// <summary>Rounded corners for a window without a frame (Windows 11);

@@ -33,6 +33,7 @@ static class ModelTests
         m.SetServer(new ServerInfo(true, true, false, false, false, null));
         Same(m.Screen, Screen.Stopped);
         Same(m.StateTitle, "The list is stopped");
+        Check(!m.ShowsTitleSearch && !m.ShowsSearchButton, "nothing to search");
         m.StateAction();
         Same(shell.Starts, 1);
         m.SetServer(new ServerInfo(true, false, false, false, false, null));

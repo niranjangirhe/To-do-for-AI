@@ -238,6 +238,8 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
 - WebView2 is gone. Its old folder, `%LOCALAPPDATA%\TodoForAI\WebView2`, is deleted at the next start and on uninstall.
 - The app now targets `net10.0-windows10.0.19041.0` for the notification API, which adds 25 MB unpacked. It still starts on Windows 10 1809.
 
+Different from the drawing: a row that needs you shows the agent's question, as on the web page, not the name of its last step.
+
 Decided while building, because it wasn't drawn: "Open in browser" in the More, row and tray menus (the web viewer keeps the history of notes and the activity page); Enter sends an answer and Shift+Enter starts a new line; Quick add closes when you click elsewhere and keeps what you typed; editing the notes for the agent warns when someone changed them meanwhile; the window remembers its size.
 
 ### Checks without Windows
@@ -258,6 +260,7 @@ In this order: the first ones are the most likely to be wrong. If a window doesn
    - The notification has a box and Send. Type and send: the to-do is answered, and a second notification offers Copy prompt.
    - Click the notification itself: the to-do opens.
    - Quit the app with a notification waiting in the notification centre, then answer it: the app starts without opening a window and saves the answer.
+   - Have the agent ask a second question on the same to-do: a new notification replaces the first. If the agent sets the status before it writes the question, the notification still shows the question (the app waits 3 seconds).
    - Answer in the list instead: the notification goes away.
    - Stop the server and send an answer: the list opens with the text in the to-do's box.
    - Start the app while something already waits: no notification. Turn them off in Settings: none.

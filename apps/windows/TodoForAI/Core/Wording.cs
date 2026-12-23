@@ -176,7 +176,7 @@ public static class Wording
             case Group.Running:
                 return LastStep(progress) is { } r ? OneLine(StepText(r)) : status == "picked_up" ? "Picked up" : "Started";
             default:
-                return Question(progress) is { } q ? OneLine(StepText(q)) : "Needs you";
+                return Question(progress) is { } q ? OneLine(QuestionText(q)) : "Needs you";
         }
     }
 

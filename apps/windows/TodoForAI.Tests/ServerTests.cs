@@ -90,10 +90,10 @@ static class ServerTests
         var store = new TodoStore { FirstRetry = TimeSpan.FromMilliseconds(50) };
         var shell = new FakeShell();
         var m = new MainModel(store, shell);
-        var watcher = new NeedsYouWatcher();
+        var watcher = new NeedsYouWatcher { Wait = TimeSpan.Zero };
         var asks = new List<Ask>();
         var ended = new List<string>();
-        store.Changed += () => { var (n, e) = watcher.Look(store); asks.AddRange(n); ended.AddRange(e); };
+        store.Changed += () => { var (n, e) = watcher.Look(store, DateTimeOffset.Now); asks.AddRange(n); ended.AddRange(e); };
         ItemRow? Row(string id) => m.Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         try
         {
@@ -125,7 +125,8 @@ static class ServerTests
             await Agent("POST", $"/items/{id}/progress", new { step = "Two ways", note = "Red or blue?" });
             await Agent("PATCH", $"/items/{id}", new { status = "blocked" });
             await Until(() => asks.Count == 1);
-            Same(asks[0], new Ask(id, "Claude Code is asking", "Added by an agent: Red or blue?"));
+            Same(asks[0], new Ask(id, "Claude Code is asking", "Added by an agent", "Red or blue?"));
+            Same(Row(id)!.Status, "Red or blue?");
             await Until(() => m.Detail.IsAsking);
             Same(m.Detail.Question, "Red or blue?");
             Same(m.Detail.AskingTitle, "Claude Code is asking");
@@ -136,6 +137,31 @@ static class ServerTests
             Check(tray.Needs.Any(c => c.Id == id && c.Text == "Red or blue?"));
             Check(tray.HasRunning && !tray.HasMessage);
             Check(tray.Running[0].Text.Contains(", just now") || tray.Running[0].Text.Contains(" ago") || tray.Running[0].Text.Contains("yesterday"), tray.Running[0].Text);
+
+            // Another question on the same to-do is told too, once.
+            await Agent("POST", $"/items/{id}/progress", new { step = "One more", note = "Light or dark?" });
+            await Until(() => asks.Count == 2);
+            Same(asks[1].Question, "Light or dark?");
+            await store.Refresh();
+            Same(asks.Count, 2);
+
+            // The status first, the question after it: only the question.
+            var late = await AgentItem("Asks late");
+            made.Add(late);
+            var slow = new NeedsYouWatcher();
+            await Until(() => Row(late) != null);
+            var at = DateTimeOffset.Now;
+            slow.Look(store, at);
+            await Agent("POST", $"/items/{late}/progress", new { step = "Old note", note = "Not a question" });
+            await Agent("PATCH", $"/items/{late}", new { status = "blocked" });
+            await Until(() => Row(late)?.Group == Group.NeedsYou);
+            Check(slow.Look(store, at).New.Count == 0 && slow.Waiting);
+            await Agent("POST", $"/items/{late}/progress", new { step = "Asked", note = "Now or later?" });
+            await Until(() => Row(late)?.Status == "Now or later?");
+            Check(slow.Look(store, at + TimeSpan.FromSeconds(1)).New.Count == 0);
+            Same(slow.Look(store, at + slow.Wait).New.Single().Question, "Now or later?");
+            Check(!slow.Waiting && slow.Look(store, at + slow.Wait).New.Count == 0);
+            asks.Clear();
 
             // The answer.
             Check(!m.Detail.CanSend);

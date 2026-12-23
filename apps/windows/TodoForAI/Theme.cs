@@ -43,6 +43,7 @@ public static class Theme
         var at = colours == null ? -1 : all.IndexOf(colours);
         if (at >= 0) all[at] = next; else all.Add(next);
         colours = next;
+        Native.FollowThemeInMenus();
         Changed?.Invoke();
     }
 
