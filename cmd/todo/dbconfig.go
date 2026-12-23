@@ -205,6 +205,13 @@ func setDatabaseCmd(ctx context.Context, home string, cfg *config.Config, args [
 	if err := switchDatabase(ctx, home, cfg, &next); err != nil {
 		return fail(asJSON, err, address)
 	}
+	if which == dbLocal {
+		// Counted afterwards, with its Postgres running. The switch is done,
+		// so a failure here is not one of the switch.
+		if l, err := checkLocal(ctx, home); err == nil {
+			r = l
+		}
+	}
 	if asJSON {
 		return printReport(r)
 	}

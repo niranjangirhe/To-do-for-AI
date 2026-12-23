@@ -176,7 +176,7 @@ func TestSwitchAndCopy(t *testing.T) {
 	add("three")
 
 	a = p.json("", "config", "set", "database", "local")
-	p.must(a.OK, "switch back", a)
+	p.must(a.OK && a.HasList && a.Items == 2, "switch back", a)
 	s = p.status()
 	p.must(s.Database == "local" && s.OnlineAddress == u.String(), "status local", s)
 	p.must(!strings.Contains(list(), "three"), "agent on the local list", list())
