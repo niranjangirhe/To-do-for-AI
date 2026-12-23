@@ -296,6 +296,22 @@ private struct StatusRow: View {
     }
 }
 
+/// A form row that is one button, clickable up to its edges. The form's own
+/// space around a row takes no clicks, so the button reaches out over it.
+private struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private extension View {
+    func rowButton() -> some View { buttonStyle(RowButtonStyle()).padding(-10) }
+}
+
 private struct PlaceRow: View {
     let place: ListPlace
     let selected: Bool
@@ -314,9 +330,8 @@ private struct PlaceRow: View {
                 Spacer(minLength: 8)
                 if inUse { Text("In use now").font(.caption.weight(.semibold)).foregroundStyle(Theme.link) }
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .rowButton()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -404,6 +419,7 @@ private struct ConfirmMove: View {
 /// Advanced: a one-time copy into the list in use.
 private struct CopySection: View {
     @Environment(AppState.self) private var state
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isOpen: Bool
     let finished: () -> Void
 
@@ -427,7 +443,21 @@ private struct CopySection: View {
 
     var body: some View {
         Section {
-            DisclosureGroup("Advanced: copy to-dos from another list", isExpanded: $isOpen) {
+            // Not a DisclosureGroup: in a form only its small arrow can be clicked.
+            Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isOpen.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .accessibilityHidden(true)
+                    Text("Advanced: copy to-dos from another list")
+                    Spacer(minLength: 0)
+                }
+            }
+            .rowButton()
+            .accessibilityValue(isOpen ? "expanded" : "collapsed")
+            if isOpen {
                 Text("A one-time copy into the list you are using now. It does not keep the two in step.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -438,21 +468,25 @@ private struct CopySection: View {
                     Text("Another online database").tag(Source.another)
                 }
                 if source == .another { TargetFields(target: $target, savedAddress: nil) }
-                VStack(alignment: .leading, spacing: 4) { summary }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                HStack {
-                    Spacer()
-                    if working { ProgressView().controlSize(.small) }
-                    if done == nil {
-                        if let n = count?.items, n > 0 {
-                            Button(n == 1 ? "Copy 1 To-do" : "Copy \(n) To-dos") { Task { await run(dryRun: false) } }.prominentButton()
-                        } else if source == .another || problem != nil {
-                            Button("Check") { Task { await run(dryRun: true) } }
-                                .disabled(source == .another && target.isEmpty)
+                if done != nil || problem != nil || count != nil {
+                    VStack(alignment: .leading, spacing: 4) { summary }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if working || hasAction {
+                    HStack {
+                        Spacer()
+                        if working { ProgressView().controlSize(.small) }
+                        if done == nil {
+                            if let n = count?.items, n > 0 {
+                                Button(n == 1 ? "Copy 1 To-do" : "Copy \(n) To-dos") { Task { await run(dryRun: false) } }.prominentButton()
+                            } else if source == .another || problem != nil {
+                                Button("Check") { Task { await run(dryRun: true) } }
+                                    .disabled(source == .another && target.isEmpty)
+                            }
                         }
                     }
+                    .disabled(working || state.busy)
                 }
-                .disabled(working || state.busy)
             }
         }
         .task(id: Key(isOpen: isOpen, source: source, place: state.place)) {
@@ -465,6 +499,10 @@ private struct CopySection: View {
             emptied.password = ""
             if done == nil || new != emptied { clear() }  // run() empties the password when it is done
         }
+    }
+
+    private var hasAction: Bool {
+        done == nil && ((count?.items ?? 0) > 0 || source == .another || problem != nil)
     }
 
     private struct Key: Equatable { let isOpen: Bool, source: Source, place: ListPlace }
