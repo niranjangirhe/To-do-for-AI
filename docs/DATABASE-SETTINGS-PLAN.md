@@ -1,6 +1,6 @@
 # Where the list is kept: settings plan
 
-Status: **approved on 2026-12-23. Go part, Mac and Windows screens built.** Checked against a real Neon project the same day. Not released yet: Mac and Windows ship together. Windows: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md). Left: web, and the check against Supabase (step 4). To-do: `td_dwx17n`.
+Status: **approved on 2026-12-23. Go part, Mac and Windows screens built.** Checked against a real Neon project the same day. Not released yet: Mac and Windows ship together. Windows: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md). Left: the check against Supabase (step 4). To-do: `td_dwx17n`. The web page gets no settings in the next release; that part is `td_r3fwj5`.
 
 Mockups (Mac): https://claude.ai/artifact/MioTCG5FXcjBosVqHm3thF
 
@@ -26,7 +26,7 @@ Switching between the list on this Mac and the online one asks, before it happen
 | Same to-do in both lists when copying (same ID, or the same contents) | Keep the one already in the destination, and count it as skipped | Never overwrites. "Newer wins" could undo an edit without anyone noticing |
 | Copying from an older database version | Refuse, and ask to open that list once with this version first | The source must not be changed by a copy |
 | Self-hosted Postgres at home | Encryption required there too; a self-signed certificate is accepted | Already how `store.ParseAddress` works |
-| Web page | Decide when the web part starts | The Mac app uses the `todo` command, so nothing here depends on it |
+| Web page | Not in the next release (user, 2026-12-23). Decide when `td_r3fwj5` starts | The Mac app uses the `todo` command, so nothing here depends on it |
 
 ## Shared part in Go
 
