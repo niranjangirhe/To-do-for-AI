@@ -357,7 +357,7 @@ final class AppState {
     /// Forgets the app's own settings and web data, moves the app to the
     /// Trash and quits.
     func finishUninstall() async {
-        guard !Instance.isSideBySide else { return NSApp.terminate(nil) }
+        guard !Instance.isSideBySide else { return Self.quitFromSheet() }
         await Self.removeWebData()
         if let id = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: id)
@@ -366,6 +366,13 @@ final class AppState {
         if app.pathExtension == "app" {
             _ = try? await NSWorkspace.shared.recycle([app])
         }
+        Self.quitFromSheet()
+    }
+
+    /// Quits while a sheet is open. AppKit ignores terminate then, unless
+    /// the sheet says it may.
+    static func quitFromSheet() {
+        for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
         NSApp.terminate(nil)
     }
 

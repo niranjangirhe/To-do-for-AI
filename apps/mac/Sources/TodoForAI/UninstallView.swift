@@ -93,7 +93,7 @@ struct UninstallSheet: View {
             if !r.problems.isEmpty {
                 // The server is already unregistered: keeping the app means
                 // it registers it again on its next refresh, like a reinstall.
-                Button("Keep App and Quit") { NSApp.terminate(nil) }
+                Button("Keep App and Quit") { AppState.quitFromSheet() }
             }
             Button(r.problems.isEmpty ? "Move App to Trash and Quit" : "Move to Trash Anyway") {
                 Task { await state.finishUninstall() }
