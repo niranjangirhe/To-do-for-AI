@@ -70,9 +70,43 @@ jobs:
           tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
           echo "SPARKLE_BIN=$RUNNER_TEMP/sparkle/bin" >>"$GITHUB_ENV"
 
+      # Without the certificate secret the build stays ad-hoc signed.
+      - name: Developer ID
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          if [ -z "$DEVELOPER_ID_P12" ]; then
+            echo "::warning::No DEVELOPER_ID_P12 secret: this build is ad-hoc signed and not notarized (see docs/RELEASING.md)."
+            exit 0
+          fi
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode >"$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" \
+            -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -n 1)"
+          if [ -z "$identity" ]; then
+            echo "::error::DEVELOPER_ID_P12 holds no valid Developer ID Application certificate with its private key."
+            exit 1
+          fi
+          printf '%s\n' "$NOTARY_KEY" >"$RUNNER_TEMP/notary-key.p8"
+          echo "SIGN_IDENTITY=$identity" >>"$GITHUB_ENV"
+          echo "NOTARY_KEY_PATH=$RUNNER_TEMP/notary-key.p8" >>"$GITHUB_ENV"
+
       - name: Build
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
             echo "::error::The SPARKLE_PRIVATE_KEY secret is missing (see docs/RELEASING.md)."
@@ -81,6 +115,12 @@ jobs:
           version=0.0.0
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; fi
           scripts/release.sh "$version"
+
+      - name: Remove the signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/notary-key.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
       - name: GitHub release
         if: github.ref_type == 'tag'

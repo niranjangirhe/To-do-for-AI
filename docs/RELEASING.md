@@ -45,9 +45,28 @@ This signs with the Keychain key (macOS asks once to let `sign_update` use it) a
 
 ## Signing and notarization
 
-Builds are **ad-hoc signed** until there is an Apple Developer ID (Developer Program, $99/year). Ad-hoc apps from the internet need **Open Anyway** in System Settings › Privacy & Security on first launch. Ad-hoc builds are also signed without the hardened runtime: its library validation refuses to load Sparkle.framework when nothing has a team ID.
+With the secrets below, the Release workflow signs the app with the Developer ID certificate (hardened runtime on), notarizes and staples the app, then does the same for the `.dmg`. The Sparkle zip is made from the stapled app. If Apple rejects a file, the release stops and prints Apple's log.
 
-With a Developer ID: build with `SIGN_IDENTITY="Developer ID Application: …"` (hardened runtime comes back on), then notarize and staple the `.dmg` with `xcrun notarytool submit --wait` and `xcrun stapler staple`. In CI that means importing the certificate from secrets into a temporary keychain first.
+Without `DEVELOPER_ID_P12` the workflow warns and makes an **ad-hoc signed** build. Those need **Open Anyway** in System Settings › Privacy & Security on first launch, and are signed without the hardened runtime: its library validation refuses to load Sparkle.framework when nothing has a team ID.
+
+### One-time setup
+
+1. **Certificate.** In Xcode › Settings › Accounts, pick the team, then **Manage Certificates… › + › Developer ID Application**. Only the team's Account Holder can make one. (An "Apple Development" or "Apple Distribution" certificate doesn't work here.)
+2. **Export it.** In Keychain Access › My Certificates, right-click "Developer ID Application: …" › **Export**, as a `.p12` with a password. Keep a backup in a password manager.
+3. **Notary key.** In App Store Connect › Users and Access › Integrations › App Store Connect API, make a **Team Key** with the Developer role. Download the `.p8` (possible only once) and note the Key ID and Issuer ID.
+4. **Repository secrets.** Commands without a value ask for it:
+
+```bash
+base64 -i /path/to/developer-id.p12 | gh secret set DEVELOPER_ID_P12
+gh secret set DEVELOPER_ID_P12_PASSWORD
+gh secret set NOTARY_KEY < /path/to/AuthKey_XXXXXXXXXX.p8
+gh secret set NOTARY_KEY_ID
+gh secret set NOTARY_ISSUER_ID
+```
+
+Then run **Actions › Release › Run workflow** with `windows_tag` empty: it signs and notarizes a 0.0.0 build without releasing anything.
+
+To notarize from a Mac, save the key once with `xcrun notarytool store-credentials todo-for-ai`, then add `SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=todo-for-ai` to the `scripts/release.sh` command above.
 
 ## The app icon
 
