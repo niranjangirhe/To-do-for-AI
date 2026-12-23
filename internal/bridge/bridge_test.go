@@ -75,10 +75,13 @@ func writeConfig(t *testing.T, home string, c config.Config) {
 	}
 }
 
-func TestBridgeRemoteMode(t *testing.T) {
+// serverPort is the port s listens on, for a config that points at it.
+func serverPort(s *testutil.Server) int { return s.HTTP.Listener.Addr().(*net.TCPAddr).Port }
+
+func TestBridgeForwards(t *testing.T) {
 	s := testutil.StartServer(t)
 	home := t.TempDir()
-	writeConfig(t, home, config.Config{Mode: config.ModeRemote, ServerURL: s.URL, RemoteToken: testutil.Token})
+	writeConfig(t, home, config.Config{Port: serverPort(s)})
 
 	cs := startBridge(t, home, "claude-code", nil)
 	if ir := cs.InitializeResult(); ir == nil || !strings.Contains(ir.Instructions, "To-do for AI") {
@@ -110,7 +113,7 @@ func TestBridgeRemoteMode(t *testing.T) {
 func TestBridgeSendsChat(t *testing.T) {
 	s := testutil.StartServer(t)
 	home := t.TempDir()
-	writeConfig(t, home, config.Config{Mode: config.ModeRemote, ServerURL: s.URL, RemoteToken: testutil.Token})
+	writeConfig(t, home, config.Config{Port: serverPort(s)})
 
 	claudeDir := t.TempDir()
 	id := "11111111-2222-3333-4444-555555555555"
@@ -139,13 +142,13 @@ func TestBridgeSendsChat(t *testing.T) {
 }
 
 func TestBridgeServerDownGivesToolsAndClearError(t *testing.T) {
-	// Nothing listens on this URL.
+	// Nothing listens on this port.
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	url := "http://" + ln.Addr().String()
+	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 
 	home := t.TempDir()
-	writeConfig(t, home, config.Config{Mode: config.ModeRemote, ServerURL: url, RemoteToken: "x"})
+	writeConfig(t, home, config.Config{Port: port})
 	cs := startBridge(t, home, "codex", nil)
 
 	n := 0
@@ -159,7 +162,7 @@ func TestBridgeServerDownGivesToolsAndClearError(t *testing.T) {
 		t.Errorf("tools = %d, want the 9 built-in tools even with the server down", n)
 	}
 	text, isErr := testutil.Call(t, cs, "list_items", nil)
-	if !isErr || !strings.Contains(text, "can't reach") || !strings.Contains(text, "server URL") {
+	if !isErr || !strings.Contains(text, "local server is not running") {
 		t.Errorf("want a clear error, got isErr=%v %q", isErr, text)
 	}
 }
@@ -167,7 +170,7 @@ func TestBridgeServerDownGivesToolsAndClearError(t *testing.T) {
 func TestBridgeWrongToken(t *testing.T) {
 	s := testutil.StartServer(t)
 	home := t.TempDir()
-	writeConfig(t, home, config.Config{Mode: config.ModeRemote, ServerURL: s.URL, RemoteToken: "wrong-token-123456"})
+	writeConfig(t, home, config.Config{Port: serverPort(s), Token: "wrong-token-123456"})
 	cs := startBridge(t, home, "codex", nil)
 	text, isErr := testutil.Call(t, cs, "list_items", nil)
 	if !isErr || !strings.Contains(text, "token") {
@@ -175,8 +178,8 @@ func TestBridgeWrongToken(t *testing.T) {
 	}
 }
 
-// In local mode the bridge starts the server when nothing is listening.
-func TestBridgeLocalModeStartsServer(t *testing.T) {
+// The bridge starts the server when nothing is listening.
+func TestBridgeStartsServer(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +188,7 @@ func TestBridgeLocalModeStartsServer(t *testing.T) {
 	ln.Close()
 
 	home := t.TempDir()
-	writeConfig(t, home, config.Config{Mode: config.ModeLocal, Port: port})
+	writeConfig(t, home, config.Config{Port: port})
 
 	s := testutil.StartServer(t) // a ready handler; we'll serve it on the configured port when asked
 	started := 0
@@ -201,7 +204,7 @@ func TestBridgeLocalModeStartsServer(t *testing.T) {
 		return nil
 	}
 	cs := startBridge(t, home, "antigravity", start)
-	testutil.MustCall(t, cs, "create_item", map[string]any{"title": "Local mode", "summary": "Started the server on demand."})
+	testutil.MustCall(t, cs, "create_item", map[string]any{"title": "On demand", "summary": "Started the server on demand."})
 	testutil.MustCall(t, cs, "list_items", nil)
 	if started != 1 {
 		t.Errorf("server started %d times, want 1", started)

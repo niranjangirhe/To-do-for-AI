@@ -27,17 +27,17 @@ static class ModelTests
         var m = new MainModel(store, shell);
         Same(m.Screen, Screen.Loading);
         Same(m.Nav.Count, 5);
-        store.ConnectTo(new Endpoint("http://127.0.0.1:9", "x", true));
+        store.ConnectTo(new Endpoint("http://127.0.0.1:9", "x"));
         await Until(() => store.State == StoreState.Unreachable);
         Same(m.Screen, Screen.Loading); // `todo status` hasn't answered yet
-        m.SetServer(new ServerInfo(true, true, false, false, false, null));
+        m.SetServer(new ServerInfo(true, false, false, false, null));
         Same(m.Screen, Screen.Stopped);
         Same(m.StateTitle, "The list is stopped");
         Check(!m.ShowsTitleSearch && !m.ShowsSearchButton, "nothing to search");
         m.StateAction();
         Same(shell.Starts, 1);
-        m.SetServer(new ServerInfo(true, false, false, false, false, null));
-        Same(m.Screen, Screen.Disconnected);
+        m.SetServer(new ServerInfo(true, false, false, false, null));
+        Same(m.Screen, Screen.Stopped);
         m.StateLinkAction();
         Same(shell.Connections, 1);
 

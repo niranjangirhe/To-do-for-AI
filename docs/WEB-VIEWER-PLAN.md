@@ -65,7 +65,7 @@ Item page: title, status, project, tags; summary and notes; **context rendered a
 | `GET /api/v1/activity` | Recent activity across all items (feed) |
 | `GET /api/v1/events` | Live updates (Server-Sent Events) |
 
-- **Versioned (`/v1`)** because in remote mode the CLI or app may be a different version from the server. MCP doesn't need this: the protocol negotiates versions itself.
+- **Versioned (`/v1`)** because the CLI or app may be a different version from the server. MCP doesn't need this: the protocol negotiates versions itself.
 - **Errors** are JSON with the same agent-friendly messages: `{"error": {"code": "invalid", "field": "summary", "message": "…"}}` with 400 / 401 / 404.
 - **Author:** the CLI sends `X-Todo-Author: human:niranjan` or `agent:codex`; viewer actions are `human:<your name>`. Your name defaults to your macOS user name, editable in `config.toml` (`user_name`).
 

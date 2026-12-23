@@ -1,9 +1,9 @@
 # macOS App: Build Plan (draft for review)
 
-**Status:** shell decided 2026-12-20 (**SwiftUI + Go core**); all other recommendations approved the same day (§5).
+**Status:** shell decided 2026-12-20 (**SwiftUI + Go core**); all other recommendations approved the same day (§5). Remote mode, mentioned below, was removed on 2026-12-23: the app always runs its own server.
 
 **Goal:** installing the app is all a user does. After dragging it into Applications and opening it once:
-the server runs (also after a reboot), Claude Code / Codex / Antigravity can save and pull items with no manual setup, `todo` works in a terminal, the list shows in the app, and switching to Remote mode doesn't touch any agent config.
+the server runs (also after a reboot), Claude Code / Codex / Antigravity can save and pull items with no manual setup, `todo` works in a terminal, the list shows in the app, and switching lists doesn't touch any agent config.
 
 Tracked as to-do `td_r1088w`. Background: DESIGN.md §9, PLAN.md Phase 5–6.
 
@@ -13,7 +13,7 @@ Tracked as to-do `td_r1088w`. Background: DESIGN.md §9, PLAN.md Phase 5–6.
 
 The approved look is in `docs/UI-DESIGN.md`. In short:
 
-**Menu bar** (always there): an icon with the number of to-dos that need you. A click opens a drawn panel: what needs you, what is running, Open To-do for AI, Quick Add, Agents and Server, Settings, Quit. "Agents and Server", or a right-click on the icon, opens a normal menu with everything else: status, agents on/off, Local/Remote, start/stop the server, updates.
+**Menu bar** (always there): an icon with the number of to-dos that need you. A click opens a drawn panel: what needs you, what is running, Open To-do for AI, Quick Add, Agents and Server, Settings, Quit. "Agents and Server", or a right-click on the icon, opens a normal menu with everything else: status, agents on/off, where the list is, start/stop the server, updates.
 
 **Window:** a native three-column window: a sidebar (Overview, the four groups, projects), the list, and the chosen to-do with its question and reply box, progress and notes for the agent. Double-click opens a to-do in its own window; swiping a row shows Copy and Done. The Dock icon and the main menu show only while a window is open.
 
@@ -21,7 +21,7 @@ The approved look is in `docs/UI-DESIGN.md`. In short:
 
 **First run:** one screen: *"To-do for AI is set up"* with a check per step (data folder, server running, agents connected, `todo` command installed), and a button to open the list. Each step that needs a permission asks there, not by surprise later.
 
-**Settings:** Connection (Local / Remote: URL + token, with a "Test connection" button), Agents (on/off per agent), Start at login, Command-line tool (installed at …), Uninstall….
+**Settings:** Your List (on this Mac, or in an online database), Agents (on/off per agent), Start at login, Command-line tool (installed at …), Uninstall….
 
 ---
 
@@ -34,8 +34,8 @@ The Swift app holds only what is truly Mac-specific: menu bar, window, login ite
 | New `todo` command | Does | Used by |
 |---|---|---|
 | `todo setup <agent>` / `--remove` / `--status --json` | Add, remove or check the `todo mcp` bridge in an agent's config | App (Agents menu), CLI users, Windows app later |
-| `todo config set mode local` / `mode remote --url … --token …` | Change connection mode, after checking the remote server answers | App (Connection), CLI |
-| `todo status --json` | Mode, server URL, running?, version, schema, agents set up | App (menu status line) |
+| `todo config set database local` / `online --stdin` | Change where the list is kept, after testing it | App (Your List), CLI |
+| `todo status --json` | Database, server URL, running?, version, schema, agents set up | App (menu status line) |
 | `todo uninstall [--delete-data]` | Remove agent entries it added, the CLI link, and (only when asked) data | App (Uninstall…), CLI |
 
 That also covers PLAN Phase 6's `todo setup <agent>`. The app's Swift code stays a few hundred lines; the Windows app later is a second thin shell over the same commands.
@@ -45,7 +45,6 @@ That also covers PLAN Phase 6's `todo setup <agent>`. The app's Swift code stays
 - The app bundles `Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist`, which runs the **bundled** binary: `Contents/MacOS/todo serve --quiet`, with `KeepAlive` (restart if it crashes) and `RunAtLoad`.
 - The app registers it with `SMAppService.agent(plistName:)` on first run. macOS shows it under *Login Items* ("To-do for AI"), and the user can turn it off there.
 - **Benefit:** the server runs at login **without the app open**, and launchd restarts it if it dies. The app is only a remote control for it.
-- In **Remote** mode the app unregisters the agent (no local server), and registers it again when switching back.
 - **Upgrades:** a new app version has a new bundled binary. On launch the app asks launchd to restart the agent; the new server runs migrations on open (already the case). Data stays in `~/Library/Application Support/todo-for-ai/`.
 
 ### D3. Agents: **the `todo mcp` bridge in each agent's own config**
@@ -73,9 +72,8 @@ Each agent is pointed at **one stable path**: the CLI link (D4), e.g. `/usr/loca
 
 The web view felt like a web page: swiping sideways went "back", clicks needed care, and nothing followed the system's look. The window is now drawn by the app and talks to the same REST API as every other client.
 
-- **Address and token** come from `config.toml` in the data folder that `todo status --json` reports, for Local and Remote. They are read again when the mode changes and when the server answers 401. The app never logs them, and follows redirects only on the same host.
+- **Address and token** come from `config.toml` in the data folder that `todo status --json` reports. They are read again when the list changes and when the server answers 401. The app never logs them, and follows redirects only on the same host.
 - **Live updates** come from `/api/v1/events` (SSE), reconnecting with growing pauses. There is **no polling**: an online database (Neon) could never go to sleep. The app fetches again when its window comes to the front.
-- **Offline:** when a shared list can't be reached, the last copy stays on screen under a bar that says so, and changes are off until it reconnects.
 - **One store** (`ListStore`) feeds the window, the panel, the count and the notifications. Marking something done shows at once and can be undone (toast, ⌘Z).
 - **AppKit owns the app** (`Main.swift`, `Windows.swift`, `MainMenu.swift`, `StatusItem.swift`); SwiftUI draws what is inside the windows. SwiftUI's own `MenuBarExtra` and `Window` scenes can't do the count, the right-click menu, or "Dock icon only while a window is open".
 - **Liquid Glass** is used on macOS 26; 14 and 15 get system materials in the same layout. Building needs the macOS 26 SDK (the build script checks).

@@ -44,8 +44,8 @@ public partial class SettingsWindow : Window
     {
         var s = state.Status;
         ServerStatus.Text = state.StatusLine;
-        StartsAtLogOn.Text = state.IsLocal ? state.StartsAtLogOn : "No (the shared list has a server of its own)";
-        ServerButtons.Visibility = state.IsLocal && s != null ? Visibility.Visible : Visibility.Collapsed;
+        StartsAtLogOn.Text = state.StartsAtLogOn;
+        ServerButtons.Visibility = s != null ? Visibility.Visible : Visibility.Collapsed;
         StartButton.Visibility = s?.Running == true ? Visibility.Collapsed : Visibility.Visible;
         StopButton.Visibility = RestartButton.Visibility = s?.Running == true ? Visibility.Visible : Visibility.Collapsed;
         ServerButtons.IsEnabled = !state.Busy;

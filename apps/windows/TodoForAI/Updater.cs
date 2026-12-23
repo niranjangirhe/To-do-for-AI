@@ -144,8 +144,7 @@ public static class Updater
     static async Task Install(UpdateInfo info)
     {
         // Cleanly first: the database shuts down properly and the task is
-        // gone, so nothing starts the server again from this folder. Remote
-        // mode has no task and no local server; disable is harmless there.
+        // gone, so nothing starts the server again from this folder.
         try { await TodoCli.Run("server", "disable"); } catch (Exception e) { Log("server disable: " + e.Message); }
         EndProcessesInAppFolder();
         Log("applying " + info.TargetFullRelease.Version);

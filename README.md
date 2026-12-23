@@ -129,7 +129,6 @@ Choose where it is in the app, in **Settings › Your List** (**Your list** on W
 
 - **Only on this Mac** or **this PC**: the default.
 - **Online, for all your devices**: an online Postgres database you own, such as Neon or Supabase. Paste the address your provider shows, press **Test Connection**, then **Use This List…**. The app asks whether to bring your to-dos along.
-- **A list someone shares with you**: a To-do for AI server that you or your team already runs.
 
 From a terminal, the same is done with these commands (they read the address from standard input, so it doesn't end up in your shell's history or the process list):
 
@@ -186,7 +185,7 @@ internal/            The Go code behind it (only this repo can import it)
   bridge/              `todo mcp`: stdio bridge that forwards to the server
   localserver/         Starts the local server and keeps it on the right version
   auth/                Access tokens and browser sign-in links
-  config/              config.toml (local or remote mode)
+  config/              config.toml (port, token, database)
   agents/              Adds To-do for AI to Claude Code, Codex and Antigravity
   webui/               Serves the built viewer from inside the binary
   testutil/            Test helpers

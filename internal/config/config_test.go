@@ -14,7 +14,7 @@ func TestLoadCreatesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Mode != ModeLocal || c.Port != DefaultPort || !strings.HasPrefix(c.Token, "tfa_") || len(c.Token) != 68 {
+	if c.Port != DefaultPort || !strings.HasPrefix(c.Token, "tfa_") || len(c.Token) != 68 {
 		t.Fatalf("defaults = %+v", c)
 	}
 	if runtime.GOOS != "windows" {
@@ -41,28 +41,17 @@ func TestLoadCreatesDefaults(t *testing.T) {
 	}
 }
 
-func TestRemoteMode(t *testing.T) {
+// Up to 0.2.0 the file could name a shared server. That is gone: the list is
+// the one of this computer's own server.
+func TestOldSharedServerSettings(t *testing.T) {
 	home := t.TempDir()
-	os.WriteFile(Path(home), []byte("mode = \"remote\"\nserver_url = \"https://todo.example.com/\"\nremote_token = \"abc\"\n"), 0o600)
+	os.WriteFile(Path(home), []byte("mode = \"remote\"\nport = 48000\ntoken = \"tfa_own\"\nserver_url = \"https://todo.example.com/\"\nremote_token = \"abc\"\n"), 0o600)
 	c, err := Load(home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, tok := c.Endpoint()
-	if base != "https://todo.example.com" || tok != "abc" {
+	if base, tok := c.Endpoint(); base != "http://127.0.0.1:48000" || tok != "tfa_own" {
 		t.Errorf("endpoint = %s %s", base, tok)
-	}
-	if c.Token == "" {
-		t.Error("local token should still be generated for switching back")
-	}
-
-	os.WriteFile(Path(home), []byte("mode = \"remote\"\nserver_url = \"todo.example.com\"\n"), 0o600)
-	if _, err := Load(home); err == nil {
-		t.Error("expected error for server_url without scheme")
-	}
-	os.WriteFile(Path(home), []byte("mode = \"cloud\"\n"), 0o600)
-	if _, err := Load(home); err == nil {
-		t.Error("expected error for unknown mode")
 	}
 }
 
@@ -78,7 +67,7 @@ func TestMoveHome(t *testing.T) {
 
 	// Data in the old folder only: moved once.
 	os.MkdirAll(old, 0o700)
-	os.WriteFile(filepath.Join(old, "config.toml"), []byte("mode = \"local\"\n"), 0o600)
+	os.WriteFile(filepath.Join(old, "config.toml"), []byte("port = 47821\n"), 0o600)
 	if got := moveHome(old, new); got != new {
 		t.Fatalf("move: %s", got)
 	}

@@ -99,7 +99,7 @@ public sealed class Hub : IShell
             Store.ConnectTo(ServerConfig.Load(string.IsNullOrEmpty(s.DataFolder) ? ServerConfig.DefaultHome : s.DataFolder), list);
         }
         YourList.SetStatus(s?.List, state.Busy);
-        Main.SetServer(new ServerInfo(s != null, state.IsLocal, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem));
+        Main.SetServer(new ServerInfo(s != null, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem));
         // It just came up: don't wait for the next attempt.
         var now = s?.Running == true;
         if (now && !running && Store.State != StoreState.Ready) _ = Store.RetryNow();
@@ -123,7 +123,7 @@ public sealed class Hub : IShell
         if (Store.State != listState)
         {
             listState = Store.State;
-            if (state.IsLocal && (listState == StoreState.Failed || (listState == StoreState.Ready && problem != null))) _ = state.Refresh();
+            if (listState == StoreState.Failed || (listState == StoreState.Ready && problem != null)) _ = state.Refresh();
         }
         UpdateTray();
         Notify();
@@ -238,13 +238,13 @@ public sealed class Hub : IShell
         }
     }
 
-    /// <summary>Null, with the error in the form, when it wasn't saved. In
-    /// local mode a stopped server is started for it.</summary>
+    /// <summary>Null, with the error in the form, when it wasn't saved. A
+    /// stopped server is started for it.</summary>
     public async Task<Item?> SaveQuick()
     {
         var form = Quick;
         var item = await form.Save();
-        if (item == null && form.Unreachable && state.IsLocal)
+        if (item == null && form.Unreachable)
         {
             await state.StartServer();
             _ = Store.RetryNow();

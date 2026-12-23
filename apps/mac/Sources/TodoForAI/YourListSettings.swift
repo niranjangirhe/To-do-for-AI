@@ -8,8 +8,6 @@ struct YourListSettings: View {
     @State private var choice: ListPlace = .thisMac
     @State private var changing = false  // the saved online address
     @State private var target = DatabaseTarget()
-    @State private var url = ""
-    @State private var token = ""
     @State private var working = false
     @State private var result: Outcome?
     @State private var confirm: Move?
@@ -35,7 +33,6 @@ struct YourListSettings: View {
             switch choice {
             case .thisMac: if current != .thisMac { moveToThisMac }
             case .online: if current == .online && !changing { saved } else { online }
-            case .shared: shared
             }
 
             if choice == current { movedLine }
@@ -46,7 +43,7 @@ struct YourListSettings: View {
                     }
                 }
             }
-            if current != .shared, choice == current { CopySection(isOpen: $showCopy) { offer = nil } }
+            if choice == current { CopySection(isOpen: $showCopy) { offer = nil } }
             if let error = state.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.needs).textSelection(.enabled)
             }
@@ -54,7 +51,6 @@ struct YourListSettings: View {
         .formStyle(.grouped)
         .onAppear {
             choice = current
-            url = current == .shared ? state.status?.serverUrl ?? "" : ""
             target.address = state.status?.onlineAddress ?? ""
         }
         .task(id: current) { await lookForOther() }
@@ -64,14 +60,12 @@ struct YourListSettings: View {
             if choice != current { moved = nil }
         }
         .onChange(of: target) { result = nil }
-        .onChange(of: url) { result = nil }
-        .onChange(of: token) { result = nil }
         .sheet(item: $confirm) { move in
             ConfirmMove(move: move, from: current) { bring in Task { await go(move, bring: bring) } }
         }
     }
 
-    // MARK: The three choices
+    // MARK: The two choices
 
     private var moveToThisMac: some View {
         Section {
@@ -116,24 +110,6 @@ struct YourListSettings: View {
         }
     }
 
-    private var shared: some View {
-        Section("The shared server") {
-            TextField("Web address", text: $url, prompt: Text("https://todo.example.com"))
-            SecureField("Access token", text: $token,
-                        prompt: Text(current == .shared ? "Saved (leave empty to keep)" : "From whoever runs the server"))
-            Text("The server decides where this list is stored, so there is nothing else to choose.")
-                .foregroundStyle(.secondary)
-            outcome
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Test Connection") { Task { _ = await test(.shared) } }
-                Button("Use This List…") { Task { await ask(.shared) } }.prominentButton()
-            }
-            .disabled(working || state.busy || url.isEmpty || (token.isEmpty && current != .shared))
-        }
-    }
-
     @ViewBuilder private var outcome: some View {
         if let result { OutcomeLine(outcome: result) }
     }
@@ -165,16 +141,10 @@ struct YourListSettings: View {
     // MARK: Actions
 
     /// Tests a place and says how it went. Returns the number of to-dos
-    /// there (nil inside the success: not known), or nil if it can't be used.
+    /// there, or nil if it can't be used.
     private func test(_ place: ListPlace) async -> Move? {
         working = true
         defer { working = false }
-        if place == .shared {
-            switch await state.testRemote(url: url, token: token) {
-            case .success: result = .good("Connected."); return Move(to: .shared)
-            case .failure(let e): result = .bad(DatabaseProblem(message: e.localizedDescription)); return nil
-            }
-        }
         switch await state.testDatabase(place, place == .online ? target : nil) {
         case .success(let a):
             let n = a.items ?? 0
@@ -190,8 +160,8 @@ struct YourListSettings: View {
 
     private func ask(_ place: ListPlace) async {
         moved = nil
-        // Between the user's own lists, their to-dos can come along.
-        guard current != .shared, place != .shared, place != current else {
+        // The same place with another address: nothing comes along.
+        guard place != current else {
             confirm = await test(place)
             return
         }
@@ -207,10 +177,6 @@ struct YourListSettings: View {
         working = true
         moved = nil
         defer { working = false }
-        if move.to == .shared {
-            if await state.useRemote(url: url, token: token) { token = "" }
-            return
-        }
         switch await state.useDatabase(move.to, move.to == .online ? target : nil) {
         case .success:
             target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
@@ -252,7 +218,8 @@ struct Move: Identifiable {
     let to: ListPlace
     var items: Int?
     var provider: String?
-    /// How many to-dos could come along. nil: between these lists none can.
+    /// How many to-dos could come along. nil: it is the same
+    /// place, with another address.
     var new: Result<DatabaseAnswer, DatabaseProblem>?
     var id: String { to.rawValue }
 }
@@ -321,14 +288,10 @@ private struct StatusRow: View {
                 Spacer(minLength: 8)
                 if !isFine {
                     if let d = s.problemDetail { DetailsButton(text: d) }
-                    if s.place == .shared {
-                        Button("Try Again") { Task { await state.refresh() } }.disabled(state.busy)
-                    } else {
-                        Button(s.running ? "Try Again" : "Start") {
-                            Task { if s.running { await state.restartServer() } else { await state.startServer() } }
-                        }
-                        .disabled(state.busy)
+                    Button(s.running ? "Try Again" : "Start") {
+                        Task { if s.running { await state.restartServer() } else { await state.startServer() } }
                     }
+                    .disabled(state.busy)
                 }
             }
         } else {
@@ -337,21 +300,19 @@ private struct StatusRow: View {
     }
 
     private func headline(_ s: InstallStatus, _ isFine: Bool) -> String {
-        if s.place != .shared, !s.running { return "Your list is stopped." }
+        if !s.running { return "Your list is stopped." }
         switch s.place {
         case .thisMac: return isFine ? "Your list is on this Mac." : "Can’t open the list on this Mac."
         case .online: return isFine ? "Your list is online\(s.provider.map { ", in \($0)" } ?? "")." : "Can’t open your online list."
-        case .shared: return isFine ? "You are using a shared list." : "Can’t reach your shared list."
         }
     }
 
     private func explanation(_ s: InstallStatus, _ isFine: Bool) -> String {
-        if s.place != .shared, !s.running { return "Agents can’t save or read to-dos until you start it again. Nothing was lost." }
+        if !s.running { return "Agents can’t save or read to-dos until you start it again. Nothing was lost." }
         if let p = s.problem { return p + (s.place == .online ? " It keeps trying, and nothing was lost." : "") }
         switch s.place {
         case .thisMac: return "Only this computer can use it."
         case .online: return "Connected to \(s.database ?? "")."
-        case .shared: return "Connected to \(s.serverUrl)."
         }
     }
 }
@@ -502,18 +463,16 @@ private struct ConfirmMove: View {
         switch move.to {
         case .thisMac: "Switch to the list on this Mac?"
         case .online: "Switch to the online list?"
-        case .shared: "Switch to the shared list?"
         }
     }
 
-    private var fromPhrase: String { from == .online ? "your online list" : from == .shared ? "the shared list" : "the list on this Mac" }
+    private var fromPhrase: String { from == .online ? "your online list" : "the list on this Mac" }
 
     private var there: String {
         let n = move.items ?? 0
         return switch move.to {
         case .thisMac: n == 0 ? "The list on this Mac is empty." : "The list on this Mac has \(Wording.toDos(n))."
         case .online: n == 0 ? "The online list is empty." : "The online list has \(Wording.toDos(n))."
-        case .shared: "The shared list is separate from yours."
         }
     }
 
@@ -534,7 +493,7 @@ private struct ConfirmMove: View {
 
     private var nothingToBring: String {
         switch move.new {
-        case nil: "Nothing is copied by switching. \(from == .shared ? "The shared list" : "The list you use now") stays as it is."
+        case nil: "Nothing is copied by switching. The list you use now stays as it is."
         case .success(let a): (a.skipped ?? 0) > 0 ? "Everything in \(fromPhrase) is already there, so there is nothing to copy." : "Your current list has no to-dos to bring along."
         case .failure: "Your to-dos in \(fromPhrase) can’t be read right now, so they can’t come along. They stay there, and you can copy them later."
         }
@@ -562,7 +521,6 @@ private struct CopySection: View {
         switch state.place {
         case .online: .thisMac
         case .thisMac: state.status?.onlineAddress == nil ? nil : .online
-        case .shared: nil
         }
     }
 

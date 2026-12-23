@@ -21,8 +21,8 @@ final class AppState {
     private(set) var service: ServerService.State = .unavailable
 
     @ObservationIgnored private var timer: Timer?
-    /// The connection mode the launchd service was last matched to.
-    @ObservationIgnored private var serviceMode: String?
+    /// The launchd service was registered, or tried to be, in this launch.
+    @ObservationIgnored private var serviceMatched = false
     /// Server versions this launch already tried to replace, so a server
     /// that keeps coming back as another version isn't restarted in a loop.
     @ObservationIgnored private var replacedVersions: Set<String> = []
@@ -53,9 +53,9 @@ final class AppState {
 
     var statusLine: String {
         guard let s = status else { return lastError == nil ? "Checking…" : "Not available" }
-        let state = s.running ? "Running" : (s.mode == "remote" ? "Not reachable" : "Stopped")
+        let state = s.running ? "Running" : "Stopped"
         let version = s.serverVersion.map { " · v\($0)" } ?? ""
-        return "\(state) · \(s.mode)\(version)"
+        return "\(state) · \(s.place == .online ? "online list" : "on this Mac")\(version)"
     }
 
     func refresh() async {
@@ -70,44 +70,38 @@ final class AppState {
             ListStore.shared.statusFailed(error.localizedDescription)
             return
         }
-        if let s = status, s.mode == "local", s.running, let stopped = userStoppedAt, began > stopped {
+        if let s = status, s.running, let stopped = userStoppedAt, began > stopped {
             userStoppedAt = nil
         }
-        if let s = status, s.mode != serviceMode {
-            await matchService(to: s.mode)
-        } else if let s = status, s.mode == "local" {
+        if !serviceMatched {
+            await matchService()
+        } else if let s = status {
             await keepServerCurrent(s)
         }
     }
 
-    /// Local mode: the launchd service runs the server. Remote mode: no
-    /// local server, so the service is unregistered. Runs at launch and
-    /// whenever the mode changes (here or with `todo config set mode`).
-    private func matchService(to mode: String) async {
-        serviceMode = mode
+    /// The launchd service runs the server. Runs once, at launch.
+    private func matchService() async {
+        serviceMatched = true
         guard ServerService.state != .unavailable else { return }
         do {
-            if mode == "local" {
-                if ServerService.isStale {
-                    // Registered by another build: launchd won't start it.
-                    try await ServerService.unregister()
-                }
-                if ServerService.state == .off {
-                    // Free the port first: if another server (say, from an
-                    // older `todo` on the PATH) holds it, launchd's first run
-                    // exits at once and launchd holds the next start back.
-                    _ = try? await TodoCLI.run(["server", "stop"])
-                    try ServerService.register()
-                }
-            } else {
+            if ServerService.isStale {
+                // Registered by another build: launchd won't start it.
                 try await ServerService.unregister()
             }
+            if ServerService.state == .off {
+                // Free the port first: if another server (say, from an
+                // older `todo` on the PATH) holds it, launchd's first run
+                // exits at once and launchd holds the next start back.
+                _ = try? await TodoCLI.run(["server", "stop"])
+                try ServerService.register()
+            }
         } catch {
-            lastError = "Couldn't \(mode == "local" ? "start" : "stop") the server service: \(error.localizedDescription)"
+            lastError = "Couldn't start the server service: \(error.localizedDescription)"
         }
         service = ServerService.state
         if let s = try? await TodoCLI.status() { status = s }
-        if mode == "local", let s = status { await keepServerCurrent(s) }
+        if let s = status { await keepServerCurrent(s) }
     }
 
     /// After an app update the old server keeps running until replaced; a
@@ -185,8 +179,6 @@ final class AppState {
     }
 
     // MARK: Server (Q4: Quit leaves it running; stopping is separate)
-
-    var isLocal: Bool { status?.mode != "remote" }
 
     func stopServer() async {
         // Until the stop is done, no refresh may clear it.
@@ -275,28 +267,6 @@ final class AppState {
         } catch {
             return .failure(DatabaseProblem(message: error.localizedDescription))
         }
-    }
-
-    /// Checks a remote server without saving anything.
-    func testRemote(url: String, token: String) async -> Result<String, Error> {
-        var args = ["config", "test", "--url", url]
-        if !token.isEmpty { args.append("--token-stdin") }
-        do {
-            let out = try await TodoCLI.run(args, input: token.isEmpty ? nil : token)
-            return .success(String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-        } catch {
-            return .failure(error)
-        }
-    }
-
-    /// Switches to a remote server (checked first by `todo config set`).
-    /// An empty token keeps the saved one.
-    func useRemote(url: String, token: String) async -> Bool {
-        var args = ["config", "set", "mode", "remote", "--url", url]
-        if !token.isEmpty { args.append("--token-stdin") }
-        await perform(args, input: token.isEmpty ? nil : token)
-        if lastError == nil { message = "Using \(url). Agents follow on their next request." }
-        return lastError == nil
     }
 
     // MARK: Command-line tool (D4)
@@ -412,8 +382,8 @@ final class AppState {
         if appending, let m = message, !m.contains(text) { message = m + " " + text } else { message = text }
     }
 
-    private func perform(_ args: [String], input: String? = nil) async {
-        await perform { _ = try await TodoCLI.run(args, input: input) }
+    private func perform(_ args: [String]) async {
+        await perform { _ = try await TodoCLI.run(args) }
     }
 
     private func perform(_ action: () async throws -> Void) async {

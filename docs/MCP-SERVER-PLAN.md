@@ -59,16 +59,7 @@ todo <command>      # CLI (next phase)
 
 Same binary, so versions never drift apart between server, bridge and CLI. The Mac app (and later the Windows app) bundles this binary.
 
-**Connection mode** lives in `config.toml` and is set from the app:
-
-```toml
-mode = "local"                       # "local": the app runs `todo serve` on this computer
-# mode = "remote"
-# server_url = "https://todo.example.com"
-# token = "…"
-```
-
-`todo mcp` and the CLI read it on every start, so switching between local and remote never means editing agent configs.
+The port, the token and the online database's address, if there is one, are in `config.toml`. `todo mcp` and the CLI read it on every start, so switching lists never means editing agent configs. (`mode = "remote"`, for a server at a URL, was removed on 2026-12-23.)
 
 ### 1.4 MCP surface
 
@@ -192,6 +183,6 @@ Each step ends with something that runs and is tested.
 
 - ~~**Q1. Language:**~~ Decided: **Go**.
 - **Q2. Proposed V1 extras** (DESIGN §11). I'd build these now because they're cheap and support the main use cases: **duplicate check**, **search**, **priority**, **context editing (replace + append)**. And defer: **inbox**, **templates**, **questions for the human**. Agree?
-- **Q3. Default connection for agents:** with the app's local/remote switch, the **bridge (the app's built-in MCP) becomes the default for every agent**: it follows the switch automatically, and direct URL stays an option. (Updated after the decision to ship desktop apps.)
+- **Q3. Default connection for agents:** the **bridge (the app's built-in MCP) becomes the default for every agent**: it follows a switch to another list automatically, and direct URL stays an option. (Updated after the decision to ship desktop apps.)
 - **Q4. Port** `47821`, and the folder locations above: OK?
 - **Q5. License** (PLAN Phase 0 still open): MIT, Apache-2.0, or decide later?

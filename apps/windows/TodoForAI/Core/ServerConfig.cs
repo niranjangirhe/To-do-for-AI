@@ -8,7 +8,7 @@ namespace TodoForAI.Core;
 
 /// <summary>Where the list is and how to sign in. ToString leaves the token
 /// out, so it can't end up in a log or an error message.</summary>
-public sealed record Endpoint(string BaseUrl, string Token, bool IsLocal)
+public sealed record Endpoint(string BaseUrl, string Token)
 {
     public override string ToString() => BaseUrl;
 }
@@ -41,14 +41,8 @@ public static class ServerConfig
     {
         var v = ParseToml(text);
         string Get(string key) => v.TryGetValue(key, out var s) ? s : "";
-        if (Get("mode") == "remote")
-        {
-            var url = Get("server_url").TrimEnd('/');
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https")) return null;
-            return new Endpoint(url, Get("remote_token"), IsLocal: false);
-        }
         var port = int.TryParse(Get("port").Replace("_", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p > 0 ? p : DefaultPort;
-        return Get("token").Length == 0 ? null : new Endpoint($"http://127.0.0.1:{port}", Get("token"), IsLocal: true);
+        return Get("token").Length == 0 ? null : new Endpoint($"http://127.0.0.1:{port}", Get("token"));
     }
 
     /// <summary>Top-level `key = value` pairs: basic and literal strings, and

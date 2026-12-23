@@ -134,7 +134,7 @@ enum StatusMenu {
         }
         menu.addItem(submenu("Your List", places))
 
-        if state.isLocal, let s = state.status {
+        if let s = state.status {
             // Q4: Quit leaves the server running for agents; this stops it.
             menu.addItem(s.running
                 ? Item("Stop Server", enabled: !state.busy) { Task { await state.stopServer() } }
@@ -267,7 +267,6 @@ private struct MenuPanel: View {
         case .stopped:
             return (state.busy ? "Starting the list…" : state.lastError ?? "The list is stopped", state.busy ? nil : "Start",
                     { Task { await state.startServer() } })
-        case .unreachable: return ("Can’t reach your shared list", "Try Again", { store.retry() })
         case .signedOut: return ("Can’t sign in to your list", "Settings", { StatusItem.shared.close(); Windows.shared.showSettings(tab: .list) })
         case .problem(let m): return (m, "Try Again", { store.retry() })
         case .loading: return state.problem.map { ($0, nil, {}) } ?? ("Getting your to-dos…", nil, {})

@@ -244,7 +244,7 @@ func (e Env) Status(id string) (Status, error) {
 			// Connected straight to a server URL (e.g. a remote server added
 			// by hand), not through the bridge. It works, but switching modes
 			// in the app won't move it.
-			st.Problem = fmt.Sprintf("connects to a server URL instead of the `todo mcp` bridge, so it won't follow the app's connection mode; `todo setup %s` switches it to the bridge", id)
+			st.Problem = fmt.Sprintf("connects to a server URL instead of the `todo mcp` bridge, so it won't start the server when needed; `todo setup %s` switches it to the bridge", id)
 		} else if _, err := os.Stat(cur.Command); err != nil {
 			st.Problem = fmt.Sprintf("%s doesn't exist; run `todo setup %s` again", cur.Command, id)
 		}

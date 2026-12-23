@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace TodoForAI.Core;
 
 /// <summary>What the app knows about the server from `todo status`.</summary>
-public sealed record ServerInfo(bool Known, bool IsLocal, bool Running, bool Busy, bool StoppedByUser, string? Problem);
+public sealed record ServerInfo(bool Known, bool Running, bool Busy, bool StoppedByUser, string? Problem);
 
 /// <summary>What only Windows can do, so the models stay testable.</summary>
 public interface IShell
@@ -20,7 +20,7 @@ public interface IShell
 }
 
 /// <summary>What fills the window when there is no list to show.</summary>
-public enum Screen { List, Loading, Empty, Stopped, Disconnected, SignIn, Failed }
+public enum Screen { List, Loading, Empty, Stopped, SignIn, Failed }
 
 public sealed record Toast(string Text, string ActionLabel = "", Action? Action = null)
 {
@@ -52,7 +52,7 @@ public sealed class MainModel : Observable
     readonly Dictionary<string, ItemRow> rows = [];
     readonly Dictionary<string, HeaderRow> headers = [];
     readonly Dictionary<string, DetailModel> details = [];
-    ServerInfo server = new(false, true, false, false, false, null);
+    ServerInfo server = new(false, false, false, false, null);
 
     /// <summary>Tests set the clock.</summary>
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
@@ -455,8 +455,8 @@ public sealed class MainModel : Observable
     public string StateLink { get; private set; } = "";
     public bool HasStateLink => StateLink.Length > 0;
     public Icon StateIcon { get; private set; }
-    /// <summary>Over the list, when a shared server went away but its list
-    /// is still in memory.</summary>
+    /// <summary>Over the list, when it can't be opened any more but a copy is
+    /// still in memory.</summary>
     public string Banner { get; private set; } = "";
     public bool HasBanner => Banner.Length > 0;
 
@@ -471,11 +471,10 @@ public sealed class MainModel : Observable
     {
         StoreState.Ready => hasItems ? Screen.List : Screen.Empty,
         // Nothing from `todo status` yet, or the server is being started.
-        StoreState.Loading => s is { Known: true, IsLocal: true, StoppedByUser: true, Running: false } ? Screen.Stopped : Screen.Loading,
+        StoreState.Loading => s is { Known: true, StoppedByUser: true, Running: false } ? Screen.Stopped : Screen.Loading,
         StoreState.SignInFailed => Screen.SignIn,
         StoreState.Unreachable when !s.Known => Screen.Loading,
-        StoreState.Unreachable when s.IsLocal => s.Busy || s.Running ? Screen.Loading : Screen.Stopped,
-        StoreState.Unreachable => hasCopy ? Screen.List : Screen.Disconnected,
+        StoreState.Unreachable => s.Busy || s.Running ? Screen.Loading : Screen.Stopped,
         _ => hasCopy ? Screen.List : Screen.Failed,
     };
 
@@ -492,16 +491,12 @@ public sealed class MainModel : Observable
             Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do", ""),
             Screen.Stopped => (Icon.Offline, "The list is stopped",
                 "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
-            Screen.Disconnected => (Icon.Info, "Can’t reach your shared list", problem + " The list will show as soon as it answers.", "Try again", "List settings"),
-            Screen.SignIn => server.IsLocal
-                ? (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "List settings")
-                : (Icon.Info, "Can’t sign in to your shared list", "The server didn’t accept the access token. Enter it again in List settings.", "Try again", "List settings"),
+            Screen.SignIn => (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "List settings"),
             Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", "List settings"),
             _ => (Icon.None, "", "", "", ""),
         };
         var banner = now != Screen.List || store.State == StoreState.Ready ? ""
-            : (store.State == StoreState.Unreachable ? "Can’t reach your shared list. " : problem + " ")
-              + $"You’re seeing the last copy from {Wording.Clock(store.LoadedAt!.Value)}. Changes are off until it reconnects.";
+            : problem + $" You’re seeing the last copy from {Wording.Clock(store.LoadedAt!.Value)}. Changes are off until it reconnects.";
         if (banner != Banner)
         {
             Banner = banner;

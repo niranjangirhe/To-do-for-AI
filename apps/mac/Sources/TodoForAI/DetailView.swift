@@ -218,7 +218,7 @@ private struct AskCard: View {
                     .prominentButton()
                     .controlSize(.large)
                     .fontWeight(.semibold)
-                    .disabled(sending || store.isOffline || text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sending || text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.top, 12)
         }
@@ -231,7 +231,7 @@ private struct AskCard: View {
         .onDisappear { if store.replyFocus == id { store.replyFocus = nil } }
     }
 
-    private func send() { if !store.isOffline { Task { _ = await store.sendAnswer(id) } } }
+    private func send() { Task { _ = await store.sendAnswer(id) } }
 }
 
 struct ProgressList: View {

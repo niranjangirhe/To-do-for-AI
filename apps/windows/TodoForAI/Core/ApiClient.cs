@@ -60,7 +60,7 @@ public sealed class ApiClient : IDisposable
             AllowAutoRedirect = false,
             ConnectTimeout = TimeSpan.FromSeconds(8),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), // notice DNS changes
-            UseProxy = !e.IsLocal,
+            UseProxy = false,
         };
         var c = new HttpClient(handler) { Timeout = timeout };
         // A token pasted with a line break or an accent isn't valid in a

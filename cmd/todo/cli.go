@@ -24,22 +24,19 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 )
 
-// endpoint returns the server to talk to and its token, starting the local
-// server first in local mode.
+// endpoint returns the server to talk to and its token, starting it first.
 func endpoint(ctx context.Context, home string) (base, token string, err error) {
 	cfg, err := config.Load(home)
 	if err != nil {
 		return "", "", err
 	}
 	base, token = cfg.Endpoint()
-	if cfg.Mode == config.ModeLocal {
-		if err := localserver.Ensure(ctx, localserver.Options{
-			BaseURL: base, Token: token, Version: version,
-			Start:   func() error { return startServerInBackground(home) },
-			Service: appService(),
-		}); err != nil {
-			return "", "", err
-		}
+	if err := localserver.Ensure(ctx, localserver.Options{
+		BaseURL: base, Token: token, Version: version,
+		Start:   func() error { return startServerInBackground(home) },
+		Service: appService(),
+	}); err != nil {
+		return "", "", err
 	}
 	return base, token, nil
 }

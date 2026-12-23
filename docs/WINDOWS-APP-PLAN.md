@@ -1,8 +1,8 @@
 # Windows App: Build Plan (draft for review)
 
-**Status:** 2026-12-22. Decided by the user: Q1 WPF + .NET 10, Q2 scheduled task with startup-entry fallback, Q4 unsigned for now, Q7 yes to setting up this PC. Q3, Q5, Q6 and Q8 follow the recommendations unless the user says otherwise (§5).
+**Status:** 2026-12-22. Decided by the user: Q1 WPF + .NET 10, Q2 scheduled task with startup-entry fallback, Q4 unsigned for now, Q7 yes to setting up this PC. Q3, Q5, Q6 and Q8 follow the recommendations unless the user says otherwise (§5). Remote mode, mentioned in the build notes below, was removed on 2026-12-23: the app always runs its own server.
 
-**Goal:** installing the app is all a user does. After running the installer and opening the app once, the server runs (also after a reboot), Claude Code, Codex and Antigravity can save and pull items with no manual setup, `todo` works in a new terminal, the list shows in the app, and switching to Remote mode doesn't touch any agent config.
+**Goal:** installing the app is all a user does. After running the installer and opening the app once, the server runs (also after a reboot), Claude Code, Codex and Antigravity can save and pull items with no manual setup, `todo` works in a new terminal, the list shows in the app, and switching lists doesn't touch any agent config.
 
 **Your list settings:** built on 2026-12-23, like the ones on the Mac. How they work and what was checked: [WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md).
 
@@ -16,7 +16,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
 
 ```
  To-do for AI
-   ● Running · local · v0.2.0
+   ● Running · on this PC · v0.2.0
    Open list
    Quick add…                         Win+Alt+N
    Open in browser
@@ -24,7 +24,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
    Agents      ▸  ✓ Claude Code
                   ✓ Codex
                   ○ Antigravity (not installed)
-   Your list   ▸  ● Only on this PC   ○ Online, for all your devices…   ○ A list someone shares with you…
+   Your list   ▸  ● Only on this PC   ○ Online, for all your devices…
    Stop server
    ─────────────────────────────────────────
    Settings…
@@ -274,7 +274,7 @@ In this order: the first ones are the most likely to be wrong. If a window doesn
 9. **Narrow.** Snap the window to a third or quarter: one column, click opens the to-do, Back and Esc return, the menu button opens the views, the search button opens a box. Drag the width through 720 and 1040.
 10. **Keys:** Ctrl+N, Ctrl+Shift+C, Ctrl+Enter, Ctrl+F, Ctrl+Z (also while typing), F2, F5, Delete, Esc.
 11. **Taskbar.** The number on the button; none at zero. Right click on it: New to-do, with the app running and not running.
-12. **States.** Stop the server (Start brings the list back), a wrong token, a shared server that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
+12. **States.** Stop the server (Start brings the list back), a wrong token, an online database that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
 13. **Theme changes while running:** light to dark, a high-contrast theme and back.
 14. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.
 15. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the app folder is really gone after Settings → Uninstall too (`Updater.RemoveAppAfterQuit`: its quoting for `cmd.exe` was fixed without a Windows PC to try it on), the `CLSID` and `AppUserModelId` keys and the settings are gone; the to-dos are kept.

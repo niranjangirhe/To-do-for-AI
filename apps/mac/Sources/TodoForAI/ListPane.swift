@@ -50,7 +50,6 @@ struct ListPane: View {
             ToolbarItem {
                 Button { Actions.newItem() } label: { Label("New To-do", systemImage: "plus") }
                     .help("New to-do (⌘N)")
-                    .disabled(store.isOffline)
             }
         }
     }
@@ -111,7 +110,6 @@ private struct Row: View {
                 CheckCircle(isDone: done, isCancelled: item.status == "cancelled", onAccent: isSelected)
             }
             .buttonStyle(.plain)
-            .disabled(store.isOffline)
             .accessibilityLabel(done ? "Mark as not done: \(item.title)" : "Mark as done: \(item.title)")
             .help(done ? "Move back to your list" : "Mark as done")
 
@@ -155,7 +153,6 @@ private struct Row: View {
                 Label(done ? "Move Back" : "Done", systemImage: done ? "arrow.uturn.backward" : "checkmark")
             }
             .tint(Theme.accent)
-            .disabled(store.isOffline)
             Button { store.copyPrompt(item.id) } label: { Label("Copy", systemImage: "square.on.square") }
                 .tint(Color(nsColor: Theme.copyNS))
         }

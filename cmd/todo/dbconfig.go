@@ -244,11 +244,7 @@ func switchDatabase(ctx context.Context, home string, old, next *config.Config) 
 	defer cancel()
 	undo := old.Save(home)
 	if undo == nil {
-		if old.Mode == config.ModeLocal {
-			undo = restartServer(back, home, old)
-		} else {
-			undo = stopServerAndDatabase(back, home, old)
-		}
+		undo = restartServer(back, home, old)
 	}
 	if undo != nil {
 		return fmt.Errorf("%w (and going back to the previous setting failed: %v)", err, undo)
@@ -328,9 +324,6 @@ func copyCmd(ctx context.Context, home string, args []string) error {
 // use if out is set. It also returns the online address involved, to explain
 // errors.
 func copyList(ctx context.Context, home string, cfg *config.Config, other string, out, stdin, dryRun bool) (res *core.CopyResult, address string, err error) {
-	if cfg.Mode != config.ModeLocal {
-		return nil, "", errors.New("you are using a shared list; copying works only between lists of your own")
-	}
 	inUse := dbLocal
 	if cfg.DatabaseURL != "" {
 		inUse = dbOnline

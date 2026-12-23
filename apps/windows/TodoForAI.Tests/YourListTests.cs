@@ -7,11 +7,11 @@ using static TodoForAI.Tests.Program;
 
 namespace TodoForAI.Tests;
 
-/// <summary>`todo` with two or three lists, as Settings › Your list sees it.</summary>
+/// <summary>`todo` with one or two lists, as Settings › Your list sees it.</summary>
 sealed class FakeLists : IListWork
 {
     public YourListModel Page = null!;
-    public ListStatus Now = new(ListPlace.ThisPc, true, "http://127.0.0.1:1");
+    public ListStatus Now = new(ListPlace.ThisPc, true);
     public readonly List<string> Calls = [];
     public readonly Dictionary<string, DatabaseAnswer> Answers = [];
     public string LastJson = "";
@@ -48,11 +48,8 @@ sealed class FakeLists : IListWork
     public Task<DatabaseAnswer> CountNew(ListPlace p, DatabaseTarget? t) => Do("count " + p, t);
     public Task<DatabaseAnswer> CopyFrom(ListPlace p, DatabaseTarget? t, bool dryRun) => Do((dryRun ? "look " : "copy ") + p, t);
     public Task<DatabaseAnswer> UseDatabase(ListPlace p, DatabaseTarget? t) => Move("use " + p, t, () => p == ListPlace.Online
-        ? new ListStatus(p, true, "http://127.0.0.1:1", "db.example.com", "Neon", t!.Address)
-        : new ListStatus(p, true, "http://127.0.0.1:1", OnlineAddress: Now.OnlineAddress));
-    public Task<DatabaseAnswer> TestShared(string url, string token) => Do($"test {url} {token}", null);
-    public Task<DatabaseAnswer> UseShared(string url, string token) => Move($"use {url} {token}", null, () => new ListStatus(ListPlace.Shared, true, url));
-    public Task Refresh() { Calls.Add("refresh"); return Task.CompletedTask; }
+        ? new ListStatus(p, true, "db.example.com", "Neon", t!.Address)
+        : new ListStatus(p, true, OnlineAddress: Now.OnlineAddress));
     public Task StartServer() { Calls.Add("start"); return Task.CompletedTask; }
     public Task RestartServer() { Calls.Add("restart"); return Task.CompletedTask; }
     public string Take() { var s = string.Join(", ", Calls); Calls.Clear(); return s; }
@@ -70,7 +67,6 @@ static class YourListTests
         await SwitchOnly();
         await Failures();
         await CopyFailsAfterSwitch();
-        await SharedList();
         await ChangeSaved();
         await Offer();
         await CopySection();
@@ -128,10 +124,9 @@ static class YourListTests
         var m = new YourListModel(f, () => false);
         Same(m.StatusNotice.Text, "Checking…");
         Check(!m.IsFree && !m.ShowsCopy);
-        Same(ListPlaces.From("local", "local"), ListPlace.ThisPc);
-        Same(ListPlaces.From("local", null), ListPlace.ThisPc);
-        Same(ListPlaces.From("local", "db.example.com"), ListPlace.Online);
-        Same(ListPlaces.From("remote", null), ListPlace.Shared);
+        Same(ListPlaces.From("local"), ListPlace.ThisPc);
+        Same(ListPlaces.From(null), ListPlace.ThisPc);
+        Same(ListPlaces.From("db.example.com"), ListPlace.Online);
 
         void Says(ListStatus s, bool good, string heading, string text, string button)
         {
@@ -141,9 +136,8 @@ static class YourListTests
             Same(m.StatusNotice.Text, text);
             Same(m.StatusNotice.Button, button);
         }
-        var pc = new ListStatus(ListPlace.ThisPc, true, "http://127.0.0.1:1");
+        var pc = new ListStatus(ListPlace.ThisPc, true);
         var online = pc with { Place = ListPlace.Online, Database = "db.example.com", Provider = "Neon" };
-        var shared = pc with { Place = ListPlace.Shared, ServerUrl = "https://todo.example.com" };
         Says(pc, true, "Your list is on this PC.", "Only this computer can use it.", "");
         Says(pc with { Running = false }, false, "Your list is stopped.", "Agents can’t save or read to-dos until you start it again. Nothing was lost.", "Start");
         _ = m.StatusNotice.Press();
@@ -165,11 +159,6 @@ static class YourListTests
         m.SetStatus(online with { Problem = "It doesn't answer.", ProblemDetail = "dial tcp" }, false);
         _ = notice.Press();
         Same(f.Take(), "restart");
-        Says(shared, true, "You are using a shared list.", "Connected to https://todo.example.com.", "");
-        Says(shared with { Running = false }, false, "Can’t reach your shared list.", "https://todo.example.com doesn’t answer.", "Try again");
-        _ = m.StatusNotice.Press();
-        Same(f.Take(), "refresh");
-        Check(!m.ShowsCopy && m.ShowsShared);
     }
 
     static async Task SwitchAndBring()
@@ -193,7 +182,7 @@ static class YourListTests
         Same(q.Button, "Switch and copy");
         Check(q.CanBring && q.Bring && !q.Leave);
         // The places can't be changed under the question.
-        m.Choose(ListPlace.Shared);
+        m.Choose(ListPlace.ThisPc);
         Same(m.Choice, ListPlace.Online);
         m.Cancel();
         Check(!m.HasQuestion && f.Take() == "" && f.Now.Place == ListPlace.ThisPc);
@@ -220,7 +209,7 @@ static class YourListTests
 
     static async Task SwitchOnly()
     {
-        var f = new FakeLists { Now = new(ListPlace.Online, true, "u", "db.example.com", null, Address) };
+        var f = new FakeLists { Now = new(ListPlace.Online, true, "db.example.com", null, Address) };
         var m = f.Open();
         m.Choose(ListPlace.ThisPc);
         f.Answers["test ThisPc"] = new(true, Items: 5);
@@ -291,37 +280,9 @@ static class YourListTests
         Same(f.Take(), "use Online, copy ThisPc, copy ThisPc");
     }
 
-    static async Task SharedList()
-    {
-        var f = new FakeLists();
-        var m = f.Open();
-        m.Choose(ListPlace.Shared);
-        Check(m.ShowsShared && !m.CanUseShared);
-        m.Url = " https://todo.example.com ";
-        Check(!m.CanUseShared, "a token is needed");
-        m.Token = "t";
-        Check(m.CanUseShared);
-        await m.Test();
-        Same(m.Result!.Text, "Connected.");
-        await m.Ask();
-        Same(m.Question!.There, "The shared list is separate from yours.");
-        Same(m.Question.Nothing, "Nothing is copied by switching. The list you use now stays as it is.");
-        await m.Go();
-        Same(f.Take(), "test https://todo.example.com t, test https://todo.example.com t, use https://todo.example.com t");
-        Same(m.Current, ListPlace.Shared);
-        Check(m.Token.Length == 0 && m.CanUseShared && !m.ShowsCopy);
-        Same(m.TokenHint, "Saved (leave empty to keep)");
-        m.Choose(ListPlace.ThisPc);
-        await m.Ask();
-        Same(m.Question!.Nothing, "Nothing is copied by switching. The shared list stays as it is.");
-        Same(f.Take(), "test ThisPc");
-        await m.Go();
-        Same(m.Current, ListPlace.ThisPc);
-    }
-
     static async Task ChangeSaved()
     {
-        var f = new FakeLists { Now = new(ListPlace.Online, true, "u", "db.example.com", null, Address) };
+        var f = new FakeLists { Now = new(ListPlace.Online, true, "db.example.com", null, Address) };
         var m = f.Open();
         Check(m.ShowsSaved && !m.ShowsOnline);
         m.ChangeSaved();
@@ -344,7 +305,7 @@ static class YourListTests
 
     static async Task Offer()
     {
-        var f = new FakeLists { IsEmpty = true, Now = new(ListPlace.Online, true, "u", "db.example.com", null, Address) };
+        var f = new FakeLists { IsEmpty = true, Now = new(ListPlace.Online, true, "db.example.com", null, Address) };
         f.Answers["look ThisPc"] = new(true, Items: 3);
         var m = f.Open();
         await Until(() => m.HasOffer);
@@ -359,7 +320,7 @@ static class YourListTests
 
     static async Task CopySection()
     {
-        var f = new FakeLists { Now = new(ListPlace.Online, true, "u", "db.example.com", null, Address) };
+        var f = new FakeLists { Now = new(ListPlace.Online, true, "db.example.com", null, Address) };
         f.Answers["look ThisPc"] = new(true, Items: 3, Skipped: 1, Projects: 2);
         f.Answers["copy ThisPc"] = new(true, Items: 3, Skipped: 1);
         var m = f.Open();
@@ -457,7 +418,7 @@ static class YourListTests
     {
         var store = new TodoStore();
         var m = new MainModel(store, new FakeShell());
-        var here = new Endpoint("http://127.0.0.1:9", "x", true);
+        var here = new Endpoint("http://127.0.0.1:9", "x");
         store.ConnectTo(here);
         var first = store.Generation;
         store.Pause();

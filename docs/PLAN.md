@@ -95,7 +95,7 @@ todo export [--format md|json]
 todo server start|stop|status  # manage the local server
 todo mcp                       # stdio bridge for agents that can't connect by URL
 todo setup <agent|all>         # configure agents (built; see Phase 6)
-todo config show | set mode …  # connection mode (built)
+todo config show | set …       # database, user name (built)
 todo uninstall [--delete-data] # remove agent entries and CLI link (built)
 ```
 
@@ -123,7 +123,7 @@ todo uninstall [--delete-data] # remove agent entries and CLI link (built)
 ## Phase 5: Installer and background service
 
 - [ ] **macOS app** that bundles the `todo` binary, puts the CLI on the PATH, and sets up MCP for agents.
-- [ ] Connection mode setting: **local** (the app runs the server, also at login via launchd) or **remote** (server URL + token).
+- [x] ~~Connection mode setting: local or remote.~~ Removed on 2026-12-23; the app always runs its own server.
 - [ ] Signed and notarized `.dmg`, plus clean uninstall.
 - [ ] *(V2: Windows app.)*
 - [ ] First run: create the data folder, database, config file, and access token.

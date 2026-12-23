@@ -58,24 +58,22 @@ private struct GeneralSettings: View {
             QuickAddSettings()
             Section("Server") {
                 LabeledContent("Status", value: state.statusLine)
-                if state.isLocal {
-                    LabeledContent("Starts at login") {
-                        HStack {
-                            Text(loginText)
-                            Button("Login Items…") { state.allowInLoginItems() }
-                                .disabled(Instance.isSideBySide)
-                        }
-                    }
+                LabeledContent("Starts at login") {
                     HStack {
-                        if state.status?.running == true {
-                            Button("Stop Server") { Task { await state.stopServer() } }
-                            Button("Restart") { Task { await state.restartServer() } }
-                        } else {
-                            Button("Start Server") { Task { await state.startServer() } }
-                        }
+                        Text(loginText)
+                        Button("Login Items…") { state.allowInLoginItems() }
+                            .disabled(Instance.isSideBySide)
                     }
-                    .disabled(state.busy)
                 }
+                HStack {
+                    if state.status?.running == true {
+                        Button("Stop Server") { Task { await state.stopServer() } }
+                        Button("Restart") { Task { await state.restartServer() } }
+                    } else {
+                        Button("Start Server") { Task { await state.startServer() } }
+                    }
+                }
+                .disabled(state.busy)
             }
             Section("Command-line tool") {
                 if let cli = state.status?.cli {

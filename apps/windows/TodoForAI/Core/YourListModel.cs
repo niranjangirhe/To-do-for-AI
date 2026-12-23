@@ -16,9 +16,6 @@ public interface IListWork
     Task<DatabaseAnswer> CountNew(ListPlace place, DatabaseTarget? target);
     /// <summary>Copies to-dos into the list in use, or only counts them.</summary>
     Task<DatabaseAnswer> CopyFrom(ListPlace place, DatabaseTarget? target, bool dryRun);
-    Task<DatabaseAnswer> TestShared(string url, string token);
-    Task<DatabaseAnswer> UseShared(string url, string token);
-    Task Refresh();
     Task StartServer();
     Task RestartServer();
 }
@@ -55,7 +52,7 @@ public sealed class Notice(bool good, string text, string heading = "", string? 
         o != null && (good, text, heading, Detail, then, button) == (o.IsGood, o.Text, o.Heading, o.Detail, o.Then, o.Button);
 }
 
-/// <summary>One of the three places.</summary>
+/// <summary>One of the two places.</summary>
 public sealed class PlaceChoice(ListPlace place, Action<ListPlace> choose) : Observable
 {
     bool isChosen, isInUse;
@@ -86,8 +83,8 @@ public sealed class MoveQuestion : Observable
     bool bring;
     readonly int items, count, skipped;
 
-    /// <summary>`count` is null when nothing can come along between these
-    /// two lists.</summary>
+    /// <summary>`count` is null when it is the same place, with another
+    /// address.</summary>
     public MoveQuestion(ListPlace from, ListPlace to, int items, DatabaseAnswer? count)
     {
         (From, To, this.items) = (from, to, items);
@@ -98,7 +95,7 @@ public sealed class MoveQuestion : Observable
         bring = this.count > 0 && (items == 0 || skipped > 0);
         Nothing = count switch
         {
-            null => $"Nothing is copied by switching. {(from == ListPlace.Shared ? "The shared list" : "The list you use now")} stays as it is.",
+            null => "Nothing is copied by switching. The list you use now stays as it is.",
             { Ok: false } => $"Your to-dos in {from.Phrase()} can’t be read right now, so they can’t come along. They stay there, and you can copy them later.",
             { Skipped: > 0 } => $"Everything in {from.Phrase()} is already there, so there is nothing to copy.",
             _ => "Your current list has no to-dos to bring along.",
@@ -112,15 +109,11 @@ public sealed class MoveQuestion : Observable
     public string Heading => To switch
     {
         ListPlace.ThisPc => "Switch to the list on this PC?",
-        ListPlace.Online => "Switch to the online list?",
-        _ => "Switch to the shared list?",
+        _ => "Switch to the online list?",
     };
 
-    public string There => To switch
-    {
-        ListPlace.Shared => "The shared list is separate from yours.",
-        _ => (To == ListPlace.ThisPc ? "The list on this PC " : "The online list ") + (items == 0 ? "is empty." : $"has {ListPlaces.ToDos(items)}."),
-    };
+    public string There =>
+        (To == ListPlace.ThisPc ? "The list on this PC " : "The online list ") + (items == 0 ? "is empty." : $"has {ListPlaces.ToDos(items)}.");
 
     public bool CanBring => count > 0;
     public string Nothing { get; }
@@ -160,7 +153,6 @@ public sealed class YourListModel : Observable
     Notice? result, moved, offer;
     MoveQuestion? question;
     DatabaseTarget target = new();
-    string url = "", token = "";
     int offerAsked;
 
     public YourListModel(IListWork work, Func<bool> listIsEmpty)
@@ -200,8 +192,7 @@ public sealed class YourListModel : Observable
     public bool ShowsSaved => IsKnown && choice == ListPlace.Online && Current == ListPlace.Online && !changing;
     public bool ShowsMeanwhile => ShowsSaved && status?.Problem != null;
     public bool ShowsOnline => IsKnown && choice == ListPlace.Online && !ShowsSaved;
-    public bool ShowsShared => IsKnown && choice == ListPlace.Shared;
-    public bool ShowsCopy => IsKnown && Current != ListPlace.Shared && choice == Current;
+    public bool ShowsCopy => IsKnown && choice == Current;
     public bool CanCancelChange => changing;
 
     public DatabaseTarget Target
@@ -216,9 +207,6 @@ public sealed class YourListModel : Observable
             RaiseReady();
         }
     }
-    public string Url { get => url; set { if (Set(ref url, value)) InputChanged(); } }
-    public string Token { get => token; set { if (Set(ref token, value ?? "")) InputChanged(); } }
-    public string TokenHint => Current == ListPlace.Shared ? "Saved (leave empty to keep)" : "From whoever runs the server";
 
     /// <summary>What is going on: "Testing…", or empty.</summary>
     public string Working { get => working; private set { if (Set(ref working, value)) { Raise(nameof(IsWorking)); RaiseReady(); RaiseWorking(); } } }
@@ -229,11 +217,10 @@ public sealed class YourListModel : Observable
     public bool IsFree => !IsWorking && !busy && IsKnown;
     public bool CanChoose => !IsWorking;
     public bool CanUseOnline => IsFree && !target.IsEmpty;
-    public bool CanUseShared => IsFree && url.Trim().Length > 0 && (token.Length > 0 || Current == ListPlace.Shared);
 
     void RaiseReady()
     {
-        Raise(nameof(IsFree)); Raise(nameof(CanChoose)); Raise(nameof(CanUseOnline)); Raise(nameof(CanUseShared));
+        Raise(nameof(IsFree)); Raise(nameof(CanChoose)); Raise(nameof(CanUseOnline));
         foreach (var n in new[] { StatusNotice, moved, offer })
             if (n != null) n.CanPress = IsFree;
         Copy.RaiseReady();
@@ -251,7 +238,7 @@ public sealed class YourListModel : Observable
     {
         foreach (var p in Places) p.Show(p.Place == choice, IsKnown && p.Place == Current);
         foreach (var name in new[] { nameof(Choice), nameof(HasMoved), nameof(HasOffer), nameof(ShowsThisPc), nameof(ShowsSaved), nameof(ShowsMeanwhile),
-                     nameof(ShowsOnline), nameof(ShowsShared), nameof(ShowsCopy), nameof(CanCancelChange), nameof(TokenHint) })
+                     nameof(ShowsOnline), nameof(ShowsCopy), nameof(CanCancelChange) })
             Raise(name);
         Copy.RaiseShown();
     }
@@ -297,16 +284,13 @@ public sealed class YourListModel : Observable
     void Fill()
     {
         Target = new DatabaseTarget(status?.OnlineAddress);
-        url = Current == ListPlace.Shared ? status!.ServerUrl : "";
-        token = "";
-        Raise(nameof(Url)); Raise(nameof(Token));
     }
 
     /// <summary>One sentence on where the list is now, and whether it works.</summary>
     Notice Describe(ListStatus? s)
     {
         if (s == null) return new Notice(true, "Checking…", icon: Icon.None);
-        if (s.Place != ListPlace.Shared && !s.Running)
+        if (!s.Running)
             return new Notice(false, "Agents can’t save or read to-dos until you start it again. Nothing was lost.", "Your list is stopped.",
                 s.ProblemDetail, button: "Start", action: work.StartServer);
         var heading = (s.Place, s.IsFine) switch
@@ -314,19 +298,15 @@ public sealed class YourListModel : Observable
             (ListPlace.ThisPc, true) => "Your list is on this PC.",
             (ListPlace.ThisPc, _) => "Can’t open the list on this PC.",
             (ListPlace.Online, true) => string.IsNullOrEmpty(s.Provider) ? "Your list is online." : $"Your list is online, in {s.Provider}.",
-            (ListPlace.Online, _) => "Can’t open your online list.",
-            (_, true) => "You are using a shared list.",
-            _ => "Can’t reach your shared list.",
+            _ => "Can’t open your online list.",
         };
-        if (!s.IsFine)
-            return new Notice(false,
-                (s.Problem is { } p ? FormModel.Sentence(p) : $"{s.ServerUrl} doesn’t answer.") + (s.Place == ListPlace.Online ? " It keeps trying, and nothing was lost." : ""),
-                heading, s.ProblemDetail, button: "Try again", action: s.Place == ListPlace.Shared ? work.Refresh : work.RestartServer);
+        if (s.Problem is { } problem)
+            return new Notice(false, FormModel.Sentence(problem) + (s.Place == ListPlace.Online ? " It keeps trying, and nothing was lost." : ""),
+                heading, s.ProblemDetail, button: "Try again", action: work.RestartServer);
         return new Notice(true, s.Place switch
         {
             ListPlace.ThisPc => "Only this computer can use it.",
-            ListPlace.Online => $"Connected to {s.Database}.",
-            _ => $"Connected to {s.ServerUrl}.",
+            _ => $"Connected to {s.Database}.",
         }, heading);
     }
 
@@ -407,14 +387,13 @@ public sealed class YourListModel : Observable
     {
         Working = "Testing the connection…";
         Result = null;
-        var a = place == ListPlace.Shared ? await work.TestShared(url.Trim(), token) : await work.TestDatabase(place, TargetFor(place));
+        var a = await work.TestDatabase(place, TargetFor(place));
         if (!a.Ok)
         {
             Result = Unchanged(a);
             return null;
         }
-        if (place == ListPlace.Shared) Result = new Notice(true, "Connected.");
-        else if (place == ListPlace.Online)
+        if (place == ListPlace.Online)
             Result = new Notice(true, a.Items == 0 ? "Connected. This database has no to-dos yet." : $"Connected. This database already has {ListPlaces.ToDos(a.Items)}.");
         return a;
     }
@@ -436,9 +415,8 @@ public sealed class YourListModel : Observable
         {
             if (await Test(to) is not { } a) return;
             DatabaseAnswer? count = null;
-            // Between the user's own lists, their to-dos can come along. One
-            // after the other: both may start the database on this PC.
-            if (from != ListPlace.Shared && to != ListPlace.Shared && to != from)
+            // One after the other: both may start the database on this PC.
+            if (to != from)
             {
                 Working = "Counting your to-dos…";
                 count = await work.CountNew(to, TargetFor(to));
@@ -460,7 +438,7 @@ public sealed class YourListModel : Observable
         Working = "Switching…";
         try
         {
-            var a = q.To == ListPlace.Shared ? await work.UseShared(url.Trim(), token) : await work.UseDatabase(q.To, TargetFor(q.To));
+            var a = await work.UseDatabase(q.To, TargetFor(q.To));
             if (!a.Ok)
             {
                 Result = Unchanged(a);
@@ -470,19 +448,15 @@ public sealed class YourListModel : Observable
             changing = false;
             Fill();
             ShowPlaces();
-            if (q.To == ListPlace.Shared) Moved = new Notice(true, "Switched. Nothing was copied.");
-            else if (q.Bring) await CopyAlong(q.From);
-            else
-            {
-                Moved = new Notice(true, "Switched. Nothing was copied.");
-            }
+            if (q.Bring) await CopyAlong(q.From);
+            else Moved = new Notice(true, "Switched. Nothing was copied.");
         }
         finally
         {
             Done();
             Copy.PlaceChanged();
         }
-        if (!q.Bring && q.To == Current && q.To != ListPlace.Shared) await LookForOther(q.ListWasEmpty);
+        if (!q.Bring && q.To == Current) await LookForOther(q.ListWasEmpty);
     }
 
     /// <summary>After a move: brings the to-dos that the list in use doesn't

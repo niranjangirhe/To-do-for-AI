@@ -112,7 +112,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 
 ## 9. Architecture (V1)
 
-**One server that everything talks to.** The user installs a **desktop app** (macOS in V1; Windows in V2). The app sets up the **MCP connection** for agents and installs the **CLI**. Agents and the CLI all talk to one server, either the one the app runs on this computer or one at a URL (see *Apps and connection modes* below).
+**One server that everything talks to.** The user installs a **desktop app** (macOS in V1; Windows in V2). The app sets up the **MCP connection** for agents and installs the **CLI**. Agents and the CLI all talk to the one server that the app runs on this computer.
 
 ```
                  ┌──────── To-do for AI server (local in V1, hosted later) ────────┐
@@ -128,11 +128,10 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
   - `/api`: a **REST API** with the same operations, used by the CLI and anything else.
 - **Core:** inside the server. Data model and rules (summary required, append-only progress, versioned context, author on every write).
 - **Database:** **Postgres**, one per install: a private one the server runs itself (default), or an online one by address. See [POSTGRES-PLAN.md](./POSTGRES-PLAN.md).
-- **CLI:** a thin client that calls the REST API. The server URL and access token come from a config file, an environment variable, or `--server <url>`. If the local server isn't running, the CLI starts it. The CLI detects the current project from the git remote.
-- **Same design locally and hosted:** later, pointing the CLI or an agent at `https://your-server` instead of `localhost` is the only change.
+- **CLI:** a thin client that calls the REST API. The port and access token come from `config.toml`. If the local server isn't running, the CLI starts it. The CLI detects the current project from the git remote.
 - **Plugins:** thin per-agent packages (server URL + token, instructions, and slash commands such as `/save-for-later`, `/pull`, `/handoff`).
 
-### Apps and connection modes
+### Apps
 
 | Release | What ships |
 |---|---|
@@ -140,10 +139,8 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 | **V2** | **Windows app**, and a separate **web app / hosted server** version |
 
 - **The desktop apps include the server and MCP built in.** Installing the app is all a user does: it adds the MCP connection to their agents and puts the `todo` CLI on the PATH.
-- **Two connection modes, chosen in the app:**
-  - **Local (default):** the app runs its own server on this computer (`127.0.0.1`), with its own database.
-  - **Remote:** the app runs no server; the CLI and agents use a server at a URL the user enters (a self-hosted or the hosted web/server version), with a token.
-- **Switching modes must not mean reconfiguring every agent.** Agents are set up once to use the app's built-in MCP (the `todo mcp` bridge), which forwards to whichever server is current. Connecting an agent straight to the server's URL stays available as an option.
+- **The app always uses its own server** on this computer (`127.0.0.1`). The list is in that server's own database or in an online one. A "remote" mode, for a server at a URL, existed up to 0.2.0 and was removed on 2026-12-23.
+- **Switching lists must not mean reconfiguring every agent.** Agents are set up once to use the app's built-in MCP (the `todo mcp` bridge), which forwards to the server. Connecting an agent straight to the server's URL stays available as an option.
 - **The web/server version (V2) is the same server** in a hosted, multi-user setup (accounts, TLS). That is why the server is built to work the same way locally and hosted.
 
 **Security (even without RBAC):**

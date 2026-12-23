@@ -1,9 +1,8 @@
-// Package config reads and writes config.toml: the connection mode
-// (local server or a server URL), the port, and access tokens.
+// Package config reads and writes config.toml: the port and access token of
+// this computer's server, and the database it keeps the list in.
 //
-// The desktop app writes this file; `todo serve`, `todo mcp` and the CLI
-// read it on every start, so switching modes never means editing agent
-// configs (docs/DESIGN.md §9, "Apps and connection modes").
+// `todo serve`, `todo mcp` and the CLI read it on every start, so switching
+// lists never means editing agent configs.
 package config
 
 import (
@@ -11,7 +10,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -22,20 +20,11 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Modes.
-const (
-	ModeLocal  = "local"  // the app runs its own server on this computer
-	ModeRemote = "remote" // use the server at ServerURL
-)
-
 // DefaultPort is fixed so agent configs that use the URL directly keep working.
 const DefaultPort = 47821
 
 // Config is the content of config.toml.
 type Config struct {
-	Mode string `toml:"mode"`
-
-	// Local mode.
 	Port  int    `toml:"port"`
 	Token string `toml:"token"` // generated on first run; required on every request
 
@@ -52,10 +41,6 @@ type Config struct {
 	// UserName is recorded as the author of changes made by a person (the
 	// viewer, the CLI). Defaults to the computer's user name.
 	UserName string `toml:"user_name"`
-
-	// Remote mode.
-	ServerURL   string `toml:"server_url,omitempty"`
-	RemoteToken string `toml:"remote_token,omitempty"`
 }
 
 // Home is the folder holding config.toml, postgres/ (the list) and logs/.
@@ -116,18 +101,16 @@ func (c *Config) OnlineDatabase() string {
 	return c.SavedDatabaseURL
 }
 
-// UseLocalDatabase keeps the list on this computer, run by its own server.
+// UseLocalDatabase keeps the list on this computer.
 func (c *Config) UseLocalDatabase() {
-	c.Mode = ModeLocal
 	if c.DatabaseURL != "" {
 		c.SavedDatabaseURL, c.DatabaseURL = c.DatabaseURL, ""
 	}
 }
 
-// UseOnlineDatabase keeps the list at address, reached by this computer's
-// own server.
+// UseOnlineDatabase keeps the list at address.
 func (c *Config) UseOnlineDatabase(address string) {
-	c.Mode, c.DatabaseURL, c.SavedDatabaseURL = ModeLocal, address, ""
+	c.DatabaseURL, c.SavedDatabaseURL = address, ""
 }
 
 // Path is config.toml inside home.
@@ -137,7 +120,7 @@ func Path(home string) string { return filepath.Join(home, "config.toml") }
 func LogDir(home string) string { return filepath.Join(home, "logs") }
 
 // Load reads config.toml from home. If it doesn't exist, it is created with
-// local mode, the default port and a new random token. Missing fields in an
+// the default port and a new random token. Missing fields in an
 // existing file get defaults (a missing token is generated and saved).
 func Load(home string) (*Config, error) {
 	p := Path(home)
@@ -152,10 +135,6 @@ func Load(home string) (*Config, error) {
 	}
 
 	changed := created
-	if c.Mode == "" {
-		c.Mode = ModeLocal
-		changed = true
-	}
 	if c.Port == 0 {
 		c.Port = DefaultPort
 		changed = true
@@ -181,23 +160,13 @@ func Load(home string) (*Config, error) {
 
 // Validate checks the values make sense.
 func (c *Config) Validate() error {
-	switch c.Mode {
-	case ModeLocal:
-	case ModeRemote:
-		u, err := url.Parse(c.ServerURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("mode is %q but server_url %q is not an http(s) URL", ModeRemote, c.ServerURL)
-		}
-	default:
-		return fmt.Errorf("mode must be %q or %q, not %q", ModeLocal, ModeRemote, c.Mode)
-	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("port %d is out of range", c.Port)
 	}
 	return nil
 }
 
-// Save writes config.toml readable only by the current user (it holds tokens).
+// Save writes config.toml readable only by the current user (it holds a token).
 func (c *Config) Save(home string) error {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
@@ -217,11 +186,8 @@ func (c *Config) Save(home string) error {
 // LocalURL is the base URL of the local server.
 func (c *Config) LocalURL() string { return "http://127.0.0.1:" + strconv.Itoa(c.Port) }
 
-// Endpoint is the server base URL and token that clients should use now.
+// Endpoint is the server base URL and token that clients should use.
 func (c *Config) Endpoint() (baseURL, token string) {
-	if c.Mode == ModeRemote {
-		return strings.TrimRight(c.ServerURL, "/"), c.RemoteToken
-	}
 	return c.LocalURL(), c.Token
 }
 

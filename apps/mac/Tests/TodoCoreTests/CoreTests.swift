@@ -136,20 +136,18 @@ private func item(_ status: String, _ progress: [ProgressEntry], for who: String
 }
 
 @Suite struct Config {
-    @Test func localAndRemote() throws {
-        let toml = """
+    @Test func ownServer() throws {
+        // Up to 0.2.0 the file could name a shared server; that is ignored.
+        let c = try ConfigFile.endpoint(toml: """
         # comment
-        mode = "local"
+        mode = "remote"
         port = 48101 # test
-        token = "tfa_abc"
+        token = 'it\\'
         server_url = "https://todo.example.com/base/"
-        remote_token = 'it\\'
-        """
-        let local = try ConfigFile.endpoint(toml: toml)
-        #expect(local.baseURL.absoluteString == "http://127.0.0.1:48101" && local.token == "tfa_abc")
-        let remote = try ConfigFile.endpoint(toml: toml.replacingOccurrences(of: "\"local\"", with: "\"remote\""))
-        #expect(remote.baseURL.absoluteString == "https://todo.example.com/base" && remote.token == #"it\"#)
-        #expect(!"\(remote)".contains(remote.token))
+        remote_token = "r"
+        """)
+        #expect(c.baseURL.absoluteString == "http://127.0.0.1:48101" && c.token == #"it\"#)
+        #expect(!"\(c)".contains(c.token))
     }
 
     @Test func strings() {
@@ -161,8 +159,7 @@ private func item(_ status: String, _ progress: [ProgressEntry], for who: String
     }
 
     @Test func problems() {
-        #expect(throws: ConfigFile.Problem.noToken) { try ConfigFile.endpoint(toml: "mode = \"local\"") }
-        #expect(throws: ConfigFile.Problem.badAddress) { try ConfigFile.endpoint(toml: "mode = \"remote\"\nserver_url = \"ftp://x\"\nremote_token = \"t\"") }
+        #expect(throws: ConfigFile.Problem.noToken) { try ConfigFile.endpoint(toml: "port = 47821") }
     }
 }
 
@@ -316,10 +313,9 @@ struct Server {
 
 @Suite struct ListPlaces {
     @Test func fromStatus() {
-        #expect(ListPlace(mode: "local", database: "local") == .thisMac)
-        #expect(ListPlace(mode: "local", database: nil) == .thisMac)
-        #expect(ListPlace(mode: "local", database: "ep-1.neon.tech") == .online)
-        #expect(ListPlace(mode: "remote", database: nil) == .shared)
+        #expect(ListPlace(database: "local") == .thisMac)
+        #expect(ListPlace(database: nil) == .thisMac)
+        #expect(ListPlace(database: "ep-1.neon.tech") == .online)
     }
 
     @Test func pastedPasswordMoves() {

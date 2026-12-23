@@ -1,7 +1,7 @@
 import Foundation
 
 /// The server's address and access token, from config.toml in the data
-/// folder (internal/config/config.go), for the mode that is in use.
+/// folder (internal/config/config.go).
 public struct Endpoint: Sendable, Equatable, CustomStringConvertible {
     public var baseURL: URL
     public var token: String
@@ -36,13 +36,10 @@ public enum ConfigFile {
 
     public static func endpoint(toml: String) throws -> Endpoint {
         let v = TopLevelTOML.parse(toml)
-        let remote = v["mode"] == "remote"
-        var address = remote ? v["server_url"] ?? "" : "http://127.0.0.1:\(Int(v["port"] ?? "") ?? 47821)"
-        while address.hasSuffix("/") { address.removeLast() }
-        guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
+        guard let url = URL(string: "http://127.0.0.1:\(Int(v["port"] ?? "") ?? 47821)"), url.host != nil else {
             throw Problem.badAddress
         }
-        let token = v[remote ? "remote_token" : "token"] ?? ""
+        let token = v["token"] ?? ""
         guard !token.isEmpty else { throw Problem.noToken }
         return Endpoint(baseURL: url, token: token)
     }

@@ -8,13 +8,14 @@ Scope of this plan: the shared Go part and the Mac screens. Windows and web use 
 
 ## The screen
 
-Settings gets a **Your List** tab in place of Connection. It says where the list is now, then offers three choices:
+Settings gets a **Your List** tab in place of Connection. It says where the list is now, then offers two choices:
 
 | Choice | Means | Asks for |
 |---|---|---|
 | Only on this Mac | Local server, local database (default) | Nothing |
 | Online, for all your devices | Local server, online Postgres | Address and password |
-| A list someone shares with you | Remote server (exists today) | Web address and access token |
+
+A third choice, "A list someone shares with you" (a remote server), was planned and built, then removed on 2026-12-23 at the user's request (`td_gzjya5`), in the apps and in `todo`.
 
 Switching between the list on this Mac and the online one asks, before it happens, whether to bring along the to-dos the other list doesn't have (with their number). This is preselected if the other list is empty or already shares to-dos with this one, not for an unrelated list. If the copy fails after the switch, the screen says so and offers Try Again. Copying is also under Advanced.
 

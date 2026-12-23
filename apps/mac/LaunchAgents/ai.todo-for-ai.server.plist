@@ -29,8 +29,8 @@
 	<key>RunAtLoad</key>
 	<true/>
 	<!--
-	  Restart after a crash, not after a clean exit: `todo server stop`,
-	  remote mode, and "another server already holds the port" all exit 0.
+	  Restart after a crash, not after a clean exit: `todo server stop`
+	  and "another server already holds the port" both exit 0.
 	-->
 	<key>KeepAlive</key>
 	<dict>

@@ -50,7 +50,7 @@ public sealed class TrayModel : Observable
         {
             Screen.Stopped => ("The list is stopped", "Agents can’t save or read to-dos until you start it again.", "Start"),
             Screen.Loading => ("Loading…", "", ""),
-            Screen.Disconnected or Screen.SignIn or Screen.Failed => (main.StateTitle, main.StateText, "Try again"),
+            Screen.SignIn or Screen.Failed => (main.StateTitle, main.StateText, "Try again"),
             _ when main.HasBanner => ("", main.Banner, "Try again"),
             _ when needs.Count + running.Count == 0 => ("Nothing needs you right now.", "", ""),
             _ => ("", "", ""),

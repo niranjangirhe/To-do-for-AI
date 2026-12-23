@@ -69,13 +69,13 @@ static class LogicTests
     static void Config()
     {
         var local = ServerConfig.Parse("# To-do for AI settings.\r\n\r\nmode = \"local\"\r\nport = 48102\r\ntoken = \"tfa_ab\"\r\nuser_name = \"Jane \\\"J\\\" D\\u00f6\"\r\n");
-        Same(local, new Endpoint("http://127.0.0.1:48102", "tfa_ab", true));
+        Same(local, new Endpoint("http://127.0.0.1:48102", "tfa_ab"));
         Same(ServerConfig.ParseToml("user_name = \"Jane \\\"J\\\" D\\u00f6\\\\\"")["user_name"], "Jane \"J\" Dö\\");
-        Same(ServerConfig.Parse("\uFEFFmode = \"remote\"\nport = 47821\ntoken = \"a\"\nserver_url = 'https://todo.example.com/' # shared\nremote_token = \"r=#1\"\n"),
-            new Endpoint("https://todo.example.com", "r=#1", false));
-        Same(ServerConfig.Parse("token = \"x\""), new Endpoint("http://127.0.0.1:47821", "x", true));
+        // Up to 0.2.0 the file could name a shared server.
+        Same(ServerConfig.Parse("\uFEFFmode = \"remote\"\nport = 48102\ntoken = \"a=#1\" # own\nserver_url = 'https://todo.example.com/'\nremote_token = \"r\"\n"),
+            new Endpoint("http://127.0.0.1:48102", "a=#1"));
+        Same(ServerConfig.Parse("token = \"x\""), new Endpoint("http://127.0.0.1:47821", "x"));
         Check(ServerConfig.Parse("mode = \"local\"") == null);
-        Check(ServerConfig.Parse("mode = \"remote\"\nserver_url = \"file:///c:/x\"") == null);
         Same(ServerConfig.Parse("token = \"x\"\n[other]\ntoken = \"y\"")!.Token, "x");
         Same(ServerConfig.Parse("port = 48_102 # test\ntoken = \"x\"")!.BaseUrl, "http://127.0.0.1:48102");
         Check(!local!.ToString().Contains("tfa_"), "the token must not be in ToString");
@@ -260,9 +260,8 @@ static class LogicTests
 
     static void Screens()
     {
-        var running = new ServerInfo(true, true, true, false, false, null);
+        var running = new ServerInfo(true, true, false, false, null);
         var off = running with { Running = false };
-        var shared = running with { IsLocal = false };
         Same(MainModel.Decide(StoreState.Ready, true, true, running), Screen.List);
         Same(MainModel.Decide(StoreState.Ready, true, false, running), Screen.Empty);
         Same(MainModel.Decide(StoreState.Loading, false, false, off), Screen.Loading);
@@ -270,9 +269,8 @@ static class LogicTests
         Same(MainModel.Decide(StoreState.Unreachable, false, false, off with { Known = false }), Screen.Loading);
         Same(MainModel.Decide(StoreState.Unreachable, true, true, off), Screen.Stopped);
         Same(MainModel.Decide(StoreState.Unreachable, true, true, off with { Busy = true }), Screen.Loading);
-        Same(MainModel.Decide(StoreState.Unreachable, false, false, shared), Screen.Disconnected);
-        Same(MainModel.Decide(StoreState.Unreachable, true, true, shared), Screen.List);
-        Same(MainModel.Decide(StoreState.SignInFailed, true, true, shared), Screen.SignIn);
+        Same(MainModel.Decide(StoreState.SignInFailed, true, true, running), Screen.SignIn);
+        Same(MainModel.Decide(StoreState.Failed, true, true, running), Screen.List);
         Same(MainModel.Decide(StoreState.Failed, false, false, running), Screen.Failed);
     }
 }

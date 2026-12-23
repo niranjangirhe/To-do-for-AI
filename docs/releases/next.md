@@ -5,7 +5,7 @@ To-do for AI VERSION brings redesigned, native apps for Mac and Windows, and let
 
 ## What's new
 - **New design on Mac, Windows and the web page.** A native list window with what needs you first, a panel in the menu bar or tray, Quick Add, and answering your agents' questions from a notification.
-- **Choose where your list is kept.** Settings › **Your List**: only on this computer, in an online database you own such as Neon or Supabase, or a list someone shares with you. Test the connection before you use it; if a switch fails, you stay on the list that worked.
+- **Choose where your list is kept.** Settings › **Your List**: only on this computer, or in an online database you own such as Neon or Supabase. Test the connection before you use it; if a switch fails, you stay on the list that worked.
 - **Your to-dos can come along.** When you switch, the app says how many to-dos the other list doesn't have yet and offers to copy them. Nothing is copied twice, and the list you leave stays as it is.
 - **Clearer problems.** If your online list can't be reached, the app says why and what to do.
 - **New commands** for the same things: `todo config test database`, `todo config set database` and `todo copy`.
@@ -14,6 +14,7 @@ More about it: [Where your list is kept](https://github.com/niranjangirhe/To-do-
 
 ## Good to know
 - Copying happens once; it doesn't keep two lists in step.
+- **Remote is gone.** You can no longer connect the app to a To-do for AI server on another computer. If you used that, the app opens the list on this computer after the update. The to-dos on the other server stay there, untouched. To use one list on several computers, keep it in an online database.
 - Online lists were tested with Neon. Supabase should work with its Session pooler address, but isn't tested yet.
 - Coming from 0.1? Your old items aren't moved over. They stay in `todo.db` in the data folder.
 

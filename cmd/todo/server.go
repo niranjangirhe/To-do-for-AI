@@ -41,9 +41,6 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Mode != config.ModeLocal {
-		return fmt.Errorf("connection mode is remote (%s); there is no local server to control. Switch with `todo config set mode local`", cfg.ServerURL)
-	}
 	base := cfg.LocalURL()
 	svc := appService()
 	managed := svc != nil && svc.Registered()
@@ -118,20 +115,16 @@ func serviceCmd(ctx context.Context, home string, args []string) error {
 		return err
 	}
 	if args[0] == "disable" {
-		if cfg.Mode == config.ModeLocal {
-			// Cleanly first; ending the task would end Postgres at once.
-			if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
-				return err
-			}
+		// Cleanly first; ending the task would end Postgres at once.
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
+			return err
 		}
 		removed, err := disableService()
 		if err != nil {
 			return err
 		}
-		if cfg.Mode == config.ModeLocal {
-			if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
-				return err
-			}
+		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
+			return err
 		}
 		if removed {
 			fmt.Printf("Removed the scheduled task %q.\n", taskName())
@@ -141,9 +134,6 @@ func serviceCmd(ctx context.Context, home string, args []string) error {
 		return nil
 	}
 
-	if cfg.Mode != config.ModeLocal {
-		return fmt.Errorf("connection mode is remote (%s); there is no local server to run. Switch with `todo config set mode local`", cfg.ServerURL)
-	}
 	if *exe == "" {
 		if *exe, err = serviceExe(); err != nil {
 			return err

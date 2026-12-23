@@ -40,8 +40,8 @@ Usage:
   todo open [item-id] [--print]             open the web viewer (signs the browser in)
   todo add <title> [--summary …] [--json]   add a to-do
   todo setup <agent|all>                    add the MCP bridge to Claude Code, Codex, Antigravity
-  todo status [--json]                      server, connection mode and agents
-  todo config show | set | test …           connection mode (local / remote), database, user name
+  todo status [--json]                      server, database and agents
+  todo config show | set | test …           database, user name
   todo copy --from local|online             copy to-dos from another list of yours
   todo cli install [--user]                 put the todo command on the PATH
   todo uninstall [--delete-data]            remove agent entries and the CLI link
@@ -110,7 +110,7 @@ func serve(ctx context.Context, home string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "", "listen address (default 127.0.0.1:<port from config.toml>)")
 	quiet := fs.Bool("quiet", false, "log warnings and errors only")
-	service := fs.Bool("service", false, "run by the desktop app's system service: log to the logs folder, and exit cleanly in remote mode")
+	service := fs.Bool("service", false, "run by the desktop app's system service: log to the logs folder")
 	fs.Parse(args)
 
 	level := slog.LevelInfo
@@ -131,13 +131,6 @@ func serve(ctx context.Context, home string, args []string) error {
 	cfg, err := config.Load(home)
 	if err != nil {
 		return err
-	}
-	if *service && cfg.Mode == config.ModeRemote {
-		// The app unregisters the service in remote mode; this covers a
-		// login before the app has run. A clean exit isn't restarted
-		// (KeepAlive SuccessfulExit=false).
-		log.Info("remote mode; the local server isn't needed", "server", cfg.ServerURL)
-		return nil
 	}
 	if *service {
 		// Windows: restart the server if it crashes (Task Scheduler won't).

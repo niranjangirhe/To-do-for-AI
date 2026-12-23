@@ -93,7 +93,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(Entry(state.StatusLine));
         if (state.Problem is { } p)
             menu.Items.Add(Entry("⚠ " + Shorten(p, 80), tip: p));
-        if (state.Fallback && state.IsLocal)
+        if (state.Fallback)
             menu.Items.Add(Entry("Server runs while this app is open",
                 tip: "Windows didn't allow a scheduled task, so the app starts at log on and keeps the server running."));
 
@@ -132,7 +132,7 @@ public sealed class TrayIcon : IDisposable
         }
         menu.Items.Add(places);
 
-        if (state.IsLocal && s != null)
+        if (s != null)
         {
             // Quit leaves the server running for agents; this stops it.
             var server = s.Running ? Entry("Stop server", state.StopServer) : Entry("Start server", state.StartServer);

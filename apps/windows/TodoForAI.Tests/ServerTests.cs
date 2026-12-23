@@ -23,7 +23,7 @@ static class ServerTests
     public static async Task All(string home)
     {
         endpoint = ServerConfig.Load(home) ?? throw new Exception("no server in " + home);
-        if (!endpoint.IsLocal || endpoint.BaseUrl.EndsWith(":" + ServerConfig.DefaultPort))
+        if (endpoint.BaseUrl.EndsWith(":" + ServerConfig.DefaultPort))
             throw new Exception("this looks like a real list, not a test one");
         agentHttp.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + endpoint.Token);
         agentHttp.DefaultRequestHeaders.Add("X-Todo-Author", "agent:claude-code");
@@ -97,7 +97,7 @@ static class ServerTests
         ItemRow? Row(string id) => m.Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         try
         {
-            m.SetServer(new ServerInfo(true, true, true, false, false, null));
+            m.SetServer(new ServerInfo(true, true, false, false, null));
             store.ConnectTo(endpoint);
             await Until(() => m.Screen == Screen.List);
             Same(string.Join(",", m.Entries.OfType<HeaderRow>().Select(h => h.Label)), "Needs you,Running,Ready to start");
@@ -309,10 +309,10 @@ static class ServerTests
             await Until(() => m.Detail?.Id != id);
 
             // Another server, and back: nothing of the first may stay.
-            store.ConnectTo(endpoint with { BaseUrl = "http://127.0.0.1:9", IsLocal = false });
-            m.SetServer(new ServerInfo(true, false, false, false, false, null));
+            store.ConnectTo(endpoint with { BaseUrl = "http://127.0.0.1:9" });
+            m.SetServer(new ServerInfo(true, false, false, false, null));
             Same(m.Entries.Count, 0);
-            await Until(() => m.Screen == Screen.Disconnected);
+            await Until(() => m.Screen == Screen.Stopped);
             store.ConnectTo(endpoint with { Token = "tfa_wrong" });
             await Until(() => m.Screen == Screen.SignIn);
             asks.Clear();

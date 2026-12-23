@@ -14,7 +14,6 @@ final class ListStore {
         case loading
         case ready
         case stopped              // the local server isn't running
-        case unreachable          // the shared server doesn't answer
         case signedOut            // the access token was refused
         case problem(String)
     }
@@ -128,11 +127,6 @@ final class ListStore {
         }
     }
 
-    /// The shared list can't be reached, but there is a copy from before: it
-    /// stays on screen, without changes.
-    var isOffline: Bool { phase == .unreachable && loadedAt != nil }
-    var showsList: Bool { phase == .ready || isOffline }
-    private(set) var loadedAt: Date?
 
     /// False until the chosen view has been fetched once.
     var isLoaded: Bool {
@@ -153,7 +147,7 @@ final class ListStore {
 
     func statusChanged(_ status: InstallStatus?) {
         guard let status else { return }
-        if status.mode == "local", !status.running {
+        if !status.running {
             disconnect()
             phase = .stopped
             return
@@ -162,10 +156,10 @@ final class ListStore {
             let endpoint = try ConfigFile.endpoint(dataFolder: status.dataFolder)
             if endpoint != api?.endpoint || status.database != database || phase == .stopped {
                 connect(endpoint, database: status.database)
-            } else if status.mode == "local", status.problem != nil, phase == .ready {
+            } else if status.problem != nil, phase == .ready {
                 refresh()  // the online database went away
-            } else if status.running ? ![.ready, .loading, .signedOut].contains(phase) : phase == .ready {
-                refresh()  // it answers again, or no longer does
+            } else if ![.ready, .loading, .signedOut].contains(phase) {
+                refresh()  // it answers again
             }
         } catch {
             disconnect()
@@ -195,7 +189,7 @@ final class ListStore {
         if !sameList {
             // Another list: nothing here belongs to it.
             rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; resultIDs = nil
-            details = [:]; live = [:]; projects = []; me = ""; loadedAt = nil
+            details = [:]; live = [:]; projects = []; me = ""
             selection = nil
             scope = .overview
             undoManager.removeAllActions()
@@ -256,12 +250,12 @@ final class ListStore {
 
     /// Try Again on the stopped and disconnected screens.
     func retry() {
-        if phase != .stopped, !isOffline { phase = .loading }
+        if phase != .stopped { phase = .loading }
         failures = 0
         let api = api
         Task {
             await AppState.shared.refresh()
-            if phase == .loading || isOffline, api != nil, self.api != nil { refresh() }
+            if phase == .loading, api != nil, self.api != nil { refresh() }
         }
     }
 
@@ -328,7 +322,6 @@ final class ListStore {
             live = progress
             changeCount += 1
             failures = 0
-            loadedAt = .now
             phase = .ready
             if case .project(let id, _) = self.scope, !p.contains(where: { $0.id == id }) { self.scope = .overview }
             fixSelection()
@@ -365,11 +358,9 @@ final class ListStore {
                 // Maybe only a blip; keep the list on screen meanwhile.
                 try? await Task.sleep(for: .seconds(1))
                 refreshAgain = true
-            } else if AppState.shared.isLocal {
+            } else {
                 await AppState.shared.refresh()
                 if phase != .stopped { phase = .problem(m) }
-            } else {
-                phase = .unreachable
             }
         }
     }

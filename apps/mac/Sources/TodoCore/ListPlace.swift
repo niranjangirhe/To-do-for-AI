@@ -1,20 +1,19 @@
 import Foundation
 
-/// The three places a list can be (docs/DATABASE-SETTINGS-PLAN.md).
+/// The two places a list can be (docs/DATABASE-SETTINGS-PLAN.md).
 public enum ListPlace: String, CaseIterable, Sendable, Identifiable {
-    case thisMac, online, shared
+    case thisMac, online
     public var id: String { rawValue }
 
-    /// `mode` and `database` as `todo status --json` gives them.
-    public init(mode: String, database: String?) {
-        self = mode == "remote" ? .shared : (database ?? "local") == "local" ? .thisMac : .online
+    /// `database` as `todo status --json` gives it.
+    public init(database: String?) {
+        self = (database ?? "local") == "local" ? .thisMac : .online
     }
 
     public var title: String {
         switch self {
         case .thisMac: "Only on this Mac"
         case .online: "Online, for all your devices"
-        case .shared: "A list someone shares with you"
         }
     }
 
@@ -22,7 +21,6 @@ public enum ListPlace: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .thisMac: "Your list stays on this computer. Nothing to set up."
         case .online: "Your list is kept in an online database you own, so your other computers can use it too."
-        case .shared: "Connect to a To-do for AI server that you or your team already runs."
         }
     }
 }

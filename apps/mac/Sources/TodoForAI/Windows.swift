@@ -72,7 +72,7 @@ final class Windows: NSObject, NSWindowDelegate {
         case .item(let item): return item
         case .list:
             let store = ListStore.shared
-            return store.showsList ? store.selection.flatMap { store.row($0) == nil ? nil : $0 } : nil
+            return store.phase == .ready ? store.selection.flatMap { store.row($0) == nil ? nil : $0 } : nil
         default: return nil
         }
     }

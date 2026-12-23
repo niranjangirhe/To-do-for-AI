@@ -13,8 +13,7 @@ namespace TodoForAI;
 /// What the tray shows: the result of `todo status --json`, refreshed every
 /// 15 seconds and after every action. It also keeps the server running
 /// (WINDOWS-APP-PLAN W2), the way the Mac app's AppState does with launchd:
-/// in local mode a scheduled task runs the app's own todow.exe; in remote
-/// mode there is no task.
+/// a scheduled task runs the app's own todow.exe.
 /// </summary>
 public sealed class AppState : IListWork
 {
@@ -42,7 +41,7 @@ public sealed class AppState : IListWork
     bool refreshing, refreshAgain;
 
     /// <summary>The connection mode the task was last matched to.</summary>
-    string? serviceMode;
+    bool serviceMatched;
     /// <summary>Server versions this launch already tried to replace, so a
     /// server that keeps coming back as another version isn't restarted in
     /// a loop.</summary>
@@ -79,17 +78,15 @@ public sealed class AppState : IListWork
 
     public string? Problem => LastError ?? Status?.Problem;
 
-    public bool IsLocal => Status?.Mode != "remote";
-
     public string StatusLine
     {
         get
         {
             var s = Status;
             if (s == null) return LastError == null ? "Checking…" : "Not available";
-            var state = s.Running ? "Running" : (s.Mode == "remote" ? "Not reachable" : "Stopped");
+            var state = s.Running ? "Running" : "Stopped";
             var version = s.ServerVersion != null ? $" · v{s.ServerVersion}" : "";
-            var place = s.Place switch { ListPlace.ThisPc => "on this PC", ListPlace.Online => "online list", _ => "shared list" };
+            var place = s.Place == ListPlace.ThisPc ? "on this PC" : "online list";
             return $"{state} · {place}{version}";
         }
     }
@@ -135,67 +132,57 @@ public sealed class AppState : IListWork
             return;
         }
         if (Switching) return; // it began meanwhile, and waits for this
-        if (Status.Mode == "local" && Status.Running && userStoppedAt is { } stopped && began > stopped)
+        if (Status.Running && userStoppedAt is { } stopped && began > stopped)
             userStoppedAt = null;
-        if (Status.Mode != serviceMode) await MatchService(Status.Mode);
-        else if (Status.Mode == "local") await KeepServerCurrent(Status);
+        if (!serviceMatched) await MatchService();
+        else await KeepServerCurrent(Status);
         await RefreshCommandLineTool();
     }
 
     /// <summary>
-    /// Local mode: the scheduled task runs the server, from this app's own
+    /// The scheduled task runs the server, from this app's own
     /// todow.exe (a task left by another copy, say an older install, is
-    /// replaced). Remote mode: no local server, so no task. Runs at launch
-    /// and whenever the mode changes (here or with `todo config set mode`).
+    /// replaced). Runs at launch.
     /// </summary>
-    async Task MatchService(string mode)
+    async Task MatchService()
     {
-        serviceMode = mode;
+        serviceMatched = true;
         var s = Status!;
         try
         {
-            if (mode == "local")
+            var program = TodoCli.ServiceProgram;
+            if (program == null)
             {
-                var program = TodoCli.ServiceProgram;
-                if (program == null)
+                // A development build without todow.exe next to todo.exe.
+                UseFallback();
+            }
+            else if (!s.Managed || !SamePath(s.ServiceExe, program))
+            {
+                try
                 {
-                    // A development build without todow.exe next to todo.exe.
-                    UseFallback();
-                }
-                else if (!s.Managed || !SamePath(s.ServiceExe, program))
-                {
-                    try
-                    {
-                        await TodoCli.Run("server", "enable", "--exe", program);
-                        Fallback = false;
-                        StartupEntry.Remove();
-                    }
-                    catch (Exception e)
-                    {
-                        UseFallback();
-                        LastError = "Couldn't set up the server to start at log on, so it runs while this app is open: " + e.Message;
-                    }
-                }
-                else
-                {
+                    await TodoCli.Run("server", "enable", "--exe", program);
                     Fallback = false;
+                    StartupEntry.Remove();
+                }
+                catch (Exception e)
+                {
+                    UseFallback();
+                    LastError = "Couldn't set up the server to start at log on, so it runs while this app is open: " + e.Message;
                 }
             }
             else
             {
-                if (s.ServiceExe != null) await TodoCli.Run("server", "disable");
                 Fallback = false;
-                StartupEntry.Remove();
             }
         }
         catch (Exception e)
         {
-            LastError = $"Couldn't {(mode == "local" ? "start" : "stop")} the server task: {e.Message}";
+            LastError = "Couldn't start the server task: " + e.Message;
         }
         var error = LastError;
         try { Status = await TodoCli.Status(); } catch { }
         LastError = error;
-        if (mode == "local" && Status != null) await KeepServerCurrent(Status);
+        if (Status != null) await KeepServerCurrent(Status);
     }
 
     /// <summary>
@@ -377,26 +364,6 @@ public sealed class AppState : IListWork
             return a;
         }
         finally { SetBusy(false); }
-    }
-
-    /// <summary>Checks a shared server without saving anything. An empty
-    /// token uses the saved one.</summary>
-    public Task<DatabaseAnswer> TestShared(string url, string token) => Shared_(["config", "test", "--url", url], token);
-
-    /// <summary>`todo` checks the server before it saves anything. An empty
-    /// token keeps the saved one.</summary>
-    public Task<DatabaseAnswer> UseShared(string url, string token) =>
-        Switch(() => Shared_(["config", "set", "mode", "remote", "--url", url], token));
-
-    static async Task<DatabaseAnswer> Shared_(List<string> args, string token)
-    {
-        if (token.Length > 0) args.Add("--token-stdin");
-        try
-        {
-            await TodoCli.Run(args, token.Length > 0 ? token : null);
-            return new DatabaseAnswer(true);
-        }
-        catch (Exception e) { return DatabaseAnswer.Failed(e.Message); }
     }
 
     async Task<DatabaseAnswer> Switch(Func<Task<DatabaseAnswer>> work)

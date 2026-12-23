@@ -60,8 +60,8 @@ func supervise(ctx context.Context, log *slog.Logger) (bool, error) {
 			return true, nil
 		case err := <-done:
 			if err == nil {
-				// Shut down on request, port taken by another server, or
-				// remote mode: nothing to restart.
+				// Shut down on request, or port taken by another server:
+				// nothing to restart.
 				return true, nil
 			}
 			if time.Since(started) > time.Minute {

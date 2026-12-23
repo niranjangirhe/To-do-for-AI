@@ -172,8 +172,6 @@ struct InstallStatus: Decodable, Sendable {
     let version: String
     let schema: Int
     let dataFolder: String
-    let mode: String
-    let serverUrl: String
     let database: String?       // "local", or the online database's host
     let provider: String?       // "Neon", "Supabase"
     let onlineAddress: String?  // in use or used before; without the password
@@ -185,7 +183,7 @@ struct InstallStatus: Decodable, Sendable {
     let cli: String?
     let agents: [AgentStatus]
 
-    var place: ListPlace { ListPlace(mode: mode, database: database) }
+    var place: ListPlace { ListPlace(database: database) }
 }
 
 /// The answer of `todo config test|set database` and `todo copy`, with --json.

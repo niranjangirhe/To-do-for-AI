@@ -151,11 +151,9 @@ public sealed record InstallStatus(
     string Version,
     int Schema,
     string DataFolder,
-    string Mode,
     string? Database,
     string? Provider,
     string? OnlineAddress,
-    string ServerUrl,
     bool Running,
     string? ServerVersion,
     bool Managed,
@@ -165,9 +163,9 @@ public sealed record InstallStatus(
     string? Cli,
     List<AgentStatus>? Agents)
 {
-    public ListPlace Place => ListPlaces.From(Mode, Database);
+    public ListPlace Place => ListPlaces.From(Database);
 
-    public ListStatus List => new(Place, Running, ServerUrl, Database, Provider, OnlineAddress,
+    public ListStatus List => new(Place, Running, Database, Provider, OnlineAddress,
         string.IsNullOrEmpty(Problem) ? null : Problem, string.IsNullOrEmpty(ProblemDetail) ? null : ProblemDetail);
 }
 

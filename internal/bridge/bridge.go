@@ -1,10 +1,9 @@
 // Package bridge is `todo mcp`: an MCP server over stdio that an agent
-// starts itself, and that forwards every call to the current To-do for AI
-// server (the local one, or the remote URL, per config.toml).
+// starts itself, and that forwards every call to this computer's To-do for AI
+// server.
 //
 // This is the default way agents connect, because:
-//   - switching the app between local and remote never means editing agent configs;
-//   - in local mode it starts the server if it isn't running;
+//   - it starts the server if it isn't running;
 //   - the token comes from config.toml, so agents need no env vars or headers;
 //   - it tells the server which agent is calling (X-Todo-Agent).
 package bridge
@@ -39,8 +38,8 @@ type Options struct {
 	// Agent overrides the agent name sent to the server (default: the name
 	// the agent reports when it connects).
 	Agent string
-	// StartServer starts the local server in the background. Required for
-	// local mode; cmd/todo passes a function that runs `todo serve`.
+	// StartServer starts the server in the background; cmd/todo passes a
+	// function that runs `todo serve`.
 	StartServer func() error
 	// Service, if registered, runs the local server instead (the Mac app's
 	// launchd agent); the bridge then never starts or replaces one itself.
@@ -73,8 +72,8 @@ func Run(ctx context.Context, opt Options) error {
 	}
 
 	// Tool and prompt definitions: from the server when reachable (it may be
-	// a different version in remote mode), otherwise the built-in ones, so
-	// the agent always gets its tools even if the server is down right now.
+	// a different version), otherwise the built-in ones, so the agent always
+	// gets its tools even if the server is down right now.
 	defs, err := b.upstreamDefs(ctx)
 	if err != nil {
 		log.Warn("server not reachable at startup; using built-in tool definitions", "err", err)
@@ -166,12 +165,10 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 		return b.session, nil
 	}
 	base, token := b.cfg.Endpoint()
-	if b.cfg.Mode == config.ModeLocal {
-		if err := localserver.Ensure(ctx, localserver.Options{
-			BaseURL: base, Token: token, Version: b.opt.Version, Start: b.opt.StartServer, Service: b.opt.Service, Logger: b.log,
-		}); err != nil {
-			return nil, err
-		}
+	if err := localserver.Ensure(ctx, localserver.Options{
+		BaseURL: base, Token: token, Version: b.opt.Version, Start: b.opt.StartServer, Service: b.opt.Service, Logger: b.log,
+	}); err != nil {
+		return nil, err
 	}
 	if h, err := localserver.Probe(ctx, base); err == nil && h.Problem != "" {
 		return nil, fmt.Errorf("the To-do for AI server at %s is running but can't open the list: %s. Tell the user", base, h.Problem)
@@ -207,9 +204,6 @@ func (b *bridge) unreachable(base string, err error) error {
 	if msg := strings.ToLower(err.Error()); strings.Contains(msg, "401") || strings.Contains(msg, "unauthorized") {
 		return fmt.Errorf("the To-do for AI server at %s rejected the access token. Ask the user to check the token in the To-do for AI app", base)
 	}
-	if b.cfg.Mode == config.ModeRemote {
-		return fmt.Errorf("can't reach the To-do for AI server at %s (%v). Ask the user to check the server URL in the To-do for AI app, or their network", base, err)
-	}
 	return fmt.Errorf("can't reach the local To-do for AI server at %s (%v). Ask the user to open the To-do for AI app", base, err)
 }
 
@@ -220,7 +214,7 @@ func (b *bridge) noteAgent(ci *mcp.Implementation) {
 }
 
 // call runs fn against the server. If it fails because the connection broke
-// (server restarted, mode switched in the app), it reloads the config,
+// (server restarted, list switched in the app), it reloads the config,
 // reconnects once and retries.
 func call[T any](ctx context.Context, b *bridge, fn func(*mcp.ClientSession) (T, error)) (T, error) {
 	var zero T

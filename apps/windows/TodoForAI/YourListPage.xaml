@@ -159,24 +159,6 @@
                 </Border>
             </StackPanel>
 
-            <!-- Shared -->
-            <StackPanel Visibility="{Binding ShowsShared, Converter={StaticResource Show}}">
-                <TextBlock Text="The shared server" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
-                <Border Style="{StaticResource Group}">
-                    <StackPanel IsEnabled="{Binding CanChoose}">
-                        <TextBlock Text="Web address" Style="{StaticResource FieldLabel}" />
-                        <TextBox Style="{StaticResource Field}" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
-                                 local:Ui.Placeholder="https://todo.example.com" AutomationProperties.Name="Web address" />
-                        <TextBlock Text="Access token" Style="{StaticResource FieldLabel}" Margin="0,12,0,6" />
-                        <PasswordBox Style="{StaticResource SecretField}" local:Ui.Password="{Binding Token, Mode=TwoWay}"
-                                     local:Ui.Placeholder="{Binding TokenHint}" AutomationProperties.Name="Access token"
-                                     AutomationProperties.HelpText="{Binding TokenHint}" />
-                        <TextBlock Text="The server decides where this list is stored, so there is nothing else to choose."
-                                   Style="{StaticResource Secondary}" Margin="0,12,0,0" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-
             <!-- What is going on, and how it went -->
             <Border Style="{StaticResource Group}" Visibility="{Binding ShowsWorking, Converter={StaticResource Show}}">
                 <StackPanel>
@@ -205,12 +187,6 @@
                 <Button Style="{StaticResource StandardButton}" Content="Test connection" Click="Test_Click" IsEnabled="{Binding CanUseOnline}" />
                 <Button Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" Margin="8,0,0,0" IsEnabled="{Binding CanUseOnline}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,8"
-                        Visibility="{Binding ShowsShared, Converter={StaticResource Show}}">
-                <Button Style="{StaticResource StandardButton}" Content="Test connection" Click="Test_Click" IsEnabled="{Binding CanUseShared}" />
-                <Button Style="{StaticResource AccentButton}" Content="Use this list…" Click="Use_Click" Margin="8,0,0,0" IsEnabled="{Binding CanUseShared}" />
-            </StackPanel>
-
             <Expander Header="Advanced: copy to-dos from another list" DataContext="{Binding Copy}" d:DataContext="{d:DesignInstance core:CopyModel}"
                       IsExpanded="{Binding IsOpen, Mode=TwoWay}" HorizontalAlignment="Stretch" Expanded="Copy_Expanded">
                 <Expander.Style>

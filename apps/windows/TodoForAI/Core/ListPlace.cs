@@ -5,37 +5,34 @@ using System.Text.Json;
 
 namespace TodoForAI.Core;
 
-/// <summary>The three places a list can be (docs/DATABASE-SETTINGS-PLAN.md).</summary>
-public enum ListPlace { ThisPc, Online, Shared }
+/// <summary>The two places a list can be (docs/DATABASE-SETTINGS-PLAN.md).</summary>
+public enum ListPlace { ThisPc, Online }
 
 public static class ListPlaces
 {
-    public static readonly ListPlace[] All = [ListPlace.ThisPc, ListPlace.Online, ListPlace.Shared];
+    public static readonly ListPlace[] All = [ListPlace.ThisPc, ListPlace.Online];
 
-    /// <summary>`mode` and `database` as `todo status --json` gives them.</summary>
-    public static ListPlace From(string mode, string? database) =>
-        mode == "remote" ? ListPlace.Shared : database is null or "" or "local" ? ListPlace.ThisPc : ListPlace.Online;
+    /// <summary>`database` as `todo status --json` gives it.</summary>
+    public static ListPlace From(string? database) =>
+        database is null or "" or "local" ? ListPlace.ThisPc : ListPlace.Online;
 
     public static string Title(this ListPlace p) => p switch
     {
         ListPlace.ThisPc => "Only on this PC",
-        ListPlace.Online => "Online, for all your devices",
-        _ => "A list someone shares with you",
+        _ => "Online, for all your devices",
     };
 
     public static string Explanation(this ListPlace p) => p switch
     {
         ListPlace.ThisPc => "Your list stays on this computer. Nothing to set up.",
-        ListPlace.Online => "Your list is kept in an online database you own, so your other computers can use it too.",
-        _ => "Connect to a To-do for AI server that you or your team already runs.",
+        _ => "Your list is kept in an online database you own, so your other computers can use it too.",
     };
 
     /// <summary>Inside a sentence: "They are safe in the list on this PC".</summary>
     public static string Phrase(this ListPlace p) => p switch
     {
         ListPlace.ThisPc => "the list on this PC",
-        ListPlace.Online => "your online list",
-        _ => "the shared list",
+        _ => "your online list",
     };
 
     public static string PhraseStart(this ListPlace p) => char.ToUpperInvariant(p.Phrase()[0]) + p.Phrase()[1..];
@@ -45,7 +42,7 @@ public static class ListPlaces
 }
 
 /// <summary>What `todo status --json` says about where the list is.</summary>
-public sealed record ListStatus(ListPlace Place, bool Running, string ServerUrl, string? Database = null, string? Provider = null,
+public sealed record ListStatus(ListPlace Place, bool Running, string? Database = null, string? Provider = null,
     string? OnlineAddress = null, string? Problem = null, string? ProblemDetail = null)
 {
     public bool IsFine => Running && Problem == null;

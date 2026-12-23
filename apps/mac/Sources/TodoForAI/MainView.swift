@@ -19,10 +19,8 @@ struct MainView: View {
                             text: "Add one yourself, or tell an agent:\n“save this as a to-do for later.”") {
                     Button("New To-do") { Actions.newItem() }.prominentButton()
                 }
-            case _ where store.showsList:
-                split
             case .ready:
-                EmptyView()  // covered above
+                split
             case .stopped:
                 StateScreen(symbol: "wifi.slash", title: "The list is stopped",
                             text: "Agents can’t save or read to-dos until you start it again. Nothing was lost.") {
@@ -33,17 +31,9 @@ struct MainView: View {
                         Text(error).foregroundStyle(Theme.needs).multilineTextAlignment(.center).textSelection(.enabled)
                     }
                 }
-            case .unreachable:
-                StateScreen(symbol: "info.circle", title: "Can’t reach your shared list",
-                            text: "Check your internet connection, or the address in Settings. Nothing was lost.") {
-                    tryAgain
-                    connectionSettings
-                }
             case .signedOut:
                 StateScreen(symbol: "lock", title: "Can’t sign in to your list",
-                            text: state.isLocal
-                                ? "The server didn’t accept this app’s access token. Restart the server, then try again."
-                                : "The server didn’t accept the access token. Enter it again in Settings.") {
+                            text: "The server didn’t accept this app’s access token. Restart the server, then try again.") {
                     tryAgain
                     connectionSettings
                 }
@@ -56,9 +46,6 @@ struct MainView: View {
             }
         }
         .overlay(alignment: .bottom) { ToastView() }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.isOffline { OfflineBar(date: store.loadedAt) }
-        }
         .sheet(item: Bindable(Sheets.shared).main) { SheetContent(request: $0) }
         .tint(Theme.accent)
     }
@@ -118,12 +105,12 @@ struct ItemToolbar: ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Button { if let id { Actions.edit(id) } } label: { Label("Edit", systemImage: "pencil") }
                 .help("Edit (⌘E)")
-                .disabled(id == nil || store.isOffline)
+                .disabled(id == nil)
             Button { if let id { store.toggleDone(id) } } label: {
                 Label(isDone ? "Move Back to List" : "Mark as Done", systemImage: isDone ? "arrow.uturn.backward" : "checkmark")
             }
             .help(isDone ? "Move back to your list (⌘Return)" : "Mark as done (⌘Return)")
-            .disabled(id == nil || store.isOffline)
+            .disabled(id == nil)
             Menu {
                 if let id { ItemMenu(id: id, inDetail: true) }
             } label: {
@@ -140,31 +127,6 @@ struct ItemToolbar: ToolbarContent {
     private var isDone: Bool { id.flatMap { store.row($0) }?.group == .done }
 }
 
-/// Under the last copy of a shared list that can't be reached now.
-private struct OfflineBar: View {
-    let date: Date?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "info.circle").foregroundStyle(Theme.needs).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Can’t reach your shared list").fontWeight(.semibold)
-                Text("You’re seeing the last copy from \(date?.formatted(date: .omitted, time: .shortened) ?? "before"). Changes are off until it reconnects.")
-                    .foregroundStyle(Theme.secondary)
-            }
-            Spacer(minLength: 8)
-            Button("List Settings") { Windows.shared.showSettings(tab: .list) }
-                .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.link)
-            Button("Try Again") { ListStore.shared.retry() }.prominentButton()
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(Theme.askBackground)
-        .overlay(alignment: .top) { Divider() }
-        .accessibilityElement(children: .contain)
-    }
-}
-
 /// The commands for one to-do: a row's context menu and the toolbar's More.
 struct ItemMenu: View {
     let id: String
@@ -179,15 +141,12 @@ struct ItemMenu: View {
         Divider()
         if !inDetail {
             Button(store.row(id)?.group == .done ? "Move Back to List" : "Mark as Done") { store.toggleDone(id) }
-                .disabled(store.isOffline)
             Button("Edit…") { Actions.edit(id) }
-                .disabled(store.isOffline)
         }
         Button("Open in New Window") { Windows.shared.showItem(id) }
         Button("Open in Browser") { store.openInBrowser(item: id) }
         Divider()
         Button("Delete…", role: .destructive) { Actions.delete(id) }
-            .disabled(store.isOffline)
     }
 }
 

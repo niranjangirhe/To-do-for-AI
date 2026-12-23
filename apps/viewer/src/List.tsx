@@ -375,7 +375,7 @@ export function downWords(problem?: string) {
       }
     : {
         icon: 'info' as const,
-        title: 'Can’t reach your shared list',
+        title: 'Can’t reach your list',
         text: 'Changes can’t be saved until it reconnects. It keeps trying by itself.',
       }
 }

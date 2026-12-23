@@ -47,6 +47,19 @@ jobs:
       - run: go test -race ./...
       - run: go build ./cmd/todo
 
+  mac-app:
+    runs-on: macos-26   # Liquid Glass needs the macOS 26 SDK
+    steps:
+      - uses: actions/checkout@v5
+      # The newest stable Xcode, as in release.yml.
+      - name: Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -n 1)"
+          sudo xcode-select -s "$xcode"
+          swift --version
+      - run: swift build --package-path apps/mac
+      - run: scripts/test-mac-app.sh
+
   web:
     runs-on: ubuntu-latest
     defaults:

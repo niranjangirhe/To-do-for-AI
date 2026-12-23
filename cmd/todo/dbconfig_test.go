@@ -45,7 +45,7 @@ func newProgram(t *testing.T) *program {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
-	if err := (&config.Config{Mode: config.ModeLocal, Port: port, Token: config.NewToken(), UserName: "tester"}).Save(p.home); err != nil {
+	if err := (&config.Config{Port: port, Token: config.NewToken(), UserName: "tester"}).Save(p.home); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { p.run("", "server", "stop") })
