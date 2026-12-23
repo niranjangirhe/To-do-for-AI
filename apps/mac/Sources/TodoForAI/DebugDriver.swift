@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import TodoCore
 
 /// Debug builds only, and only for a side-by-side copy: drives the app and
 /// takes pictures of its own windows without the Accessibility and Screen
@@ -8,7 +9,7 @@ import AppKit
 ///
 ///     windows                      lists the windows, by number
 ///     shot <window> <file.png>     a picture of one of the app's own windows, by
-///                                  number or title; never of anything else on screen
+///                                  number, title or key|list|sheet|panel|popup; never of anything else on screen
 ///     activate                     brings the app to the front
 ///     click <window> <x> <y> [n]   n clicks, from the content's top left
 ///     move | rclick <window> <x> <y>
@@ -18,6 +19,7 @@ import AppKit
 ///     menu <Menu>/<Item>           performs it if enabled
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
+///     filter group <needs|running|ready|done|->   filter project <id|none|->
 ///     panel | quickadd | reply <id> <text>
 @MainActor
 final class DebugDriver {
@@ -50,6 +52,7 @@ final class DebugDriver {
         if name == "list" { return Windows.shared.list }
         if name == "sheet" { return NSApp.windows.first { $0.isSheet && $0.isVisible } }
         if name == "panel" { return NSApp.windows.first { $0 is NSPanel && $0.styleMask.contains(.nonactivatingPanel) && $0.isVisible } }
+        if name == "popup" { return NSApp.windows.first { $0.isVisible && $0.level == .popUpMenu } }
         if let n = Int(name) { return NSApp.window(withWindowNumber: n) }
         return NSApp.windows.first { $0.isVisible && $0.title.replacingOccurrences(of: " ", with: "_").hasPrefix(name) }
     }
@@ -130,6 +133,12 @@ final class DebugDriver {
                 }.joined(separator: ", ")
             }
             return titles(StatusMenu.build(full: true))
+        case "filter":  // group <needs|running|ready|done|-> | project <id|none|->
+            let s = ListStore.shared
+            if a[1] == "group" { s.filter.group = ItemGroup(rawValue: a[2]) }
+            else { s.filter.project = a[2] == "-" ? .all : a[2] == "none" ? .noProject : .project(id: a[2]) }
+            try? await Task.sleep(for: .milliseconds(800))
+            return "ok"
         case "sheet": Actions.newItem(); return "ok"
         case "menu":
             let path = line.dropFirst(5).components(separatedBy: "/")
@@ -152,7 +161,7 @@ final class DebugDriver {
         case "reply": return "\(await ListStore.shared.answer(a[1], a[2...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
-            return "phase=\(s.phase) scope=\(s.scope) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
+            return "phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
         default: return "unknown command"
         }
     }

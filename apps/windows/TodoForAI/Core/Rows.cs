@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace TodoForAI.Core;
@@ -6,7 +7,7 @@ namespace TodoForAI.Core;
 public enum Icon
 {
     None, Overview, Ask, Running, Ready, Done, Folder, Settings, Search, Plus, Copy, Check, Edit, More,
-    Menu, Back, Close, Minimize, Maximize, Restore, Info, Alert, Offline, Trash, Browser,
+    Menu, Back, Close, Minimize, Maximize, Restore, Down, Info, Alert, Offline, Trash, Browser,
 }
 
 public enum NavKind { View, Project, NoProject, Separator }
@@ -18,6 +19,9 @@ public sealed class NavEntry : Observable
     public Group? Group { get; init; }
     public string? ProjectId { get; init; }
     public Icon Icon { get; init; }
+    /// <summary>A project rather than a status: the filter then offers
+    /// statuses.</summary>
+    public bool IsProject => Kind is NavKind.Project or NavKind.NoProject;
     public bool IsSeparator => Kind == NavKind.Separator;
     /// <summary>For the icon's colour: "NeedsYou", "Running", … or "".</summary>
     public string Tone => Group?.ToString() ?? "";
@@ -40,6 +44,9 @@ public sealed class NavEntry : Observable
     /// <summary>What a screen reader and type-to-select use.</summary>
     public override string ToString() => ReadAs;
 }
+
+/// <summary>One line of the menu above the list.</summary>
+public sealed record FilterChoice(string Label, bool Chosen, Action Choose);
 
 /// <summary>One line of the list: a group's heading, or a to-do.</summary>
 public abstract class ListEntry : Observable

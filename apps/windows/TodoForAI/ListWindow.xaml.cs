@@ -421,6 +421,21 @@ public partial class ListWindow : Window
         menu.IsOpen = true;
     }
 
+    void Filter_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = FilterButton, Placement = PlacementMode.Bottom, MaxHeight = 480 };
+        foreach (var choice in main.FilterChoices())
+        {
+            // A TextBlock: in a plain header "_" would mark an access key.
+            var item = new MenuItem { Header = new TextBlock { Text = choice.Label }, IsCheckable = true, IsChecked = choice.Chosen };
+            item.Click += (_, _) => { choice.Choose(); Later(FocusList); };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    void ClearFilter_Click(object sender, RoutedEventArgs e) { main.ClearFilter(); Later(FocusList); }
+
     void Menu_Click(object sender, RoutedEventArgs e) => main.NavOpen = !main.NavOpen;
     void NavScrim_Click(object sender, MouseButtonEventArgs e) => main.NavOpen = false;
     void Back_Click(object sender, RoutedEventArgs e) => main.DetailOpen = false;

@@ -155,7 +155,7 @@ struct NewItemView: View {
         .frame(width: 440)
         .onAppear {
             titleFocused = true
-            if case .project(let id, _) = store.scope, store.newDraft == NewDraft() { store.newDraft.projectID = id }
+            if case .project(let id) = store.shownProject, store.newDraft == NewDraft() { store.newDraft.projectID = id }
             details = !store.newDraft.summary.isEmpty || !store.newDraft.projectID.isEmpty || store.newDraft.priority != "normal"
         }
     }

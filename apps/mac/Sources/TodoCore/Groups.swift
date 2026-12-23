@@ -61,6 +61,58 @@ public enum ListScope: Hashable, Sendable {
         case .noProject: "No project"
         }
     }
+
+    /// A project rather than a status: the filter then offers statuses.
+    public var isProject: Bool {
+        switch self {
+        case .project, .noProject: true
+        case .overview, .group: false
+        }
+    }
+}
+
+public enum ProjectFilter: Hashable, Sendable {
+    case all
+    case project(id: String)
+    case noProject
+}
+
+/// The filter above the list. The sidebar picks a status or a project; this
+/// narrows it down by the other one.
+public struct ListFilter: Hashable, Sendable {
+    /// In a project; nil is everything open.
+    public var group: ItemGroup?
+    /// In Overview and the statuses.
+    public var project = ProjectFilter.all
+
+    public init(group: ItemGroup? = nil, project: ProjectFilter = .all) {
+        self.group = group
+        self.project = project
+    }
+
+    /// The status on screen; nil is everything open.
+    public func group(in scope: ListScope) -> ItemGroup? {
+        switch scope {
+        case .overview: nil
+        case .group(let g): g
+        case .project, .noProject: group
+        }
+    }
+
+    /// The project on screen.
+    public func project(in scope: ListScope) -> ProjectFilter {
+        switch scope {
+        case .overview, .group: project
+        case .project(let id, _): .project(id: id)
+        case .noProject: .noProject
+        }
+    }
+
+    /// From one project to the next the status stays, and the other way
+    /// round. Between the two kinds of view it starts over.
+    public func moving(from old: ListScope, to new: ListScope) -> ListFilter {
+        old.isProject == new.isProject ? self : ListFilter()
+    }
 }
 
 // MARK: Last step and question

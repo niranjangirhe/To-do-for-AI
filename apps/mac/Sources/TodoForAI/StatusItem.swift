@@ -300,7 +300,7 @@ private struct MenuPanel: View {
             if items.count > Self.most {
                 Button("\(items.count - Self.most) more") {
                     StatusItem.shared.close()
-                    ListStore.shared.scope = .group(g)
+                    ListStore.shared.showAll(.group(g))
                     Windows.shared.showList()
                 }
                 .buttonStyle(.plain)

@@ -36,12 +36,25 @@ struct ListPane: View {
                 if store.searching || !store.isLoaded {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(store.isSearching ? "Nothing found for “\(store.query)”." : "Nothing here right now.")
-                        .foregroundStyle(Theme.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(30)
+                    VStack(spacing: 10) {
+                        Text(store.isSearching ? "Nothing found for “\(store.query)”."
+                             : store.isFiltered ? "Nothing here matches the filter." : "Nothing here right now.")
+                            .foregroundStyle(Theme.secondary)
+                            .multilineTextAlignment(.center)
+                        if store.isFiltered, !store.isSearching {
+                            Button("Clear Filter") { store.filter = ListFilter() }
+                                .buttonStyle(.plain)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Theme.link)
+                        }
+                    }
+                    .padding(30)
                 }
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // A search looks through everything.
+            if !store.isSearching, store.scope.isProject || !store.projects.isEmpty { FilterBar() }
         }
         .background(Theme.listBackground)
         .navigationTitle(store.isSearching ? "Search" : store.scope.title)
@@ -53,6 +66,85 @@ struct ListPane: View {
             }
         }
     }
+}
+
+/// Narrows the view down by what the sidebar didn't pick: a status view by
+/// project, a project by status.
+private struct FilterBar: View {
+    @Bindable private var store = ListStore.shared
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu {
+                if store.scope.isProject { statuses } else { projects }
+            } label: {
+                HStack(spacing: 5) {
+                    Text("\(kind): \(chosen)").lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                }
+                .font(.callout.weight(.medium))
+                .foregroundStyle(store.isFiltered ? Theme.link : Theme.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(store.isFiltered ? Theme.accent.opacity(0.14) : Theme.hairline, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Filter by \(kind.lowercased())")
+            .accessibilityValue(chosen)
+            .help("Filter by \(kind.lowercased())")
+            if store.isFiltered {
+                Button { store.filter = ListFilter() } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear filter")
+                .help("Clear filter")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(Theme.listBackground)
+    }
+
+    private var kind: String { store.scope.isProject ? "Status" : "Project" }
+
+    private var chosen: String {
+        if store.scope.isProject { return store.filter.group?.title ?? "All open" }
+        return switch store.filter.project {
+        case .all: "All"
+        case .noProject: "No project"
+        case .project(let id): store.projects.first { $0.id == id }?.name ?? ""
+        }
+    }
+
+    private var statuses: some View {
+        Picker("Status", selection: $store.filter.group) {
+            Text(label("All open", store.count(in: nil))).tag(ItemGroup?.none)
+            ForEach(ItemGroup.allCases, id: \.self) { g in
+                Text(label(g.title, store.count(in: g))).tag(ItemGroup?.some(g))
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    private var projects: some View {
+        Picker("Project", selection: $store.filter.project) {
+            Text(label("All projects", store.count(in: .all))).tag(ProjectFilter.all)
+            ForEach(store.projects) { p in
+                Text(label(p.name, store.count(in: .project(id: p.id)))).tag(ProjectFilter.project(id: p.id))
+            }
+            Text(label("No project", store.count(in: .noProject))).tag(ProjectFilter.noProject)
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+    }
+
+    private func label(_ name: String, _ count: Int?) -> String { count.map { "\(name) (\($0))" } ?? name }
 }
 
 /// The selected row is the app's green while its window is in front, whether

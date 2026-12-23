@@ -34,6 +34,23 @@ private func item(_ status: String, _ progress: [ProgressEntry], for who: String
         #expect(g.map(\.group) == [.needs, .ready])
         #expect(g[1].items.map(\.id) == ["0", "2"])
     }
+
+    @Test func filterAddsWhatTheSidebarDidNotPick() {
+        let a = ListScope.project(id: "pr_a", name: "A"), b = ListScope.project(id: "pr_b", name: "B")
+        let byProject = ListFilter(project: .project(id: "pr_a"))
+        #expect(byProject.group(in: .group(.needs)) == .needs)
+        #expect(byProject.project(in: .group(.needs)) == .project(id: "pr_a"))
+        #expect(byProject.group(in: .overview) == nil)
+        let byStatus = ListFilter(group: .done)
+        #expect(byStatus.group(in: a) == .done)
+        #expect(byStatus.project(in: a) == .project(id: "pr_a"))
+        #expect(byStatus.project(in: .noProject) == .noProject)
+        // Kept between views of one kind, gone between the two.
+        #expect(byStatus.moving(from: a, to: b) == byStatus)
+        #expect(byProject.moving(from: .overview, to: .group(.done)) == byProject)
+        #expect(byProject.moving(from: .group(.needs), to: b) == ListFilter())
+        #expect(byStatus.moving(from: .noProject, to: .overview) == ListFilter())
+    }
 }
 
 @Suite struct Questions {

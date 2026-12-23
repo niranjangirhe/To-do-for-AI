@@ -30,6 +30,7 @@ final class ListStore {
     private var openIDs: [String] = []
     private var doneIDs: [String]?
     private var projectIDs: [String: [String]] = [:]
+    private var projectDoneIDs: [String: [String]] = [:]
     private var resultIDs: [String]?
     private var details: [String: Item] = [:]
     /// Items that need the person or are running, with their progress.
@@ -43,10 +44,13 @@ final class ListStore {
         didSet {
             guard scope != oldValue else { return }
             if !query.isEmpty { query = "" }
-            justChanged = nil
-            fixSelection()
-            refresh()
+            filter = filter.moving(from: oldValue, to: scope)
+            viewChanged()
         }
+    }
+    /// The filter above the list.
+    var filter = ListFilter() {
+        didSet { if filter != oldValue { viewChanged() } }
     }
     var selection: String? {
         didSet { if let selection, selection != oldValue { load(selection) } }
@@ -113,29 +117,73 @@ final class ListStore {
         (group == .done ? doneIDs ?? [] : openIDs).compactMap(row).filter { $0.group == group }
     }
 
+    /// The status and the project on screen, from the sidebar and the filter.
+    var shownGroup: ItemGroup? { filter.group(in: scope) }
+    var shownProject: ProjectFilter { filter.project(in: scope) }
+    var isFiltered: Bool { filter != ListFilter() }
+
+    /// The rows of a project; of all of them without one.
+    private func rows(in project: ProjectFilter, done: Bool) -> [ItemSummary] {
+        switch project {
+        case .all: (done ? doneIDs ?? [] : openIDs).compactMap(row)
+        case .noProject: (done ? doneIDs ?? [] : openIDs).compactMap(row).filter { ($0.project ?? "").isEmpty }
+        case .project(let id): ((done ? projectDoneIDs : projectIDs)[id] ?? []).compactMap(row)
+        }
+    }
+
+    /// How many to-dos choosing this status in the filter would show. Not
+    /// for Done, which is only fetched when it is on screen.
+    func count(in group: ItemGroup?) -> Int? {
+        guard group != .done else { return nil }
+        if case .project(let id) = shownProject, projectIDs[id] == nil { return nil }
+        return rows(in: shownProject, done: false).filter { group == nil ? $0.group != .done : $0.group == group }.count
+    }
+
+    /// The same for a project. Rows only have their project's name, so there
+    /// is no count when two projects share it.
+    func count(in project: ProjectFilter) -> Int? {
+        guard shownGroup != .done else { return nil }
+        var name: String?
+        if case .project(let id) = project {
+            name = projects.first { $0.id == id }?.name
+            guard projects.filter({ $0.name == name }).count == 1 else { return nil }
+        }
+        return openIDs.compactMap(row).filter { r in
+            guard shownGroup == nil ? r.group != .done : r.group == shownGroup else { return false }
+            return project == .all || (r.project ?? "") == (name ?? "")
+        }.count
+    }
+
+    /// A view with nothing filtered out, for commands from elsewhere.
+    func showAll(_ scope: ListScope) {
+        query = ""
+        self.scope = scope
+        filter = ListFilter()
+    }
+
+    private func viewChanged() {
+        justChanged = nil
+        fixSelection()
+        refresh()
+    }
+
     var isSearching: Bool { !trimmedQuery.isEmpty }
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The groups on screen for the chosen view, or for the search.
     var visible: [GroupedItems] {
         if isSearching { return GroupedItems.split((resultIDs ?? []).compactMap(row)) }
-        return switch scope {
-        case .overview: GroupedItems.split(openIDs.compactMap(row).filter { $0.group != .done })
-        case .group(let g): GroupedItems.split(items(in: g))
-        case .project(let id, _): GroupedItems.split((projectIDs[id] ?? []).compactMap(row).filter { $0.group != .done })
-        case .noProject: GroupedItems.split(openIDs.compactMap(row).filter { $0.group != .done && ($0.project ?? "").isEmpty })
-        }
+        let group = shownGroup
+        return GroupedItems.split(rows(in: shownProject, done: group == .done)
+            .filter { group == nil ? $0.group != .done : $0.group == group })
     }
-
 
     /// False until the chosen view has been fetched once.
     var isLoaded: Bool {
         if isSearching { return resultIDs != nil }
-        return switch scope {
-        case .group(.done): doneIDs != nil
-        case .project(let id, _): projectIDs[id] != nil
-        default: true
-        }
+        let done = shownGroup == .done
+        if case .project(let id) = shownProject { return (done ? projectDoneIDs : projectIDs)[id] != nil }
+        return !done || doneIDs != nil
     }
 
     /// Nothing open and nothing done: the first-use screen.
@@ -188,10 +236,11 @@ final class ListStore {
         disconnect()
         if !sameList {
             // Another list: nothing here belongs to it.
-            rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; resultIDs = nil
+            rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; projectDoneIDs = [:]; resultIDs = nil
             details = [:]; live = [:]; projects = []; me = ""
             selection = nil
             scope = .overview
+            filter = ListFilter()
             undoManager.removeAllActions()
             needsYou.reset()
         }
@@ -278,18 +327,22 @@ final class ListStore {
     private func fetch() async {
         guard let api else { return }
         let atSaves = saves
-        let scope = scope, search = isSearching ? trimmedQuery : nil
+        let project = shownProject, wantsDone = shownGroup == .done, search = isSearching ? trimmedQuery : nil
         do {
             async let open = api.list()
             async let projects = api.projects()
             async let me = api.me()
             var inProject: (String, [ItemSummary])?
-            if case .project(let id, _) = scope { inProject = (id, try await api.list(projectID: id)) }
+            var doneInProject: [ItemSummary]?
+            if case .project(let id) = project {
+                inProject = (id, try await api.list(projectID: id))
+                if wantsDone { doneInProject = try await api.list(statuses: ItemGroup.done.statuses, projectID: id) }
+            }
             let results: [ItemSummary]? = if let search { try await self.search(search, api) } else { nil }
             let (o, p, m) = try await (open, projects, me)
             // Finished items pile up, so they are fetched only for their own
             // view, or to tell an empty list from a finished one.
-            let d: [ItemSummary]? = scope == .group(.done) || o.isEmpty ? try await api.list(statuses: ItemGroup.done.statuses) : nil
+            let d: [ItemSummary]? = (wantsDone && inProject == nil) || o.isEmpty ? try await api.list(statuses: ItemGroup.done.statuses) : nil
             guard !Task.isCancelled else { return }
             guard atSaves == saves else { refreshAgain = true; return }
 
@@ -302,7 +355,7 @@ final class ListStore {
             guard atSaves == saves else { refreshAgain = true; return }
 
             var newRows: [String: ItemSummary] = [:]
-            for r in o + (d ?? []) + (inProject?.1 ?? []) + (results ?? []) { newRows[r.id] = r }
+            for r in o + (d ?? []) + (inProject?.1 ?? []) + (doneInProject ?? []) + (results ?? []) { newRows[r.id] = r }
             // Keep rows this fetch wasn't about.
             let kept = Set((d == nil ? doneIDs ?? [] : []) + watched.keys + [selection].compactMap { $0 })
             for id in kept where newRows[id] == nil { newRows[id] = rows[id] }
@@ -318,12 +371,14 @@ final class ListStore {
             self.projects = p.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             self.me = m.name
             if let inProject { projectIDs = [inProject.0: inProject.1.map(\.id)] }
+            projectDoneIDs = if let inProject, let doneInProject { [inProject.0: doneInProject.map(\.id)] } else { [:] }
             if let results, search == trimmedQuery { resultIDs = results.map(\.id); searching = false }
             live = progress
             changeCount += 1
             failures = 0
             phase = .ready
             if case .project(let id, _) = self.scope, !p.contains(where: { $0.id == id }) { self.scope = .overview }
+            if case .project(let id) = filter.project, !p.contains(where: { $0.id == id }) { filter.project = .all }
             fixSelection()
             notifyAboutNew()
         } catch is CancellationError {
@@ -599,8 +654,7 @@ final class ListStore {
 
     /// After New To-do: show it, wherever the list was.
     func reveal(_ id: String) {
-        query = ""
-        if case .project(let p, _) = scope, details[id]?.project?.id == p {} else { scope = .overview }
+        if case .project(let p, _) = scope, details[id]?.project?.id == p { showAll(scope) } else { showAll(.overview) }
         justChanged = id
         selection = id
     }

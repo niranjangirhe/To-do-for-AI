@@ -41,6 +41,7 @@ Everyone gets the same screen, so the Simple / Advanced switch goes away. IDs an
 ## Behaviour
 
 - **Order:** Needs you, Running, Ready to start. Done is its own view.
+- **Filter (Mac and Windows):** the sidebar picks a status or a project, and a button above the list narrows that down by the other one: `Project: All` in Overview and the statuses, `Status: All open` in a project, where it also offers Done. The menu says how many to-dos each choice has, except for Done. The filter stays while moving from one status to another or from one project to another, and starts over between the two. Searching ignores it. A new to-do starts in the project on screen.
 - **Copied prompt:** `Start the to-do td_xxxxxx`, with a confirmation. If the browser refuses clipboard access, show the text selected so it can be copied by hand.
 - **Done:** happens at once, with Undo for 6 seconds. Deleting asks first.
 - **Answering an agent:** a blocked to-do is one that needs you. The answer is saved as a progress step and the to-do becomes open again. The app can't wake an agent, so it offers the prompt to copy.
@@ -69,7 +70,7 @@ Worth adding later: a dedicated way for agents to ask a question, and `for` and 
 
 One independent to-do per platform: `td_2c88hf` (Mac), `td_zsezjz` (Windows), `td_h9ehqa` (web).
 
-Left for later: selecting several to-dos, saved views, sorting and tag filters, starting an agent from the app.
+Left for later: selecting several to-dos, saved views, sorting, tag filters, starting an agent from the app.
 
 Not drawn yet: Settings (`td_dwx17n`), loading, the edit form, and the empty and offline states on Windows and web.
 

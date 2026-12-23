@@ -25,6 +25,7 @@ public static class IconPaths
         Icon.Minimize => "M5 12 H19",
         Icon.Maximize => "M6 6 H18 V18 H6 Z",
         Icon.Restore => "M5 9 H15 V19 H5 Z M9 9 V5 H19 V15 H15",
+        Icon.Down => "M6 9 L12 15 L18 9",
         Icon.Info => "M12 3 A9 9 0 1 0 12 21 A9 9 0 0 0 12 3 M12 11 V16 M12 8 H12.01",
         Icon.Alert => "M12 4 L21 19.5 H3 Z M12 10 V14 M12 16.8 H12.01",
         Icon.Offline => "M4 4 L20 20 M6 11.5 A9 9 0 0 1 10 9.4 M14.5 9.6 A9 9 0 0 1 18 11.5 M9 15 A4.5 4.5 0 0 1 12.5 13.8 M12 18.5 H12.01",

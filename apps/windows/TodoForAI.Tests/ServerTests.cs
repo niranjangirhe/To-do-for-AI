@@ -274,6 +274,7 @@ static class ServerTests
             Check(m.Entries.OfType<ItemRow>().All(r => store.Find(r.Id)!.Project == null));
             m.CurrentNav = m.Nav.First(n => n.Kind == NavKind.Project);
             Check(Row(editId) == null && m.Entries.Count > 0);
+            await Filter(m, store);
             m.SearchText = "Edited";
             Same(m.ViewTitle, "Search results");
             await Until(() => Row(editId) != null);
@@ -329,6 +330,56 @@ static class ServerTests
     }
 
     /// <summary>More than one page, and a burst of changes.</summary>
+    /// <summary>A status within a project, and a project within a status.</summary>
+    static async Task Filter(MainModel m, TodoStore store)
+    {
+        void Choose(string label) => m.FilterChoices().First(c => c.Label == label || c.Label.StartsWith(label + " (")).Choose();
+        List<ItemRow> Rows() => m.Entries.OfType<ItemRow>().ToList();
+        var project = m.CurrentNav;
+        var all = Rows().Count;
+        Check(m.ShowsFilter && !m.IsFiltered);
+        Same(m.FilterLabel, "Status: All open");
+        Same((m.FilterChoices()[0].Label, m.FilterChoices()[0].Chosen), ($"All open ({all})", true));
+        Same(m.FilterChoices().Count, 5);
+
+        Choose("Ready to start");
+        Same(m.FilterLabel, "Status: Ready to start");
+        Check(m.IsFiltered && Rows().Count > 0 && Rows().Count < all && Rows().All(r => r.Group == Group.Ready));
+        Same(m.FilterChoices().Single(c => c.Chosen).Label, $"Ready to start ({Rows().Count})");
+        Choose("Done");
+        await Until(() => Rows().Count > 0);
+        Check(Rows().All(r => r.IsDone && store.Find(r.Id)!.Project == project.Label));
+
+        // The next project keeps the status; a status view starts over.
+        m.CurrentNav = m.Nav.First(n => n.Kind == NavKind.NoProject);
+        Same(m.FilterLabel, "Status: Done");
+        m.CurrentNav = m.Nav.First(n => n.Group == Group.Ready);
+        Same(m.FilterLabel, "Project: All");
+        Check(!m.IsFiltered);
+        var ready = Rows().Count;
+        Choose(project.Label);
+        Same(m.FilterLabel, "Project: " + project.Label);
+        Check(Rows().Count > 0 && Rows().Count < ready && Rows().All(r => r.Group == Group.Ready && store.Find(r.Id)!.Project == project.Label));
+        m.NewItem();
+        Same(((FormModel)m.Dialog!).Project?.Id, project.ProjectId);
+        m.CloseDialog();
+        m.CurrentNav = m.Nav.First(n => n.Group == Group.NeedsYou);
+        Same(m.FilterLabel, "Project: " + project.Label);
+        Choose("No project");
+        Check(Rows().All(r => store.Find(r.Id)!.Project == null));
+        if (Rows().Count == 0) Same(m.EmptyText, "Nothing here matches the filter.");
+
+        // Opening a to-do the filter hides shows it; the tray clears it too.
+        var hidden = store.OpenItems.First(i => i.Project != null).Id;
+        m.OpenItem(hidden);
+        Check(!m.IsFiltered && Rows().Any(r => r.Id == hidden));
+        Choose("No project");
+        m.GoTo(null);
+        Check(!m.IsFiltered);
+        m.CurrentNav = project;
+        Same(Rows().Count, all);
+    }
+
     static async Task Paging()
     {
         var ids = (await Task.WhenAll(Enumerable.Range(0, 120).Select(i => AgentItem("Page test " + i, null)))).ToList();

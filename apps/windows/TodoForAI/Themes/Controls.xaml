@@ -154,6 +154,13 @@
         <Setter Property="Padding" Value="11,0" />
     </Style>
 
+    <!-- The filter above the list; tinted while it leaves something out. -->
+    <Style x:Key="FilterButton" TargetType="Button" BasedOn="{StaticResource StandardButton}">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+
     <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource CommandButton}">
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
     </Style>

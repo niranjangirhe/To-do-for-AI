@@ -449,7 +449,37 @@
                         <Border x:Name="ListPane" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0"
                                 Visibility="{Binding ShowsList, Converter={StaticResource Show}}">
                             <Grid>
-                                <ListBox x:Name="Rows" Style="{StaticResource PlainList}" Padding="8,0,8,12"
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <!-- A status view is filtered by project, a project by status. -->
+                                <DockPanel Margin="20,10,16,2" LastChildFill="False"
+                                           Visibility="{Binding ShowsFilter, Converter={StaticResource Show}}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource BaseButton}" Width="30" Height="30" Padding="0"
+                                            Visibility="{Binding IsFiltered, Converter={StaticResource Show}}" Click="ClearFilter_Click"
+                                            AutomationProperties.Name="Clear the filter" ToolTip="Clear the filter">
+                                        <local:Glyph Kind="Close" IconSize="13" />
+                                    </Button>
+                                    <Button x:Name="FilterButton" DockPanel.Dock="Left" Click="Filter_Click"
+                                            AutomationProperties.Name="{Binding FilterLabel}" ToolTip="{Binding FilterLabel}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource FilterButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFiltered}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <DockPanel>
+                                            <local:Glyph DockPanel.Dock="Right" Kind="Down" IconSize="12" Margin="7,1,0,0" />
+                                            <TextBlock Text="{Binding FilterLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                </DockPanel>
+                                <ListBox x:Name="Rows" Grid.Row="1" Style="{StaticResource PlainList}" Padding="8,0,8,12"
                                          ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                                          ItemContainerStyle="{StaticResource EntryRow}" SelectionChanged="Rows_SelectionChanged"
                                          AutomationProperties.Name="To-dos"
@@ -468,7 +498,7 @@
                                         </ContextMenu>
                                     </ListBox.ContextMenu>
                                 </ListBox>
-                                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Secondary}" TextAlignment="Center"
+                                <TextBlock Grid.Row="1" Text="{Binding EmptyText}" Style="{StaticResource Secondary}" TextAlignment="Center"
                                            Margin="24,40" VerticalAlignment="Top" IsHitTestVisible="False"
                                            Visibility="{Binding HasEmptyText, Converter={StaticResource Show}}" />
                             </Grid>

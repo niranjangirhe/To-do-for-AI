@@ -86,17 +86,87 @@ public sealed class MainModel : Observable
             if (value == null || value.IsSeparator) return;
             var searching = IsSearching;
             if (searching) SearchText = "";
+            var kept = current.IsProject == value.IsProject;
             if (!Set(ref current, value) && !searching) return;
-            DetailOpen = false;
-            _ = store.ShowDone(value.Group == Group.Done);
-            Update();
-            SelectFirst();
+            // From one project to the next the status stays, and the other
+            // way round. Between the two kinds of view it starts over.
+            if (!kept) (statusFilter, projectFilter) = (null, null);
+            ShowView();
         }
+    }
+
+    void ShowView()
+    {
+        DetailOpen = false;
+        _ = store.ShowDone(ShownGroup == Group.Done);
+        Update();
+        SelectFirst();
     }
 
     public string ViewTitle => IsSearching ? "Search results" : current.Label;
 
-    public void GoTo(Group? group) => CurrentNav = Nav.First(n => n.Kind == NavKind.View && n.Group == group);
+    /// <summary>A view with nothing filtered out.</summary>
+    public void GoTo(Group? group)
+    {
+        ClearFilter();
+        CurrentNav = Nav.First(n => n.Kind == NavKind.View && n.Group == group);
+    }
+
+    // The filter above the list. The navigation pane picks a status or a
+    // project; the filter narrows it down by the other one.
+
+    /// <summary>In a project; null is everything open.</summary>
+    Group? statusFilter;
+    /// <summary>In Overview and the statuses: an entry of the navigation
+    /// pane, "No project" included; null is every project.</summary>
+    NavEntry? projectFilter;
+
+    /// <summary>The status on screen; null is everything open.</summary>
+    Group? ShownGroup => current.IsProject ? statusFilter : current.Group;
+    NavEntry? ShownProject => current.IsProject ? current : projectFilter;
+
+    public bool IsFiltered => statusFilter != null || projectFilter != null;
+    /// <summary>A search looks through everything.</summary>
+    public bool ShowsFilter => !IsSearching && (current.IsProject || store.Projects.Count > 0);
+    public string FilterLabel => current.IsProject
+        ? "Status: " + (statusFilter is { } g ? Wording.GroupName(g) : "All open")
+        : "Project: " + (projectFilter?.Label ?? "All");
+
+    /// <summary>What the filter's menu offers, with how many to-dos each
+    /// would show. Done has no number: it is only loaded when shown.</summary>
+    public IReadOnlyList<FilterChoice> FilterChoices()
+    {
+        var open = store.OpenItems;
+        var list = new List<FilterChoice>();
+        if (current.IsProject)
+        {
+            var here = open.Where(i => IsIn(i, current)).ToList();
+            list.Add(new($"All open ({here.Count})", statusFilter == null, () => SetFilter(null, null)));
+            foreach (var g in Enum.GetValues<Group>())
+                list.Add(new(Wording.GroupName(g) + (g == Group.Done ? "" : $" ({here.Count(i => Wording.GroupOf(store.StatusOf(i)) == g)})"),
+                    statusFilter == g, () => SetFilter(g, null)));
+            return list;
+        }
+        var done = ShownGroup == Group.Done;
+        var shown = open.Where(i => ShownGroup is not { } g || Wording.GroupOf(store.StatusOf(i)) == g).ToList();
+        string Count(int n) => done ? "" : $" ({n})";
+        list.Add(new("All projects" + Count(shown.Count), projectFilter == null, () => SetFilter(null, null)));
+        foreach (var p in Nav.Where(n => n.IsProject))
+            list.Add(new(p.Label + Count(shown.Count(i => IsIn(i, p))), projectFilter == p, () => SetFilter(null, p)));
+        return list;
+    }
+
+    static bool IsIn(ItemSummary i, NavEntry project) =>
+        project.Kind == NavKind.NoProject ? i.Project == null : i.Project == project.Label;
+
+    void SetFilter(Group? status, NavEntry? project)
+    {
+        if ((status, project) == (statusFilter, projectFilter)) return;
+        (statusFilter, projectFilter) = (status, project);
+        ShowView();
+    }
+
+    public void ClearFilter() => SetFilter(null, null);
 
     // Layout, set by the window from its width
 
@@ -159,6 +229,7 @@ public sealed class MainModel : Observable
         {
             if (!Set(ref searchText, value ?? "")) return;
             Raise(nameof(IsSearching));
+            Raise(nameof(ShowsFilter));
             Raise(nameof(ViewTitle));
             Raise(nameof(ShowsBarSearch));
             DetailOpen = false;
@@ -218,6 +289,7 @@ public sealed class MainModel : Observable
         var row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         if (row == null)
         {
+            // Also clears a filter that hides it.
             GoTo(store.Find(id) is { } i && Wording.GroupOf(store.StatusOf(i)) == Group.Done ? Group.Done : null);
             row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         }
@@ -322,7 +394,9 @@ public sealed class MainModel : Observable
             if (dialog is FormModel { IsNew: true } or ConfirmDialog { Back: FormModel { IsNew: true } })
                 (dialog as FormModel ?? (FormModel)((ConfirmDialog)dialog).Back!).RefreshProjects();
             else Dialog = null;
-            if (current.Kind != NavKind.View) current = Nav[0];
+            if (current.IsProject) current = Nav[0];
+            (statusFilter, projectFilter) = (null, null);
+            _ = store.ShowDone(ShownGroup == Group.Done);
             Raise(nameof(CurrentNav));
         }
         UpdateNav();
@@ -330,6 +404,9 @@ public sealed class MainModel : Observable
         UpdateDetail();
         UpdateScreen();
         Raise(nameof(ViewTitle));
+        Raise(nameof(FilterLabel));
+        Raise(nameof(IsFiltered));
+        Raise(nameof(ShowsFilter));
         Raise(nameof(CanChange));
         Raise(nameof(CanAct));
         // Not when a to-do is open: one just ticked off stays in view.
@@ -357,8 +434,12 @@ public sealed class MainModel : Observable
             want.Add(noProject);
         }
         Lists.Sync(Nav, want);
+        // The project was deleted.
+        if (projectFilter != null && !Nav.Contains(projectFilter)) projectFilter = null;
         if (Nav.Contains(current)) return;
         current = Nav[0];
+        statusFilter = null;
+        _ = store.ShowDone(false);
         Raise(nameof(CurrentNav));
     }
 
@@ -367,14 +448,13 @@ public sealed class MainModel : Observable
         var now = Now();
         IEnumerable<ItemSummary> items =
             IsSearching ? (store.Search == searchText.Trim() ? store.Found ?? [] : [])
-            : current.Kind == NavKind.Project ? store.OpenItems.Where(i => i.Project == current.Label)
-            : current.Kind == NavKind.NoProject ? store.OpenItems.Where(i => i.Project == null)
-            : current.Group == Group.Done ? store.DoneItems
+            : ShownGroup == Group.Done ? store.DoneItems
             : store.OpenItems;
+        if (!IsSearching && ShownProject is { } project) items = items.Where(i => IsIn(i, project));
         var want = new List<ListEntry>();
         foreach (var g in Enum.GetValues<Group>())
         {
-            if (!IsSearching && current.Kind == NavKind.View && current.Group is { } only && only != g) continue;
+            if (!IsSearching && ShownGroup is { } only && only != g) continue;
             var members = items.Where(i => Wording.GroupOf(store.StatusOf(i)) == g).ToList();
             if (members.Count == 0) continue;
             var name = Wording.GroupName(g);
@@ -391,7 +471,8 @@ public sealed class MainModel : Observable
 
         EmptyText = Entries.Count > 0 ? ""
             : IsSearching ? (store.Search != searchText.Trim() || store.Found == null ? "Searching…" : "Nothing matches your search.")
-            : current.Group == Group.Done && !store.DoneLoaded ? "Loading…"
+            : ShownGroup == Group.Done && !store.DoneLoaded ? "Loading…"
+            : IsFiltered ? "Nothing here matches the filter."
             : "Nothing here right now.";
     }
 
@@ -483,7 +564,7 @@ public sealed class MainModel : Observable
         var hasCopy = store.LoadedAt != null;
         // An empty view of a list that has items somewhere is only that
         // view's "Nothing here right now".
-        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || current.Group == Group.Done;
+        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || ShownGroup == Group.Done;
         var now = Decide(store.State, hasCopy, hasItems, server);
         var problem = FormModel.Sentence(store.Problem ?? "");
         (StateIcon, StateTitle, StateText, StateButton, StateLink) = now switch
@@ -630,7 +711,7 @@ public sealed class MainModel : Observable
     public void NewItem()
     {
         if (Dialog is FormModel) return;
-        Dialog = new FormModel(store, current.ProjectId);
+        Dialog = new FormModel(store, ShownProject?.ProjectId);
     }
 
     public void EditItem()
