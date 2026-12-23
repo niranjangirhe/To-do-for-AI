@@ -59,6 +59,34 @@ export function List() {
 
 // ---------- the top: title, views, filters ----------
 
+/**
+ * On phones the views are one row that scrolls sideways, and the chosen one
+ * can be past the edge. Brings it into view: when it changes, when the counts
+ * arrive and make the row wider, and when the row is shown again.
+ */
+function useCurrentInView(view: string, counted: boolean) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = ref.current
+    if (!row) return
+    const reveal = () => {
+      const tab = row.querySelector('[aria-current]')
+      if (!tab || row.scrollWidth <= row.clientWidth) return
+      const r = row.getBoundingClientRect()
+      const t = tab.getBoundingClientRect()
+      // A bit of the next view stays visible, so the row looks scrollable.
+      const edge = 40
+      if (t.left < r.left + edge) row.scrollLeft += t.left - r.left - edge
+      else if (t.right > r.right - edge) row.scrollLeft += t.right - r.right + edge
+    }
+    // Also runs once at the start.
+    const resized = new ResizeObserver(reveal)
+    resized.observe(row)
+    return () => resized.disconnect()
+  }, [view, counted])
+  return ref
+}
+
 function ListHead() {
   const { place, navigate } = usePlace()
   const { show, me } = useActions()
@@ -66,6 +94,7 @@ function ListHead() {
   const theme = useTheme()
   const projects = useProjects()
   const rows = useOpenRows(place)
+  const tabs = useCurrentInView(place.view, !!rows.data)
 
   const go = (f: Partial<Filters>) => navigate(listUrl({ ...place, ...f }))
   const current = place.project === NO_PROJECT ? 'No project' : projects?.find((p) => p.id === place.project)?.name
@@ -170,7 +199,7 @@ function ListHead() {
         </div>
       </div>
 
-      <nav aria-label="Views" className="views">
+      <nav aria-label="Views" className="views" ref={tabs}>
         {mainViews.map((v) => {
           const g = views[v].group
           const count = g && g !== 'done' ? rows.data?.filter((r) => groupOf(r.status) === g).length : undefined

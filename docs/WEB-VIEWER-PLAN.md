@@ -169,7 +169,7 @@ A to-do always has its own address. The query says which list is around it, so B
 
 - **Projects:** a quiet button by the page title, and in the palette. "No project" is filtered in the page; the server has no such filter.
 - **Handoffs, everything, activity, shortcuts:** the "…" menu by the title, and the palette. On phones that menu also holds projects and theme.
-- **Phone views:** one row under the title that scrolls sideways.
+- **Phone views:** one row under the title that scrolls sideways. The chosen view is always scrolled into sight.
 - **Notes for the agent** holds the version history and diffs. **Details** (closed at first) holds priority, project, tags, who created and changed it, and the chats that worked on it, with their "everything from this chat" link and resume command.
 - **Connection:** a small dot by the name. A banner appears only when the list is stopped, unreachable or signed out, says from when the copy is, and goes away by itself.
 - **Theme:** the sun button: same as this device, light or dark. `public/theme.js` applies it before the first paint.
