@@ -106,7 +106,7 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
-func serve(ctx context.Context, home string, args []string) error {
+func serve(ctx context.Context, home string, args []string) (err error) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "", "listen address (default 127.0.0.1:<port from config.toml>)")
 	quiet := fs.Bool("quiet", false, "log warnings and errors only")
@@ -127,6 +127,14 @@ func serve(ctx context.Context, home string, args []string) error {
 		}
 	}
 	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
+	if *service {
+		// main prints the error to stderr, which nobody sees here.
+		defer func() {
+			if err != nil {
+				log.Error("the server ended", "err", err)
+			}
+		}()
+	}
 
 	cfg, err := config.Load(home)
 	if err != nil {

@@ -186,6 +186,7 @@ internal/            The Go code behind it (only this repo can import it)
   localserver/         Starts the local server and keeps it on the right version
   auth/                Access tokens and browser sign-in links
   config/              config.toml (port, token, database)
+  filelock/            lets one process at a time write a file
   agents/              Adds To-do for AI to Claude Code, Codex and Antigravity
   webui/               Serves the built viewer from inside the binary
   testutil/            Test helpers

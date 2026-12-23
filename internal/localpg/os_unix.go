@@ -3,7 +3,6 @@
 package localpg
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -11,15 +10,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-// tryLock takes the lock, which ends when f closes or this process dies.
-func tryLock(f *os.File) (bool, error) {
-	err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EINTR) {
-		return false, nil
-	}
-	return err == nil, err
-}
 
 // isPostgres reports whether pid is a Postgres running in dataDir.
 func isPostgres(pid int, dataDir string) bool {

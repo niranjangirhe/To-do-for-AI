@@ -30,6 +30,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/filelock"
 )
 
 // Major is the bundled Postgres's major version. Another major version
@@ -243,7 +245,7 @@ func acquire(ctx context.Context, dir string) (*os.File, error) {
 	}
 	deadline := time.Now().Add(lockWait)
 	for {
-		locked, err := tryLock(f)
+		locked, err := filelock.Try(f)
 		if locked {
 			return f, nil
 		}

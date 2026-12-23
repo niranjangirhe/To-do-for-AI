@@ -1,8 +1,6 @@
 package localpg
 
 import (
-	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,15 +8,6 @@ import (
 
 	"golang.org/x/sys/windows"
 )
-
-// tryLock takes the lock, which ends when f closes or this process dies.
-func tryLock(f *os.File) (bool, error) {
-	err := windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
-	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING) {
-		return false, nil
-	}
-	return err == nil, err
-}
 
 // isPostgres reports whether pid is a Postgres. Windows doesn't show other
 // programs' arguments, so the data folder isn't checked.

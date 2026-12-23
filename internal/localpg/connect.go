@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/niranjangirhe/To-do-for-AI/internal/filelock"
 )
 
 // ErrNoDatabase means nothing was ever kept on this computer.
@@ -45,7 +47,7 @@ func lockHeld(dir string) (bool, error) {
 		return false, err
 	}
 	defer f.Close() // also lets go of the lock
-	got, err := tryLock(f)
+	got, err := filelock.Try(f)
 	return !got, err
 }
 
