@@ -341,6 +341,7 @@ public sealed class MainModel : Observable
             var item = await c.GetItem(d.Id);
             if (generation != store.Generation) return;
             d.Show(item, StatusOf(item), store.Me, Now());
+            SayLost(d);
         }
         catch (ApiException e)
         {
@@ -840,7 +841,17 @@ public sealed class MainModel : Observable
     public void KeepReply(string id, string? questionId, string text, string error)
     {
         OpenItem(id);
-        if (detail?.Id == id) detail.KeepReply(questionId, text, error);
+        if (detail?.Id != id) return;
+        detail.KeepReply(questionId, text, error);
+        // Loaded already: maybe with an older copy of the question.
+        if (detail.Loaded) _ = Load(detail);
+    }
+
+    /// <summary>Its question is closed, so there is no box to put it in.</summary>
+    void SayLost(DetailModel d)
+    {
+        if (d.TakeLostReply() is { } text)
+            Say("The question was closed, so your answer wasn’t saved", "Copy answer", () => Copy(text, "Copied"));
     }
 
     /// <summary>Esc: closes the topmost thing. False when there was none.</summary>

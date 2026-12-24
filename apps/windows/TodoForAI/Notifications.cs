@@ -71,7 +71,7 @@ sealed class Notifications : IDisposable
 
     /// <summary>False when it can't be shown this way; true also when the
     /// user turned the app's notifications off in Windows.</summary>
-    public bool Ask(Ask ask) => Show(ToastText.Question(ask), ask.ItemId, TimeSpan.FromDays(3));
+    public bool Ask(Ask ask) => Show(ToastText.Question(ask), ask.Key, TimeSpan.FromDays(3));
 
     public void Answered(string itemId, string title) => Show(ToastText.Answered(itemId, title), itemId, TimeSpan.FromMinutes(10));
 
@@ -91,18 +91,19 @@ sealed class Notifications : IDisposable
         }
     }
 
-    /// <summary>Takes it back: the to-do no longer needs the user.</summary>
-    public void Remove(string itemId)
+    /// <summary>Takes it back: the question (or the to-do) no longer needs
+    /// the user. By Ask.Key.</summary>
+    public void Remove(string key)
     {
-        try { ToastNotificationManager.History.Remove(Tag(itemId), Group, appId); }
+        try { ToastNotificationManager.History.Remove(Tag(key), Group, appId); }
         catch (Exception) { } // there was none
     }
 
     /// <summary>After a start: takes back those answered elsewhere while the
     /// app wasn't running.</summary>
-    public void KeepOnly(System.Collections.Generic.IEnumerable<string> itemIds)
+    public void KeepOnly(System.Collections.Generic.IEnumerable<string> keys)
     {
-        var keep = itemIds.Select(Tag).ToHashSet();
+        var keep = keys.Select(Tag).ToHashSet();
         try
         {
             foreach (var t in ToastNotificationManager.History.GetHistory(appId))

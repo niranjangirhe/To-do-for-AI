@@ -21,6 +21,7 @@ static class LogicTests
         Sse();
         Words();
         Questions();
+        QuestionRecords();
         Times();
         Md();
         Icons();
@@ -28,6 +29,67 @@ static class LogicTests
         Screens();
         Toasts();
         Layouts();
+    }
+
+    /// <summary>Questions as records of their own (0.6), and links.</summary>
+    static void QuestionRecords()
+    {
+        var t = DateTimeOffset.Now;
+        ItemQuestion Q(string id, string text, string status = "open", string? answer = null, Author? by = null, bool behalf = false) =>
+            new(id, "td_1", text, status, Claude, t, answer, by, by == null ? null : t, behalf);
+        Item With(string status, params ItemQuestion[] qs) => new("td_1", "todo", "T", null, null, status, "normal", null, null, null, Claude, Claude, t, t, 0, "",
+            [new(t, Claude, "Shared", "Right?")], [.. qs], [new("parent", "td_2", "Shop", "todo", "done"), new("after", "td_3", "API", "todo", "in_progress")]);
+
+        Same(Wording.GroupOf("in_progress", 1), Group.NeedsYou);
+        Same(Wording.GroupOf("in_progress", 0), Group.Running);
+        Same(Wording.GroupOf("done", 1), Group.Done);
+        Same(Wording.StatusName("cancelled", Group.Done), "Cancelled");
+        Same(string.Join(",", new[] { "parent", "child", "sibling", "after", "before", "related" }.Select(Wording.RelationName)),
+            "Parent,Child,Sibling,Comes after,Comes before,Related");
+        Same(Wording.AnsweredBy(Q("q", "?", "answered", "a", Person), "sam"), "You answered");
+        Same(Wording.AnsweredBy(Q("q", "?", "answered", "a", Codex, true), "sam"), "Codex answered for you");
+
+        var item = With("in_progress", Q("q_1", "Stripe or Paddle?"), Q("q_2", "Which currency?"),
+            Q("q_3", "Dark?", "answered", "No", Person), Q("q_4", "Old?", "closed"));
+        Same(Wording.NeedsLine(item), "2 questions: Stripe or Paddle?");
+        Same(item.ToSummary(0).OpenQuestions, 2);
+        Same(Wording.RowStatus(item.ToSummary(0), "in_progress", item.Progress, false, item.Questions), "2 questions: Stripe or Paddle?");
+        Same(Wording.NeedsLine(With("blocked")), "Right?");
+
+        var d = new DetailModel("td_1");
+        d.Show(item, "in_progress", "sam", t);
+        Same(string.Join("|", d.Asking), "Claude Code is asking. Stripe or Paddle?|Claude Code is asking. Which currency?");
+        Check(d.Meta.StartsWith("Needs you, "), d.Meta);
+        Same(string.Join("|", d.Asked.Select(a => $"{a.Question} {a.Answer} {a.By} {a.CanChange}")),
+            "Dark? No You answered, Just now True|Old?  Closed without an answer False");
+        Same(d.AskedTitle, "Earlier questions");
+        Same(string.Join("|", d.Links), "Parent: Shop, Done|Comes after: API, Running");
+        // What is being typed for one question stays while another is answered.
+        var second = d.Asking[1];
+        second.Reply = "EUR";
+        d.Show(With("in_progress", Q("q_1", "Stripe or Paddle?", "answered", "Stripe", Person), Q("q_2", "Which currency?")), "in_progress", "sam", t);
+        Check(d.Asking.Single() == second && second.Reply == "EUR" && d.Asked.Count == 1);
+        // Changing an answer starts from the old one.
+        d.Changing = "q_1";
+        d.Show(d.Item!, "in_progress", "sam", t);
+        Check(d.Asking.Count == 2 && d.Asked.Count == 0 && d.Asking[1] is { IsChange: true, Reply: "Stripe", Heading: "Claude Code asked" });
+        d.Changing = null;
+        d.Show(d.Item!, "in_progress", "sam", t);
+        Check(d.Asking.Count == 1 && d.Asked.Count == 1);
+        // Blocked without a question of its own: one card, for the to-do.
+        d.Show(With("blocked"), "blocked", "sam", t);
+        Check(d.Asking.Single() is { QuestionId: null, Text: "Right?" });
+        // Finished: nothing to answer or change.
+        d.Show(With("done", Q("q_3", "Dark?", "answered", "No", Person)), "done", "sam", t);
+        Check(!d.IsAsking && !d.Asked.Single().CanChange);
+        // An answer from a notification waits for its box; without one it isn't lost.
+        d = new DetailModel("td_1");
+        d.KeepReply("q_2", "EUR", "Offline.");
+        Check(d.TakeLostReply() == null);
+        d.Show(item, "in_progress", "sam", t);
+        Check(d.Asking[1] is { Reply: "EUR", ReplyError: "Offline." } && d.Asking[0].Reply == "" && d.TakeLostReply() == null);
+        d.KeepReply("q_4", "Late", "Closed.");
+        Same(d.TakeLostReply(), "Late");
     }
 
     static void Toasts()
@@ -42,6 +104,10 @@ static class LogicTests
         Same(ToastText.Parse((string)x.Attribute("launch")!), new ToastCommand("open", "td_a&b"));
         var send = x.Descendants("action").Single();
         Same(ToastText.Parse((string)send.Attribute("arguments")!), new ToastCommand("reply", "td_a&b"));
+        // A reply goes to the question that was shown.
+        var one = System.Xml.Linq.XElement.Parse(ToastText.Question(ask with { QuestionId = "q_1&2" })).Descendants("action").Single();
+        Same(ToastText.Parse((string)one.Attribute("arguments")!), new ToastCommand("reply", "td_a&b", "q_1&2"));
+        Same((ask.Key, (ask with { QuestionId = "q_1" }).Key), ("td_a&b", "q_1"));
         Same((string?)send.Attribute("hint-inputId"), (string?)x.Descendants("input").Single().Attribute("id"));
         Same(ToastText.Parse((string)System.Xml.Linq.XElement.Parse(ToastText.Answered("td_1", "T")).Descendants("action").Single().Attribute("arguments")!), new ToastCommand("copy", "td_1"));
         foreach (var bad in new[] { "", "action=run&item=x", "action=open", "item=x", "&&=" }) Check(ToastText.Parse(bad) == null, bad);

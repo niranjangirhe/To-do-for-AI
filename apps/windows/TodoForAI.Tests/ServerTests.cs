@@ -180,6 +180,48 @@ static class ServerTests
             await Until(() => Row(id)?.Status == "Answered");
             await Until(() => ended.Contains(id));
 
+            // Two questions of their own on a running to-do: told one by one,
+            // answered one by one, and it goes on running.
+            await Agent("POST", $"/items/{id}/pull");
+            await Until(() => Row(id)?.Group == Group.Running);
+            asks.Clear();
+            ended.Clear();
+            string Qid(JsonElement q) => q.GetProperty("id").GetString()!;
+            var q1 = Qid(await Agent("POST", $"/items/{id}/questions", new { question = "Tea or coffee?" }));
+            var q2 = Qid(await Agent("POST", $"/items/{id}/questions", new { question = "Milk?" }));
+            await Until(() => asks.Count == 2 && Row(id)?.Status == "2 questions: Tea or coffee?" && m.Detail.Asking.Count == 2);
+            Same(asks[0], new Ask(id, "Claude Code is asking", "Added by an agent", "Tea or coffee?", q1));
+            Same(asks[1].Key, q2);
+            Same(Row(id)!.Group, Group.NeedsYou);
+            m.Detail.Asking[0].Reply = "Not sent";
+            m.Detail.Asking[1].Reply = "Oat";
+            await m.SendReply(m.Detail.Asking[1]);
+            Check(m.Detail.Asking.Single() is { Reply: "Not sent" } left && left.QuestionId == q1);
+            await Until(() => ended.Contains(q2) && !ended.Contains(q1));
+            // A question withdrawn while its notification was answered.
+            await Agent("POST", $"/questions/{q1}/withdraw");
+            await Until(() => Row(id)?.Group == Group.Running && ended.Contains(q1));
+            await Fails(ApiFailure.Invalid, () => store.AnswerQuestion(id, q1, "Tea"));
+            m.KeepReply(id, q1, "Tea", "Closed.");
+            await Until(() => m.Toast?.ActionLabel == "Copy answer");
+            m.ToastAction();
+            Same(shell.Clipboard, "Tea");
+            await Until(() => m.Detail.Asked.Any(a => a.QuestionId == q2));
+            m.ChangeAnswer(q2);
+            Check(m.Detail.Asking.Single() is { IsChange: true, Reply: "Oat" });
+            m.Detail.Asking[0].Reply = "Soy";
+            await m.SendReply();
+            Check(m.Detail.Asking.Count == 0 && m.Detail.Asked.Any(a => a.Answer == "Soy"));
+            // A linked to-do opens from here.
+            await Agent("PATCH", $"/items/{id}", new { link = new[] { new { id = late, relation = "after" } } });
+            await Until(() => m.Detail.HasLinks);
+            Same(m.Detail.Links.Single().ReadAs, "Comes after: Asks late, Needs you");
+            m.OpenItem(late);
+            Same((m.Selected as ItemRow)?.Id, late);
+            m.OpenItem(id);
+            await store.SetStatus(id, "open");
+            await Until(() => Row(id)?.Group == Group.Ready);
+
             // Done, Undo, done again, moved back.
             var done = m.ToggleDone(id);
             Check(Row(id) == null && m.Detail.Id == id && m.Detail.IsDone, "shown before the server answers");

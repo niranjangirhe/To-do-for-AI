@@ -139,6 +139,16 @@ public sealed class DetailModel(string id) : Observable
     /// <summary>The answered question whose answer is being changed.</summary>
     public string? Changing { get; set; }
 
+    /// <summary>An answer kept for a question that takes none any more
+    /// (withdrawn, or answered elsewhere meanwhile). Once the to-do loaded.</summary>
+    public string? TakeLostReply()
+    {
+        if (Item == null || kept.Count == 0) return null;
+        var text = kept.First().Value.Text;
+        kept.Clear();
+        return text;
+    }
+
     QuestionCard Card(string? questionId, bool change, string heading, string text, string startWith = "")
     {
         var key = (questionId ?? Id) + (change ? "+" : "");

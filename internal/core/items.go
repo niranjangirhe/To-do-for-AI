@@ -514,6 +514,9 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 				set("status", st)
 				if cur.Status.Closed() && !st.Closed() {
 					set("completed_at", nil)
+					if err := reopenQuestions(ctx, tx, cur.ID); err != nil {
+						return err
+					}
 				}
 				if st.Closed() {
 					if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {

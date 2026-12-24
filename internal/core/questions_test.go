@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -171,6 +172,24 @@ func TestQuestionRules(t *testing.T) {
 	}
 	if got, _ := s.Question(ctx, q2.ID); got.Status != QuestionClosed {
 		t.Errorf("open question after cancel: %+v", got)
+	}
+
+	// Opening a finished item again (Undo) reopens them, but not the ones
+	// that were withdrawn or answered.
+	reopened := StatusOpen
+	for id, want := range map[string]string{it.ID: "answered|closed|open", other.ID: "open"} {
+		if _, err := s.Update(ctx, id, UpdateInput{Status: &reopened, Author: human}); err != nil {
+			t.Fatal(err)
+		}
+		again, _ := s.Get(ctx, id, GetOptions{})
+		var states []string
+		for _, q := range again.Questions {
+			states = append(states, string(q.Status))
+		}
+		slices.Sort(states)
+		if got := strings.Join(states, "|"); got != want {
+			t.Errorf("questions after reopening %s: %s, want %s", id, got, want)
+		}
 	}
 
 	// Deleting an item deletes its questions.

@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -266,7 +267,7 @@ public partial class ListWindow : Window
             case (Key.N, ModifierKeys.Control): if (main.CanChange) main.NewItem(); return true;
             case (Key.C, ModifierKeys.Control | ModifierKeys.Shift): if (main.ShowsDetail || main.ShowsList) main.CopyPrompt(); return true;
             case (Key.Enter, ModifierKeys.Control):
-                if (inText == ReplyBox) _ = main.SendReply();
+                if (inText?.DataContext is QuestionCard card) _ = main.SendReply(card);
                 else if (main.ShowsDetail || Rows.IsKeyboardFocusWithin) _ = main.ToggleDone();
                 return true;
             case (Key.F, ModifierKeys.Control): FocusSearch(); return true;
@@ -301,7 +302,7 @@ public partial class ListWindow : Window
         {
             e.Handled = true;
             if (narrow) main.DetailOpen = true;
-            else if (main.Detail is { IsAsking: true }) ReplyBox.Focus();
+            else if (main.Detail is { IsAsking: true }) Ui.Below<TextBox>(AskingList)?.Focus();
             else DetailBody.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         }
         else if (e.Key == Key.Delete)
@@ -317,7 +318,7 @@ public partial class ListWindow : Window
     {
         if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
         e.Handled = true;
-        _ = main.SendReply();
+        if ((sender as FrameworkElement)?.DataContext is QuestionCard card) _ = main.SendReply(card);
     }
 
     // Mouse
@@ -403,7 +404,28 @@ public partial class ListWindow : Window
     void Delete_Click(object sender, RoutedEventArgs e) => main.DeleteItem();
     void Refresh_Click(object sender, RoutedEventArgs e) => main.TryAgain();
     void OpenInBrowser_Click(object sender, RoutedEventArgs e) => Hub.Shared.OpenInBrowser(main.Detail?.Id);
-    void Send_Click(object sender, RoutedEventArgs e) => Run(main.SendReply);
+    void Send_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is QuestionCard card) Run(() => main.SendReply(card));
+    }
+    void ChangeAnswer_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not AskedRow row) return;
+        main.ChangeAnswer(row.QuestionId);
+        // Once its box is drawn. It comes after the open questions.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (main.Detail?.Asking.FirstOrDefault(c => c.IsChange) is not { } card) return;
+            if (AskingList.ItemContainerGenerator.ContainerFromItem(card) is not { } at || Ui.Below<TextBox>(at) is not { } box) return;
+            box.Focus();
+            box.SelectAll();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+    void CancelChange_Click(object sender, RoutedEventArgs e) => main.CancelChange();
+    void Linked_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LinkRow row) main.OpenItem(row.Id);
+    }
     void ReloadDetail_Click(object sender, RoutedEventArgs e) => Run(main.ReloadDetail);
     void ContextToggle_Click(object sender, RoutedEventArgs e) { if (main.Detail is { } d) d.ContextOpen = !d.ContextOpen; }
     void TryAgain_Click(object sender, RoutedEventArgs e) => main.TryAgain();

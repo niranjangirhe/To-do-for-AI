@@ -210,6 +210,7 @@ Decided with the user on 2026-12-24. Up to 0.5 a question was just the last prog
 | The answer is changed (answer again) | The new answer replaces the old one on the question. The earlier one stays in progress. |
 | An agent withdraws a question | `closed`, without an answer. |
 | The item is completed or cancelled | Its open questions become `closed`. Answered ones stay as they are. |
+| A finished item is opened again (Undo) | The questions that finishing it closed are `open` again. Withdrawn ones stay `closed`. |
 | The item is deleted | Its questions go with it. |
 
 - Asking, answering and withdrawing also write a progress entry (`question`, `answer`, `question withdrawn`), so the timeline and the activity feed tell the whole story.

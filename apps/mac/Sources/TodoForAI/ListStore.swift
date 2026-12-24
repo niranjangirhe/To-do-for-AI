@@ -113,6 +113,10 @@ final class ListStore {
 
     func lastStep(_ id: String) -> String? { live[id]?.lastStep }
     func question(_ id: String) -> Question? { live[id]?.question }
+    /// Nil when the to-do isn't loaded.
+    func isOpen(question: String, of id: String) -> Bool? {
+        (live[id] ?? details[id]).map { $0.openQuestions.contains { $0.id == question } }
+    }
     /// What a to-do that needs the person is waiting for, in one line.
     func needsLine(_ id: String) -> String? {
         guard let item = live[id] else { return nil }
@@ -625,12 +629,11 @@ final class ListStore {
             if let question {
                 let saved = try await api.answer(question: question, text)
                 // On screen at once; the fetch that follows brings the rest.
-                for var item in [details[id], live[id]].compactMap({ $0 }) {
-                    guard let n = item.questions?.firstIndex(where: { $0.id == question }) else { continue }
-                    item.questions?[n] = saved
-                    if details[id] != nil { details[id] = item }
-                    if live[id] != nil { live[id] = item }
+                func put(_ item: inout Item?) {
+                    if let n = item?.questions?.firstIndex(where: { $0.id == question }) { item?.questions?[n] = saved }
                 }
+                put(&details[id])
+                put(&live[id])
                 if let open = details[id]?.openQuestions.count ?? live[id]?.openQuestions.count { rows[id]?.openQuestions = open }
             } else {
                 // If only the second step failed last time, don't answer twice.

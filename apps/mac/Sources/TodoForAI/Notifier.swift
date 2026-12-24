@@ -112,7 +112,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             // The answer stays in the to-do's reply box.
             let c = UNMutableNotificationContent()
             c.title = "Your answer wasn’t saved"
-            c.body = "It is still in the reply box. Open the to-do to send it again."
+            // A question closed meanwhile has no reply box any more.
+            let hasBox = question.flatMap { ListStore.shared.isOpen(question: $0, of: id) } ?? true
+            c.body = hasBox ? "It is still in the reply box. Open the to-do to send it again."
+                : "The question was closed meanwhile. You wrote: \(text)"
             c.userInfo = ["item": id]
             post(c, id: id + "-failed")
         } else if action != UNNotificationDismissActionIdentifier {

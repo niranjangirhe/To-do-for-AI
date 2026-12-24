@@ -49,7 +49,7 @@ public sealed class Hub : IShell
     public Action<string, string, Action>? Balloon { get; set; }
 
     /// <summary>How many to-dos wait for the user.</summary>
-    public int NeedsYou => Main.Screen == Screen.Stopped ? 0 : Store.OpenItems.Count(i => Wording.GroupOf(Store.StatusOf(i)) == Group.NeedsYou);
+    public int NeedsYou => Main.Screen == Screen.Stopped ? 0 : Store.OpenItems.Count(i => Store.GroupOf(i) == Group.NeedsYou);
 
     public void Start(string appId)
     {
@@ -133,11 +133,11 @@ public sealed class Hub : IShell
     {
         var (asks, ended) = watcher.Look(Store, DateTimeOffset.Now);
         askSoon.IsEnabled = watcher.Waiting;
-        foreach (var id in ended) notifications?.Remove(id);
+        foreach (var key in ended) notifications?.Remove(key);
         if (Store.State == StoreState.Ready && cleanedFor != Store.Generation)
         {
             cleanedFor = Store.Generation;
-            notifications?.KeepOnly(Store.OpenItems.Where(i => Wording.GroupOf(Store.StatusOf(i)) == Group.NeedsYou).Select(i => i.Id));
+            notifications?.KeepOnly(NeedsYouWatcher.Keys(Store));
         }
         if (!AppSettings.Notifications || AppWindows.ListIsActive) return;
         foreach (var ask in asks)
@@ -168,7 +168,7 @@ public sealed class Hub : IShell
                     if (!Copy(Wording.Prompt(c.ItemId))) { AppWindows.ShowList(); Main.CopyPrompt(c.ItemId); }
                     break;
                 case "reply" when typed.Trim().Length > 0:
-                    await Reply(c.ItemId, typed.Trim());
+                    await Reply(c.ItemId, c.QuestionId, typed.Trim());
                     break;
                 default:
                     // The app may have been started for this click.
@@ -180,7 +180,7 @@ public sealed class Hub : IShell
         catch (Exception e) { Updater.Log("notification used: " + e); }
     }
 
-    async Task Reply(string id, string text)
+    async Task Reply(string id, string? questionId, string text)
     {
         var failure = "The list isn’t connected.";
         if (await Ready())
@@ -189,7 +189,8 @@ public sealed class Hub : IShell
             {
                 if (text.Length > Limits.Answer) throw new ApiException(ApiFailure.Invalid, $"This is {text.Length} characters; the limit is {Limits.Answer}.");
                 var title = Store.Find(id)?.Title ?? "";
-                await Store.Answer(id, text.ReplaceLineEndings("\n"));
+                if (questionId != null) await Store.AnswerQuestion(id, questionId, text.ReplaceLineEndings("\n"));
+                else await Store.Answer(id, text.ReplaceLineEndings("\n"));
                 notifications?.Answered(id, title);
                 return;
             }
@@ -197,7 +198,7 @@ public sealed class Hub : IShell
         }
         // Never lose what was typed: it goes into the to-do's reply box.
         AppWindows.ShowList();
-        Main.KeepReply(id, text, failure + " Your answer is still here; send it again.");
+        Main.KeepReply(id, questionId, text, failure + " Your answer is still here; send it again.");
     }
 
     /// <summary>Waits for the list, which takes a moment after the app was

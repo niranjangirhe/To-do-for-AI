@@ -93,6 +93,69 @@
         </DataTemplate>
 
         <!-- One progress step -->
+        <!-- One question with its reply box -->
+        <DataTemplate x:Key="QuestionTemplate" DataType="{x:Type core:QuestionCard}">
+            <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="16,14,16,16"
+                    Background="{DynamicResource AskBackBrush}" BorderBrush="{DynamicResource AskLineBrush}">
+                <StackPanel>
+                    <DockPanel>
+                        <local:Glyph Kind="Ask" Foreground="{DynamicResource NeedsBrush}" Margin="0,2,8,0" VerticalAlignment="Top" />
+                        <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource NeedsBrush}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,5,0,0" LineHeight="21"
+                               Visibility="{Binding HasText, Converter={StaticResource Show}}" />
+                    <DockPanel Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Cancel" Margin="8,0,0,0"
+                                VerticalAlignment="Bottom" Click="CancelChange_Click"
+                                Visibility="{Binding IsChange, Converter={StaticResource Show}}" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Send" Margin="8,0,0,0"
+                                VerticalAlignment="Bottom" IsEnabled="{Binding CanSend}" Click="Send_Click"
+                                AutomationProperties.Name="Send the answer" />
+                        <TextBox Style="{StaticResource LongField}" MaxHeight="180"
+                                 Text="{Binding Reply, UpdateSourceTrigger=PropertyChanged}"
+                                 local:Ui.Placeholder="Write an answer" AutomationProperties.Name="{Binding BoxName}"
+                                 ToolTip="Enter sends, Shift Enter starts a new line"
+                                 PreviewKeyDown="Reply_PreviewKeyDown" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding ReplyError}" Style="{StaticResource FieldError}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- A question that was answered, or closed without an answer -->
+        <DataTemplate x:Key="AskedTemplate" DataType="{x:Type core:AskedRow}">
+            <StackPanel Margin="0,4,0,8">
+                <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" Margin="0,2,0,0"
+                           Visibility="{Binding HasAnswer, Converter={StaticResource Show}}" />
+                <WrapPanel>
+                    <TextBlock Text="{Binding By}" FontSize="13" VerticalAlignment="Center" Margin="0,2,4,0"
+                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <Button Style="{StaticResource LinkButton}" Content="Change answer" Click="ChangeAnswer_Click"
+                            Visibility="{Binding CanChange, Converter={StaticResource Show}}" />
+                </WrapPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- A linked to-do -->
+        <DataTemplate x:Key="LinkTemplate" DataType="{x:Type core:LinkRow}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding How}" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <Button Grid.Column="1" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Click="Linked_Click"
+                        AutomationProperties.Name="{Binding ReadAs}" ToolTip="Open this to-do">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                </Button>
+                <TextBlock Grid.Column="2" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </Grid>
+        </DataTemplate>
+
         <DataTemplate x:Key="StepTemplate" DataType="{x:Type core:StepRow}">
             <Grid Margin="0,4,0,4">
                 <Grid.ColumnDefinitions>
@@ -519,31 +582,9 @@
                                     <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="21"
                                                Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
 
-                                    <!-- The question -->
-                                    <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="16,14,16,16"
-                                            Background="{DynamicResource AskBackBrush}" BorderBrush="{DynamicResource AskLineBrush}"
-                                            Visibility="{Binding IsAsking, Converter={StaticResource Show}}">
-                                        <StackPanel>
-                                            <DockPanel>
-                                                <local:Glyph Kind="Ask" Foreground="{DynamicResource NeedsBrush}" Margin="0,2,8,0" VerticalAlignment="Top" />
-                                                <TextBlock Text="{Binding AskingTitle}" FontWeight="SemiBold" TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource NeedsBrush}" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding Question}" TextWrapping="Wrap" Margin="0,5,0,0" LineHeight="21"
-                                                       Visibility="{Binding HasQuestion, Converter={StaticResource Show}}" />
-                                            <DockPanel Margin="0,10,0,0">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Send" Margin="8,0,0,0"
-                                                        VerticalAlignment="Bottom" IsEnabled="{Binding CanSend}" Click="Send_Click"
-                                                        AutomationProperties.Name="Send the answer" />
-                                                <TextBox x:Name="ReplyBox" Style="{StaticResource LongField}" MaxHeight="180"
-                                                         Text="{Binding Reply, UpdateSourceTrigger=PropertyChanged}"
-                                                         local:Ui.Placeholder="Write an answer" AutomationProperties.Name="Write an answer"
-                                                         ToolTip="Enter sends, Shift Enter starts a new line"
-                                                         PreviewKeyDown="Reply_PreviewKeyDown" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding ReplyError}" Style="{StaticResource FieldError}" />
-                                        </StackPanel>
-                                    </Border>
+                                    <!-- What waits for an answer -->
+                                    <ItemsControl x:Name="AskingList" ItemsSource="{Binding Asking}" ItemTemplate="{StaticResource QuestionTemplate}"
+                                                  Focusable="False" AutomationProperties.Name="Questions for you" />
 
                                     <!-- After it was answered -->
                                     <Border Style="{StaticResource Card}" Margin="0,18,0,0"
@@ -573,6 +614,24 @@
                                                 <TextBlock Text="Notes" Style="{StaticResource SectionTitle}" />
                                                 <RichTextBox Style="{StaticResource ReadOnlyText}" local:Ui.Markdown="{Binding Notes}"
                                                              AutomationProperties.Name="Notes" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14,16,10"
+                                                Visibility="{Binding HasAsked, Converter={StaticResource Show}}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding AskedTitle}" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Asked}" ItemTemplate="{StaticResource AskedTemplate}"
+                                                              Focusable="False" AutomationProperties.Name="Answered questions" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,14,16,10"
+                                                Visibility="{Binding HasLinks, Converter={StaticResource Show}}">
+                                            <StackPanel>
+                                                <TextBlock Text="Linked to-dos" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                                                <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource LinkTemplate}"
+                                                              Focusable="False" AutomationProperties.Name="Linked to-dos" />
                                             </StackPanel>
                                         </Border>
 

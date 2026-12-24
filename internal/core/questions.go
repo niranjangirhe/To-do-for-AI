@@ -268,6 +268,19 @@ func closeQuestions(ctx context.Context, tx querier, itemID string, at time.Time
 	return err
 }
 
+// reopenQuestions takes back closeQuestions when a finished item is opened
+// again (Undo, for one): the agent still wants to know. Questions withdrawn
+// before that stay closed. Call it before the status change is logged.
+func reopenQuestions(ctx context.Context, tx querier, itemID string) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE todo_for_ai.questions SET status = 'open', closed_at = NULL
+		WHERE item_id = ? AND status = 'closed' AND closed_at >= (
+			SELECT max(at) FROM todo_for_ai.progress
+			WHERE item_id = ? AND (step = 'done' OR (step = 'status' AND note LIKE '%→ cancelled')))`,
+		itemID, itemID)
+	return err
+}
+
 // sameChat is a SQL condition that a JSON author column was written by the
 // chat that a is: the same chat ID or, for an agent that reports none, the
 // same agent name. It takes one argument: sameChatArg(a).
