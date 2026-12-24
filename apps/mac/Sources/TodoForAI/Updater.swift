@@ -7,19 +7,31 @@ import Sparkle
 /// After an update the app relaunches with a new code signature, and
 /// ServerService registers the server again (see its fingerprint).
 @MainActor
-final class Updater {
+final class Updater: NSObject, SPUUpdaterDelegate {
     static let shared = Updater()
 
     /// Nil when not running from a built .app (e.g. `swift run`), which has
     /// no feed URL or key, and for a side-by-side copy.
-    private let controller: SPUStandardUpdaterController?
+    private var controller: SPUStandardUpdaterController?
 
-    private init() {
+    private override init() {
+        super.init()
         if !Instance.isSideBySide, Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
-            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
         } else {
             controller = nil
         }
+    }
+
+    // Both ways an update gets installed: now, or when the app quits.
+    // Installation then knows that the new copy isn't a reinstall.
+    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        MainActor.assumeIsolated { Installation.updateStarts() }
+    }
+    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                             immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        MainActor.assumeIsolated { Installation.updateStarts() }
+        return false  // Sparkle goes on as usual
     }
 
     var isAvailable: Bool { controller != nil }

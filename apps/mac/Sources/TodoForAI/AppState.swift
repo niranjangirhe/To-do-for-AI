@@ -237,6 +237,24 @@ final class AppState {
         return result
     }
 
+    /// An empty list on this Mac in place of the one before (`todo reset`).
+    /// An online list isn't deleted, only its address. Returns what went
+    /// wrong, if anything.
+    func startFresh() async -> String? {
+        busy = true
+        switching = true
+        userStoppedAt = nil
+        message = nil
+        ListStore.shared.pause()
+        var failure: String?
+        do { _ = try await TodoCLI.run(["reset", "--yes"]) } catch { failure = error.localizedDescription }
+        switching = false
+        await refresh()
+        ListStore.shared.resume()
+        busy = false
+        return failure
+    }
+
     /// Counts the to-dos in the list in use that another one doesn't have.
     func countNew(for place: ListPlace, _ target: DatabaseTarget? = nil) async -> Result<DatabaseAnswer, DatabaseProblem> {
         await database(["copy", "--to", place == .online ? "online" : "local", "--dry-run"], target)

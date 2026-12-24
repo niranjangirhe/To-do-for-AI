@@ -9,7 +9,7 @@ final class Pages {
     static let shared = Pages()
 
     enum Page { case list, settings, setup }
-    enum SetupStep { case computer, list }
+    enum SetupStep { case welcomeBack, computer, list }
 
     private(set) var page: Page = .list
     /// Kept here so that a look at Settings doesn't start setup over.
@@ -30,7 +30,8 @@ final class Pages {
         if page == .settings { page = beforeSettings }
     }
 
-    func showSetup() {
+    func showSetup(welcomeBack: Bool = false) {
+        if welcomeBack { setupStep = .welcomeBack; page = .setup; return }
         if page == .settings, beforeSettings == .setup { return leaveSettings() }
         if page != .setup { setupStep = .computer }
         page = .setup

@@ -11,6 +11,7 @@ struct SetupView: View {
     var body: some View {
         Group {
             switch Pages.shared.setupStep {
+            case .welcomeBack: WelcomeBackStep()
             case .computer: ComputerStep()
             case .list: ListStep()
             }
@@ -29,7 +30,7 @@ struct SetupView: View {
     }
 }
 
-private struct SetupHeader: View {
+struct SetupHeader: View {
     let title: String
     let text: String
 

@@ -45,6 +45,65 @@ public partial class SetupWindow : Window
 
     bool AllDone => state.Status is { } s && s.Running && s.Cli != null && !AgentsToSetUp;
 
+    /// <summary>The first question after a reinstall: use the list that is
+    /// still here, or start over. Nothing is deleted unless the user says so.</summary>
+    bool atWelcome;
+
+    public void WelcomeBack()
+    {
+        atWelcome = true;
+        Hub.Shared.Store.Changed += Update;
+        Closed += (_, _) => Hub.Shared.Store.Changed -= Update;
+        Update();
+    }
+
+    void UpdateWelcome()
+    {
+        var s = state.Status;
+        var store = Hub.Shared.Store;
+        var loaded = store.State == Core.StoreState.Ready;
+        // An empty list on this PC and no other: there is nothing to ask.
+        if (s is { Place: Core.ListPlace.ThisPc } && string.IsNullOrEmpty(s.OnlineAddress) && !state.Busy && loaded
+            && store.OpenItems.Count == 0 && store.Projects.Count == 0)
+        {
+            LeaveWelcome();
+            return;
+        }
+        Heading.Text = "Welcome back";
+        Intro.Text = "To-do for AI was on this PC before, and your list is still here.";
+        var n = store.OpenItems.Count;
+        OldList.Text = s == null ? "Looking for your list…"
+            : (s.Place == Core.ListPlace.Online ? "Online at " + (s.Provider ?? s.Database) : "On this PC")
+              + (loaded ? n == 1 ? ", 1 to-do open" : $", {n} to-dos open" : "");
+        FreshButton.Visibility = NextButton.Visibility = Visibility.Visible;
+        FreshButton.IsEnabled = NextButton.IsEnabled = !state.Busy && s != null;
+        NextButton.Content = "Use my existing list";
+        NextButton.IsDefault = true;
+        BackButton.Visibility = SkipButton.Visibility = Visibility.Collapsed;
+        Working.Visibility = state.Busy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void LeaveWelcome()
+    {
+        atWelcome = false;
+        FreshButton.Visibility = Visibility.Collapsed;
+        Update();
+    }
+
+    async void Fresh_Click(object sender, RoutedEventArgs e)
+    {
+        const string local = "The list on this PC is deleted. This can't be undone.";
+        const string online = "This PC forgets the address of your online list. That list is not deleted: it stays in your database.";
+        var s = state.Status;
+        var text = string.IsNullOrEmpty(s?.OnlineAddress) ? local
+            : s.Place == Core.ListPlace.Online ? online + " A list on this PC from before is deleted, which can't be undone."
+            : local + " " + online;
+        if (MessageBox.Show(this, text + "\n\nStart with an empty list?", "Start fresh", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        FreshProblem.Text = await state.StartFresh() ?? "";
+        if (FreshProblem.Text.Length == 0) LeaveWelcome();
+    }
+
     void ListChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(YourListModel.Choice) or nameof(YourListModel.IsWorking) or nameof(YourListModel.HasQuestion)) Update();
@@ -52,6 +111,13 @@ public partial class SetupWindow : Window
 
     void Update()
     {
+        WelcomeStep.Visibility = atWelcome ? Visibility.Visible : Visibility.Collapsed;
+        if (atWelcome)
+        {
+            ComputerStep.Visibility = ListStep.Visibility = Visibility.Collapsed;
+            UpdateWelcome();
+            return;
+        }
         ComputerStep.Visibility = atList ? Visibility.Collapsed : Visibility.Visible;
         ListStep.Visibility = BackButton.Visibility = atList ? Visibility.Visible : Visibility.Collapsed;
         if (atList) UpdateList(); else UpdateComputer();
@@ -121,7 +187,8 @@ public partial class SetupWindow : Window
 
     async void Next_Click(object sender, RoutedEventArgs e)
     {
-        if (atList)
+        if (atWelcome) LeaveWelcome();
+        else if (atList)
         {
             AppWindows.ShowList();
             Close();

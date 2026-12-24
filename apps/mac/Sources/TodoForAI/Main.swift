@@ -1,8 +1,9 @@
 import AppKit
+import UserNotifications
 
 /// To-do for AI for macOS: lives in the menu bar; the list opens in a
 /// window. The app's menus, status item and windows are AppKit's, with
-/// SwiftUI inside, so that nothing opens by itself at launch.
+/// SwiftUI inside.
 @main
 enum Main {
     @MainActor static let delegate = AppDelegate()
@@ -24,17 +25,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `open -a "To-do for AI" --args --show-list` opens the list at launch
-    /// (also --show-settings, --show-setup, --quick-add). The first launch
-    /// shows the setup screen.
+    /// (also --show-settings, --show-setup, --quick-add, --background).
+    /// Opening the app always shows a window: setup the first time, the
+    /// question about the old list after a reinstall, else the list. Only a
+    /// reply to a notification starts it quietly.
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
+        let kind = Installation.check()  // before `todo` makes the data folder
         _ = Updater.shared  // starts the scheduled update checks
         AppState.shared.start()
         StatusItem.shared.install()
         HotKey.shared.start()
-        let firstLaunch = !UserDefaults.standard.bool(forKey: SetupView.shownKey) && !Instance.isSideBySide
+        let forNotification = notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil
+        let asked = args.contains("--show-list") || args.contains("--show-settings") || args.contains("--quick-add")
         if args.contains("--show-list") { Windows.shared.showList() }
-        if args.contains("--show-setup") || firstLaunch { Windows.shared.showSetup() }
+        if kind == .reinstalled { Windows.shared.showSetup(welcomeBack: true) }
+        else if kind == .first || args.contains("--show-setup") { Windows.shared.showSetup() }
+        else if !asked, !forNotification, !args.contains("--background") { Windows.shared.showMain() }
         if args.contains("--show-settings") { Windows.shared.showSettings() }
         if args.contains("--quick-add") { QuickAdd.shared.show() }
         #if DEBUG

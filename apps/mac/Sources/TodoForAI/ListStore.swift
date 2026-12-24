@@ -127,6 +127,8 @@ final class ListStore {
         (group == .done ? doneIDs ?? [] : openIDs).compactMap(row).filter { $0.group == group }
     }
 
+    var openCount: Int { openIDs.compactMap(row).filter { $0.group != .done }.count }
+
     /// The status and the project on screen, from the sidebar and the filter.
     var shownGroup: ItemGroup? { filter.group(in: scope) }
     var shownProject: ProjectFilter { filter.project(in: scope) }

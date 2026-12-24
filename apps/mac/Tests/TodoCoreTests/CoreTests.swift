@@ -408,6 +408,43 @@ struct Server {
     }
 }
 
+@Suite struct Launches {
+    private func kind(shown: Bool = true, data: Bool = true, recorded: String? = "1", current: String? = "1",
+                      updating: Bool = false, installed: Bool = true) -> LaunchKind {
+        .decide(setupShown: shown, hadData: data, recorded: recorded, current: current, updating: updating, isInstalled: installed)
+    }
+
+    @Test func tellsAReinstallFromAnUpdate() {
+        #expect(kind(shown: false, data: false, recorded: nil) == .first)
+        #expect(kind() == .ordinary)
+        // Uninstalled in Settings, the list kept: the app's settings are gone.
+        #expect(kind(shown: false, recorded: nil) == .reinstalled)
+        // Dragged to the Trash and installed again: only the copy is new.
+        #expect(kind(current: "2") == .reinstalled)
+        #expect(kind(current: "2", updating: true) == .ordinary)
+        // Everything deleted: nothing to ask about.
+        #expect(kind(data: false, current: "2") == .ordinary)
+        // Updated from 0.5, which recorded nothing.
+        #expect(kind(recorded: nil, current: "2") == .ordinary)
+        // A build folder or the disk image.
+        #expect(kind(current: "2", installed: false) == .ordinary)
+        #expect(kind(current: nil) == .ordinary)
+    }
+
+    @Test func aNewCopyHasAnotherID() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let a = dir.appendingPathComponent("A.app"), b = dir.appendingPathComponent("B.app"), moved = dir.appendingPathComponent("C.app")
+        try FileManager.default.createDirectory(at: a, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.copyItem(at: a, to: b)
+        let id = LaunchKind.copyID(of: a)
+        #expect(id != nil && id != LaunchKind.copyID(of: b))
+        try FileManager.default.moveItem(at: a, to: moved)
+        #expect(LaunchKind.copyID(of: moved) == id)
+        #expect(LaunchKind.copyID(of: a) == nil)
+    }
+}
+
 @Suite struct ListPlaces {
     @Test func fromStatus() {
         #expect(ListPlace(database: "local") == .thisMac)

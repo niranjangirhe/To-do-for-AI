@@ -34,14 +34,16 @@ struct UninstallSheet: View {
             }
             .foregroundStyle(.secondary)
 
-            Toggle(isOn: $deleteData) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Also delete all my items, settings and logs")
-                    Text(deleteData ? "This can't be undone." : "Kept in \(state.status?.dataFolder ?? "the data folder"), so reinstalling brings them back.")
-                        .font(.caption)
-                        .foregroundStyle(deleteData ? .red : .secondary)
-                }
+            Picker("Your list", selection: $deleteData) {
+                Text("Keep my list").tag(false)
+                Text("Delete everything").tag(true)
             }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            Text(consequence)
+                .font(.caption)
+                .foregroundStyle(deleteData ? .red : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 if running {
@@ -52,7 +54,7 @@ struct UninstallSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(running)
-                Button(deleteData ? "Uninstall and Delete Items" : "Uninstall", role: .destructive) {
+                Button(deleteData ? "Uninstall and Delete Everything" : "Uninstall", role: .destructive) {
                     Task {
                         running = true
                         result = await state.uninstall(deleteData: deleteData)
@@ -62,6 +64,15 @@ struct UninstallSheet: View {
                 .disabled(running)
             }
         }
+    }
+
+    private var consequence: String {
+        let online = state.status?.onlineAddress != nil
+        if !deleteData {
+            return "Your list and settings stay in \(state.status?.dataFolder ?? "the data folder"). If you install the app again, it asks whether to use them."
+        }
+        let local = "Deletes the list on this Mac, settings and logs. This can't be undone."
+        return online ? local + " Your online list is not deleted: it stays in your database." : local
     }
 
     @ViewBuilder

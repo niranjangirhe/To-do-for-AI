@@ -64,8 +64,8 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     /// First-run setup, a page of the main window.
-    func showSetup() {
-        Pages.shared.showSetup()
+    func showSetup(welcomeBack: Bool = false) {
+        Pages.shared.showSetup(welcomeBack: welcomeBack)
         showMain()
     }
 

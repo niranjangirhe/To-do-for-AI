@@ -353,6 +353,23 @@ public sealed class AppState : IListWork
     public Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target) =>
         Switch(() => Database(["config", "set", "database", Name(place)], target));
 
+    /// <summary>An empty list on this PC in place of the one before (`todo
+    /// reset`). An online list isn't deleted, only its address. Returns what
+    /// went wrong, or null.</summary>
+    public async Task<string?> StartFresh()
+    {
+        var a = await Switch(async () =>
+        {
+            await databaseTurn.WaitAsync();
+            try { await TodoCli.Run("reset", "--yes"); return new DatabaseAnswer(true); }
+            catch (Exception e) { return DatabaseAnswer.Failed(e.Message); }
+            finally { databaseTurn.Release(); }
+        });
+        // The same address, but another list.
+        if (a.Ok) ListCopied?.Invoke();
+        return a.Ok ? null : a.Message;
+    }
+
     public async Task<DatabaseAnswer> CopyFrom(ListPlace place, DatabaseTarget? target, bool dryRun)
     {
         if (dryRun) return await Database(["copy", "--from", Name(place), "--dry-run"], target);

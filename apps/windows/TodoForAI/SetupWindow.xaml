@@ -14,6 +14,7 @@
         </StackPanel>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0" LastChildFill="False">
+            <Button x:Name="FreshButton" DockPanel.Dock="Left" Style="{StaticResource StandardButton}" Content="Start fresh…" Visibility="Collapsed" Click="Fresh_Click" />
             <Button x:Name="BackButton" DockPanel.Dock="Left" Style="{StaticResource StandardButton}" Content="Back" MinWidth="90" Click="Back_Click" />
             <Button x:Name="NextButton" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinWidth="90" Margin="8,0,0,0" Click="Next_Click" />
             <Button x:Name="SkipButton" DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Skip for now" Click="Skip_Click" />
@@ -22,6 +23,12 @@
         </DockPanel>
 
         <Grid>
+            <!-- After a reinstall: the list from before -->
+            <StackPanel x:Name="WelcomeStep" Visibility="Collapsed">
+                <TextBlock Text="Your list" Style="{StaticResource SectionTitle}" Margin="0,4,0,6" />
+                <TextBlock x:Name="OldList" TextWrapping="Wrap" />
+                <TextBlock x:Name="FreshProblem" Style="{StaticResource FieldError}" Margin="0,12,0,0" />
+            </StackPanel>
             <!-- 1: this computer and its agents -->
             <ScrollViewer x:Name="ComputerStep" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel>

@@ -13,7 +13,10 @@ public static class StartupEntry
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ValueName = "To-do for AI";
 
-    static string Command => $"\"{Environment.ProcessPath}\"";
+    /// <summary>Started by Windows at log on, not by the user: no window.</summary>
+    public const string Background = "--background";
+
+    static string Command => $"\"{Environment.ProcessPath}\" {Background}";
 
     public static bool IsSet
     {

@@ -105,8 +105,11 @@ public partial class SettingsWindow : Window
     {
         var deleteData = DeleteDataBox.IsChecked == true;
         var text = deleteData
-            ? "This removes To-do for AI and DELETES every item, setting and log. It can't be undone.\n\nUninstall and delete everything?"
-            : "This removes To-do for AI from this PC and from your agents. Your items are kept in " + state.Status?.DataFolder + ".\n\nUninstall?";
+            ? "This removes To-do for AI and DELETES the list on this PC, settings and logs. It can't be undone."
+              + (string.IsNullOrEmpty(state.Status?.OnlineAddress) ? "" : "\n\nYour online list is not deleted: it stays in your database.")
+              + "\n\nUninstall and delete everything?"
+            : "This removes To-do for AI from this PC and from your agents. Your list and settings stay in " + state.Status?.DataFolder
+              + ". If you install the app again, it asks whether to use them.\n\nUninstall?";
         if (MessageBox.Show(this, text, "Uninstall To-do for AI", MessageBoxButton.YesNo,
                 deleteData ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;

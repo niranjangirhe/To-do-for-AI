@@ -409,8 +409,14 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 	yes := flags.Bool("yes", false, "with --delete-data: don't ask to confirm")
 	flags.Parse(args)
 
+	online := "" // read now: the data folder may be gone at the end
+	if _, err := os.Stat(config.Path(home)); err == nil {
+		if cfg, err := config.Load(home); err == nil {
+			online = onlineStays(cfg)
+		}
+	}
 	if *deleteData && !*yes {
-		fmt.Printf("This deletes every item, setting and log in %s. It can't be undone.\nType \"delete\" to confirm: ", home)
+		fmt.Printf("This deletes every item, setting and log in %s. It can't be undone.\n%sType \"delete\" to confirm: ", home, online)
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if strings.TrimSpace(line) != "delete" {
 			return errors.New("cancelled; nothing was changed")
@@ -495,6 +501,7 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 			problems = append(problems, err.Error())
 		} else {
 			fmt.Printf("✓  deleted %s\n", home)
+			fmt.Print(online)
 		}
 	} else {
 		fmt.Printf("Your items are kept in %s (use --delete-data to delete them).\n", home)

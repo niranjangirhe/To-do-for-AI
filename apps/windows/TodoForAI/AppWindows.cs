@@ -22,7 +22,11 @@ public static class AppWindows
 
     public static void ShowQuickAdd() => Show<QuickAddWindow>();
 
-    public static void ShowSetup() => Show<SetupWindow>();
+    public static void ShowSetup(bool welcomeBack = false)
+    {
+        var w = Show<SetupWindow>();
+        if (welcomeBack) w.WelcomeBack();
+    }
 
     public static void ShowSettings(SettingsTab? tab = null)
     {

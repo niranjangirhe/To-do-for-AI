@@ -48,6 +48,9 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // Uninstalling forgets that setup was shown but keeps the list. Look
+        // before `todo` runs: it makes the data folder.
+        var reinstalled = !AppSettings.SetupShown && File.Exists(Path.Combine(Core.ServerConfig.DefaultHome, "config.toml"));
         stopListening = new CancellationTokenSource();
         _ = Listen(stopListening.Token);
 
@@ -62,12 +65,19 @@ public partial class App : Application
         DispatcherUnhandledException += KeepRunning;
         if (forNotification) return;
 
-        // The first launch shows the setup window. Launch arguments (same as
-        // the Mac app's) open the others.
+        // Opening the app always shows a window: setup the first time, the
+        // question about the old list after a reinstall, else the list. Only
+        // a start at log on is quiet (StartupEntry). Launch arguments (same
+        // as the Mac app's) open the others.
+        var shown = false;
         if (e.Args.Contains("--show-setup", StringComparer.OrdinalIgnoreCase) || !AppSettings.SetupShown)
-            AppWindows.ShowSetup();
+        {
+            AppWindows.ShowSetup(welcomeBack: reinstalled);
+            shown = true;
+        }
         foreach (var arg in e.Args.Where(a => !a.Equals("--show-setup", StringComparison.OrdinalIgnoreCase)))
-            AppWindows.Run(arg);
+            shown |= AppWindows.Run(arg);
+        if (!shown && !e.Args.Contains(StartupEntry.Background, StringComparer.OrdinalIgnoreCase)) AppWindows.ShowList();
     }
 
     int mistakes;
@@ -117,6 +127,7 @@ public partial class App : Application
     /// running copy and quit.</summary>
     static void SendToRunningCopy(string[] args)
     {
+        if (args.Contains(StartupEntry.Background, StringComparer.OrdinalIgnoreCase)) return;
         var commands = args.Where(a => a.StartsWith("--")).ToArray();
         if (commands.Length == 0) commands = ["--show-list"];
         try
