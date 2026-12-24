@@ -31,9 +31,13 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 	if mode == ContextAppend && strings.TrimSpace(body) == "" {
 		return nil, invalid("context", "nothing to append")
 	}
+	var answers []Question
 	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{Context: true, lock: true})
 		if err != nil {
+			return err
+		}
+		if answers, err = newAnswers(ctx, tx, cur.ID, a); err != nil {
 			return err
 		}
 		next := body
@@ -77,7 +81,12 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id, GetOptions{})
+	it, err := s.Get(ctx, id, GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	it.NewAnswers = answers
+	return it, nil
 }
 
 // ContextVersionInfo describes one saved version without its body.
@@ -138,9 +147,13 @@ func (s *Service) AddProgress(ctx context.Context, id, step, note string, a Auth
 	if err := checkLen("note", note, MaxNoteLen); err != nil {
 		return nil, err
 	}
+	var answers []Question
 	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
+			return err
+		}
+		if answers, err = newAnswers(ctx, tx, cur.ID, a); err != nil {
 			return err
 		}
 		now := s.now()
@@ -152,7 +165,12 @@ func (s *Service) AddProgress(ctx context.Context, id, step, note string, a Auth
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id, GetOptions{Progress: true})
+	it, err := s.Get(ctx, id, GetOptions{Progress: true})
+	if err != nil {
+		return nil, err
+	}
+	it.NewAnswers = answers
+	return it, nil
 }
 
 // PullResult is the item, fully loaded, and a ready-to-use brief.
@@ -226,6 +244,9 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.items SET status = 'done', completed_at = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
 			dbTime(now), dbTime(now), authorJSON(a), cur.ID); err != nil {
+			return err
+		}
+		if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, "done", note)
@@ -305,6 +326,7 @@ func Brief(it *Item) string {
 	if it.Context != nil && strings.TrimSpace(*it.Context) != "" {
 		fmt.Fprintf(&b, "## Context (v%d)\n\n%s\n\n", it.ContextVersion, strings.TrimSpace(*it.Context))
 	}
+	WriteQuestions(&b, it.Questions)
 	if len(it.Progress) > 0 {
 		b.WriteString("## Progress\n\n")
 		for _, p := range it.Progress {

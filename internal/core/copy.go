@@ -32,7 +32,7 @@ const (
 var errDryRun = errors.New("dry run")
 
 // CopyList adds the items of src that dst doesn't have: with all context
-// versions, progress and tags, and the same ids, authors and dates. An item
+// versions, progress, tags and questions, and the same ids, authors and dates. An item
 // in both stays as it is in dst. In both means the same id, which a copy
 // keeps, or else the same contents: one written separately in each list. src is only read. Everything happens in one
 // transaction, so a copy that fails leaves dst as it was. With dryRun it
@@ -294,6 +294,10 @@ func (c *copier) copyBatch(ctx context.Context, ids []string) error {
 		{`SELECT row_to_json(t)::text FROM todo_for_ai.tags t WHERE item_id IN (` + idList + `) ORDER BY item_id, tag`,
 			`INSERT INTO todo_for_ai.tags
 			 SELECT * FROM json_populate_recordset(NULL::todo_for_ai.tags, ?::json)`},
+		{`SELECT row_to_json(t)::text FROM todo_for_ai.questions t WHERE item_id IN (` + idList + `) ORDER BY asked_at, id`,
+			`INSERT INTO todo_for_ai.questions
+			 SELECT * FROM json_populate_recordset(NULL::todo_for_ai.questions, ?::json)
+			 ON CONFLICT (id) DO NOTHING`},
 	}
 	for _, t := range children {
 		if err := c.each(ctx, t.read, fresh, func(rows []jsonRow) error {

@@ -33,7 +33,7 @@ func (t *tools) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_item",
-		Description: "Get one item with notes, context and progress. Use skip_context / skip_progress to save tokens.",
+		Description: "Get one item with notes, context, questions and progress. Use skip_context / skip_progress to save tokens.",
 		Annotations: readOnly,
 	}, t.getItem)
 
@@ -72,6 +72,18 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "Mark an item done with a final note: what was done and where (commit, PR, files).",
 		Annotations: notDestructive(),
 	}, t.completeItem)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "ask_question",
+		Description: "Ask the user a question about an item, when the decision is theirs and the item and its context don't answer it. One question per call. The item shows up as needing the user; keep working on what doesn't depend on the answer.",
+		Annotations: notDestructive(),
+	}, t.askQuestion)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "answer_question",
+		Description: "Answer a question for the user. Only when the user tells you to: it is recorded as answered on their behalf. With withdraw, close a question that is no longer needed instead.",
+		Annotations: notDestructive(),
+	}, t.answerQuestion)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_projects",
@@ -240,7 +252,7 @@ func (t *tools) updateContext(ctx context.Context, req *mcp.CallToolRequest, in 
 	if err != nil {
 		return nil, nil, toolError(err)
 	}
-	return text(fmt.Sprintf("Saved context v%d for %s.", it.ContextVersion, it.ID)), nil, nil
+	return text(withAnswers(fmt.Sprintf("Saved context v%d for %s.", it.ContextVersion, it.ID), it)), nil, nil
 }
 
 // ---------- add_progress ----------
@@ -256,7 +268,7 @@ func (t *tools) addProgress(ctx context.Context, req *mcp.CallToolRequest, in pr
 	if err != nil {
 		return nil, nil, toolError(err)
 	}
-	return text(fmt.Sprintf("Added to %s (%d progress entries).", it.ID, len(it.Progress))), nil, nil
+	return text(withAnswers(fmt.Sprintf("Added to %s (%d progress entries).", it.ID, len(it.Progress)), it)), nil, nil
 }
 
 // ---------- pull_item ----------
@@ -286,6 +298,51 @@ func (t *tools) completeItem(ctx context.Context, req *mcp.CallToolRequest, in c
 		return nil, nil, toolError(err)
 	}
 	return text(fmt.Sprintf("Done: %s — %s", it.ID, it.Title)), nil, nil
+}
+
+// ---------- ask_question, answer_question ----------
+
+type askIn struct {
+	ID       string `json:"id" jsonschema:"Item id, e.g. td_8f2k3x"`
+	Question string `json:"question" jsonschema:"The question, with the options if there are any. The user reads it without your chat"`
+}
+
+func (t *tools) askQuestion(ctx context.Context, req *mcp.CallToolRequest, in askIn) (*mcp.CallToolResult, any, error) {
+	q, err := t.svc.Ask(ctx, in.ID, in.Question, authorFrom(req))
+	if err != nil {
+		return nil, nil, toolError(err)
+	}
+	return text(fmt.Sprintf("Asked %s on %s. The answer will be in get_item and pull_item, and mentioned after your next add_progress or update_context. "+
+		"If no work can continue without it, set the item's status to blocked and tell the user.", q.ID, q.ItemID)), nil, nil
+}
+
+type answerIn struct {
+	QuestionID string `json:"question_id" jsonschema:"Question id, e.g. q_4t7m2c"`
+	Answer     string `json:"answer,omitempty" jsonschema:"The user's answer, in their words"`
+	Withdraw   bool   `json:"withdraw,omitempty" jsonschema:"Close the question without an answer"`
+}
+
+func (t *tools) answerQuestion(ctx context.Context, req *mcp.CallToolRequest, in answerIn) (*mcp.CallToolResult, any, error) {
+	if in.Withdraw {
+		q, err := t.svc.Withdraw(ctx, in.QuestionID, authorFrom(req))
+		if err != nil {
+			return nil, nil, toolError(err)
+		}
+		return text(fmt.Sprintf("Withdrew %s on %s.", q.ID, q.ItemID)), nil, nil
+	}
+	q, err := t.svc.Answer(ctx, in.QuestionID, in.Answer, authorFrom(req))
+	if err != nil {
+		return nil, nil, toolError(err)
+	}
+	return text(fmt.Sprintf("Answered %s on %s, recorded as on the user's behalf.", q.ID, q.ItemID)), nil, nil
+}
+
+// withAnswers adds the answers the calling chat hasn't seen to a result.
+func withAnswers(msg string, it *core.Item) string {
+	if note := core.NewAnswersNote(it.NewAnswers); note != "" {
+		return msg + "\n\n" + note
+	}
+	return msg
 }
 
 // ---------- list_projects ----------

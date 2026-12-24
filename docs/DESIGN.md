@@ -26,6 +26,7 @@ There is a single data model. An item is either a **to-do** or a **handoff**, se
 | `summary` | agent | **Required** for anything an agent writes. 1–3 sentences, with a length limit. Shown in lists so an agent can tell which item it wants without opening it. Must be updated when the context changes significantly. |
 | `context` | agent | One Markdown document (`context.md`), **text only in V1**. Editable, and **every version is kept**. Files are mentioned by path in the text (see §5). |
 | `progress` | both | Append-only timeline (see §3). |
+| `questions` | both | Questions for the user, each answered on its own (see §12). |
 | `status` | both | Fixed set (see §3). |
 | `project` | both | Optional parent project (see §6). An item without a project is independent. |
 | `tags` | both | Free-form labels. |
@@ -36,7 +37,7 @@ There is a single data model. An item is either a **to-do** or a **handoff**, se
 
 **Status** is a fixed set so filtering stays simple:
 
-- to-do: `open → in_progress → done`, plus `blocked`, `cancelled`
+- to-do: `open → in_progress → done`, plus `blocked`, `cancelled`. `blocked` means only that work can't continue. Whether an item needs the user is a separate matter: it does while it has an open question (§12).
 - handoff: `open → picked_up → done`, plus `cancelled`
 
 **Progress** is a free-form, **append-only** timeline. Agents name their own steps.
@@ -178,10 +179,39 @@ These came up while brainstorming, and the plan includes them as small steps. Co
 
 Added after the use-case brainstorm (see [USE-CASES.md](./USE-CASES.md)). Items 1 and 2 are recommended first because they support the two strongest use cases:
 
-1. **Questions for the human:** an item can be marked as waiting on the user, with the question in it. `todo ls --needs-me` shows everything waiting on the user. Supports the agent → human use case.
+1. **Questions for the human:** built in 0.6 as records of their own, see §12.
 2. **Duplicate check on create:** before creating an item, search existing summaries and warn "looks similar to td_x". The cheapest protection against agent clutter.
 3. **Priority:** `low`, `normal`, `high`, so "what should I work on next?" has an answer.
 4. **Templates by type:** idea, bug, question, handoff. They lead agents to write better, consistent context.
 5. **Start an agent from an item in one step:** e.g. `claude "$(todo pull td_x)"`. Mostly documentation.
 
 These barely change the data model: one status or field, a `priority` field, and a `template` field.
+
+## 12. Questions for the user (0.6)
+
+Decided with the user on 2026-12-24. Up to 0.5 a question was just the last progress note of a `blocked` to-do, so a to-do could hold one question and the answer wasn't tied to it.
+
+- A **question** is its own record and belongs to exactly one item. An item can have several, each answered on its own.
+- Questions are **for the user only**. Agent-to-agent questions were considered and rejected: an app can't wake an idle agent. Agents share what they know through an item's context instead.
+- Any agent can read an item's questions and answers: `get_item` and `pull_item` list them.
+- The user answers in an app. **An agent answers only when the user tells it to**, and the answer is then recorded as given on the user's behalf (`on_behalf`). The server can't check that the user said so; it is a rule in the agent instructions.
+
+```
+{ id: q_…, item_id, question, status: open | answered | closed,
+  asked_by, asked_at, answer, answered_by, answered_at, on_behalf, closed_at }
+```
+
+| What happens | Result |
+|---|---|
+| An agent asks (`ask_question`, `POST /items/{id}/questions`) | The question is `open`. The item's status doesn't change. |
+| An item has an open question | It is in "Needs you" in every app, whatever its status. Lists return `open_questions` so apps needn't fetch every item. |
+| Someone answers (`answer_question`, `POST /questions/{id}/answer`) | `answered`. Answering the last open question of a `blocked` to-do makes it `open` again; with other questions still open it stays `blocked`, and `in_progress` stays as it is. |
+| The answer is changed (answer again) | The new answer replaces the old one on the question. The earlier one stays in progress. |
+| An agent withdraws a question | `closed`, without an answer. |
+| The item is completed or cancelled | Its open questions become `closed`. Answered ones stay as they are. |
+| The item is deleted | Its questions go with it. |
+
+- Asking, answering and withdrawing also write a progress entry (`question`, `answer`, `question withdrawn`), so the timeline and the activity feed tell the whole story.
+- **Agents hear about answers while they work**, not only when they open the item: the result of `add_progress` and `update_context` ends with a short line for each answer given since that chat last wrote to the item. "That chat" is the chat ID the bridge reports, or the agent's name when there is none. Nothing extra is stored for this.
+- Live events: `question.asked`, `question.answered` and `question.closed`, each with `item_id` and `question_id`.
+- A to-do that is `blocked` without a question record still counts as needing the user, as before 0.6.

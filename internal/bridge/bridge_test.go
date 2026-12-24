@@ -158,8 +158,8 @@ func TestBridgeServerDownGivesToolsAndClearError(t *testing.T) {
 		}
 		n++
 	}
-	if n != 9 {
-		t.Errorf("tools = %d, want the 9 built-in tools even with the server down", n)
+	if n != 11 {
+		t.Errorf("tools = %d, want the 11 built-in tools even with the server down", n)
 	}
 	text, isErr := testutil.Call(t, cs, "list_items", nil)
 	if !isErr || !strings.Contains(text, "local server is not running") {

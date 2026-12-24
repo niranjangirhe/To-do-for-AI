@@ -197,3 +197,85 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("prompts = %v", names)
 	}
 }
+
+func TestQuestionsOverMCP(t *testing.T) {
+	s := testutil.StartServer(t)
+	claude := testutil.Connect(t, s.URL, "claude-code", "")
+	codex := testutil.Connect(t, s.URL, "codex", "")
+
+	id := idRe.FindString(testutil.MustCall(t, claude, "create_item", map[string]any{
+		"title": "Build checkout", "summary": "Checkout page for the shop.",
+	}))
+	testutil.MustCall(t, claude, "pull_item", map[string]any{"id": id})
+
+	qRe := regexp.MustCompile(`q_[0-9a-z]{6}`)
+	out := testutil.MustCall(t, claude, "ask_question", map[string]any{"id": id, "question": "Stripe or Paddle?"})
+	q1 := qRe.FindString(out)
+	if q1 == "" || !strings.Contains(out, id) {
+		t.Fatalf("ask_question: %s", out)
+	}
+	q2 := qRe.FindString(testutil.MustCall(t, claude, "ask_question", map[string]any{"id": id, "question": "Which currency?"}))
+
+	out = testutil.MustCall(t, codex, "list_items", nil)
+	if !strings.Contains(out, "in_progress · 2 open questions") {
+		t.Errorf("list doesn't show the open questions: %s", out)
+	}
+
+	// The user answers in an app.
+	if _, err := s.Svc.Answer(context.Background(), q1, "Stripe", core.Author{Type: core.AuthorHuman, Name: "tester"}); err != nil {
+		t.Fatal(err)
+	}
+	// The asking agent hears about it at its next write, once.
+	out = testutil.MustCall(t, claude, "add_progress", map[string]any{"id": id, "step": "cart done"})
+	if !strings.Contains(out, "New answer on this item:\n- "+q1+": Stripe") {
+		t.Errorf("add_progress doesn't mention the answer: %s", out)
+	}
+	out = testutil.MustCall(t, claude, "update_context", map[string]any{"id": id, "context": "Cart is in cart.ts"})
+	if strings.Contains(out, "New answer") {
+		t.Errorf("mentioned twice: %s", out)
+	}
+
+	// Another agent opens the to-do and sees both questions.
+	out = testutil.MustCall(t, codex, "get_item", map[string]any{"id": id})
+	for _, want := range []string{"## Questions for the user", q1 + " · answered · claude-code asked", "Answer (tester, ", "Stripe", q2 + " · open · "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("get_item misses %q:\n%s", want, out)
+		}
+	}
+	out = testutil.MustCall(t, codex, "list_items", nil)
+	if !strings.Contains(out, "· 1 open question ·") {
+		t.Errorf("list: %s", out)
+	}
+
+	// Told to by the user, codex answers: recorded as on their behalf.
+	out = testutil.MustCall(t, codex, "answer_question", map[string]any{"question_id": q2, "answer": "EUR"})
+	if !strings.Contains(out, "on the user's behalf") {
+		t.Errorf("answer_question: %s", out)
+	}
+	out = testutil.MustCall(t, claude, "pull_item", map[string]any{"id": id})
+	if !strings.Contains(out, "Answer (codex on the user's behalf, ") || !strings.Contains(out, "EUR") {
+		t.Errorf("brief:\n%s", out)
+	}
+
+	// Withdrawing, and errors an agent can act on.
+	q3 := qRe.FindString(testutil.MustCall(t, claude, "ask_question", map[string]any{"id": id, "question": "Dark mode?"}))
+	out = testutil.MustCall(t, claude, "answer_question", map[string]any{"question_id": q3, "withdraw": true})
+	if !strings.Contains(out, "Withdrew "+q3) {
+		t.Errorf("withdraw: %s", out)
+	}
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"answer_question", map[string]any{"question_id": q3, "answer": "Yes"}, "closed without an answer"},
+		{"answer_question", map[string]any{"question_id": q2}, "answer: is required"},
+		{"answer_question", map[string]any{"question_id": "q_zzzzzz", "answer": "x"}, "not found"},
+		{"ask_question", map[string]any{"id": id, "question": " "}, "question: is required"},
+	} {
+		text, isErr := testutil.Call(t, claude, c.tool, c.args)
+		if !isErr || !strings.Contains(text, c.want) {
+			t.Errorf("%s %v: isErr=%v %s", c.tool, c.args, isErr, text)
+		}
+	}
+}

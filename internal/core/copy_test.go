@@ -33,6 +33,7 @@ func contents(t *testing.T, db *store.DB) []string {
 		`SELECT row_to_json(t)::text FROM (SELECT item_id, at, author, step, note FROM todo_for_ai.progress ORDER BY item_id, id) t`,
 		`SELECT row_to_json(t)::text FROM todo_for_ai.tags t ORDER BY item_id, tag`,
 		`SELECT row_to_json(t)::text FROM todo_for_ai.item_search t ORDER BY item_id`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.questions t ORDER BY id`,
 	} {
 		rows, err := stringsOf(context.Background(), db.Reader(), q)
 		if err != nil {
@@ -58,6 +59,18 @@ func fill(t *testing.T, s *Service) []*Item {
 		for n := range 12 {
 			if _, err := s.AddProgress(ctx, it.ID, fmt.Sprintf("step %d", n), "note", claude); err != nil {
 				t.Fatal(err)
+			}
+		}
+		// One answered question and one open one.
+		for n, text := range []string{"Which “colour”?", "And <when>?"} {
+			q, err := s.Ask(ctx, it.ID, text, codex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n == 0 {
+				if _, err := s.Answer(ctx, q.ID, "Blue \u0041", human); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 		items = append(items, it)

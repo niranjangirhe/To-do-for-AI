@@ -16,6 +16,10 @@ const (
 	EventItemUpdated    EventType = "item.updated"
 	EventItemDeleted    EventType = "item.deleted"
 	EventProjectCreated EventType = "project.created"
+	// Questions for the user. ItemID and QuestionID are both set.
+	EventQuestionAsked    EventType = "question.asked"
+	EventQuestionAnswered EventType = "question.answered"
+	EventQuestionClosed   EventType = "question.closed" // withdrawn
 	// EventListChanged: anything may have changed, such as after a copy or
 	// while the connection to the other devices was down.
 	EventListChanged EventType = "list.changed"
@@ -25,10 +29,11 @@ const (
 // on the same online database (see Sync), so live views can refresh.
 // It says what changed, not the new data: listeners fetch what they need.
 type Event struct {
-	Type   EventType `json:"type"`
-	ItemID string    `json:"item_id,omitempty"`
-	Author Author    `json:"author"`
-	At     time.Time `json:"at"`
+	Type       EventType `json:"type"`
+	ItemID     string    `json:"item_id,omitempty"`
+	QuestionID string    `json:"question_id,omitempty"`
+	Author     Author    `json:"author"`
+	At         time.Time `json:"at"`
 }
 
 type listeners struct {

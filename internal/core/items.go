@@ -226,6 +226,12 @@ func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOpti
 			return nil, err
 		}
 	}
+	// A write that locks the item reads it to check it, not to show it.
+	if !opt.lock {
+		if it.Questions, err = questionsFor(ctx, q, it.ID); err != nil {
+			return nil, err
+		}
+	}
 	return &it, nil
 }
 
@@ -362,7 +368,8 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 
 	rows, err := r.QueryContext(ctx, `
 		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at,
-			(SELECT count(*) FROM todo_for_ai.progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`))
+			(SELECT count(*) FROM todo_for_ai.progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`)),
+			(SELECT count(*) FROM todo_for_ai.questions qu WHERE qu.item_id = i.id AND qu.status = 'open')
 		FROM todo_for_ai.items i LEFT JOIN todo_for_ai.projects p ON p.id = i.project_id
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY i.updated_at DESC, i.id DESC
@@ -373,7 +380,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var it ItemSummary
-		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &it.UpdatedAt, &it.Steps); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.Project, &it.Status, &it.Priority, &it.UpdatedAt, &it.Steps, &it.OpenQuestions); err != nil {
 			return nil, err
 		}
 		it.UpdatedAt = it.UpdatedAt.UTC()
@@ -489,6 +496,11 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 			set("status", st)
 			if cur.Status.Closed() && !st.Closed() {
 				set("completed_at", nil)
+			}
+			if st.Closed() {
+				if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {
+					return err
+				}
 			}
 			if err := s.addProgressTx(ctx, tx, cur.ID, now, in.Author, "status",
 				string(cur.Status)+" → "+string(st)); err != nil {

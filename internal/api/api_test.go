@@ -297,4 +297,121 @@ func TestLiveEvents(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no event within 3s")
 	}
+
+	// Questions and answers have their own events.
+	var list struct{ Items []struct{ ID string } }
+	c.do("GET", "/api/v1/items", nil, &list)
+	var q struct{ ID string }
+	c.do("POST", "/api/v1/items/"+list.Items[0].ID+"/questions", map[string]any{"question": "Now?"}, &q)
+	c.author = ""
+	c.do("POST", "/api/v1/questions/"+q.ID+"/answer", map[string]any{"answer": "Yes"}, nil)
+	for _, want := range []string{"question.asked", "question.answered"} {
+		select {
+		case data := <-got:
+			var e struct {
+				Type       string
+				ItemID     string `json:"item_id"`
+				QuestionID string `json:"question_id"`
+			}
+			json.Unmarshal([]byte(data), &e)
+			if e.Type != want || e.ItemID != list.Items[0].ID || e.QuestionID != q.ID {
+				t.Errorf("event = %s, want %s", data, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no %s event within 3s", want)
+		}
+	}
+}
+
+type question struct {
+	ID, Question, Status, Answer string
+	ItemID                       string                       `json:"item_id"`
+	OnBehalf                     bool                         `json:"on_behalf"`
+	AnsweredBy                   *struct{ Type, Name string } `json:"answered_by"`
+}
+
+func TestRESTQuestions(t *testing.T) {
+	s := testutil.StartServer(t)
+	c := newClient(t, s.URL)
+	c.author = "agent:claude-code"
+
+	var created struct{ Item item }
+	c.do("POST", "/api/v1/items", map[string]any{"title": "Build checkout", "summary": "Checkout page."}, &created)
+	id := created.Item.ID
+
+	var q1, q2, got question
+	if code := c.do("POST", "/api/v1/items/"+id+"/questions", map[string]any{"question": "Stripe or Paddle?"}, &q1); code != 201 {
+		t.Fatalf("ask: %d", code)
+	}
+	c.do("POST", "/api/v1/items/"+id+"/questions", map[string]any{"question": "Which currency?"}, &q2)
+	if q1.ID == "" || q1.ItemID != id || q1.Status != "open" || q2.ID == q1.ID {
+		t.Fatalf("asked: %+v %+v", q1, q2)
+	}
+
+	var list struct {
+		Items []struct {
+			ID            string
+			OpenQuestions int `json:"open_questions"`
+		}
+	}
+	c.do("GET", "/api/v1/items", nil, &list)
+	if len(list.Items) != 1 || list.Items[0].OpenQuestions != 2 {
+		t.Errorf("list = %+v", list)
+	}
+
+	// The app answers as the person; an agent's answer is on their behalf.
+	c.author = ""
+	if code := c.do("POST", "/api/v1/questions/"+q1.ID+"/answer", map[string]any{"answer": "Stripe"}, &got); code != 200 ||
+		got.Status != "answered" || got.Answer != "Stripe" || got.OnBehalf || got.AnsweredBy == nil || got.AnsweredBy.Type != "human" {
+		t.Errorf("answer: %d %+v", code, got)
+	}
+	c.author = "agent:codex"
+	got = question{}
+	c.do("POST", "/api/v1/questions/"+q2.ID+"/answer", map[string]any{"answer": "EUR"}, &got)
+	if !got.OnBehalf || got.AnsweredBy.Name != "codex" {
+		t.Errorf("answer by an agent: %+v", got)
+	}
+
+	var full struct {
+		Questions []question
+		Progress  []struct{ Step, Note string }
+	}
+	c.do("GET", "/api/v1/items/"+id, nil, &full)
+	if len(full.Questions) != 2 || full.Questions[0].Answer != "Stripe" || !full.Questions[1].OnBehalf {
+		t.Errorf("item questions = %+v", full.Questions)
+	}
+	if n := len(full.Progress); n != 5 || full.Progress[n-1].Step != "answer" || full.Progress[n-1].Note != "EUR" {
+		t.Errorf("progress = %+v", full.Progress)
+	}
+
+	// The next write of the asking agent carries the new answers.
+	c.author = "agent:claude-code"
+	var wrote struct {
+		NewAnswers []question `json:"new_answers"`
+	}
+	c.do("POST", "/api/v1/items/"+id+"/progress", map[string]any{"step": "cart done"}, &wrote)
+	if len(wrote.NewAnswers) != 2 {
+		t.Errorf("new answers = %+v", wrote.NewAnswers)
+	}
+
+	var q3 question
+	c.do("POST", "/api/v1/items/"+id+"/questions", map[string]any{"question": "Dark mode?"}, &q3)
+	if code := c.do("POST", "/api/v1/questions/"+q3.ID+"/withdraw", nil, &got); code != 200 || got.Status != "closed" {
+		t.Errorf("withdraw: %d %+v", code, got)
+	}
+	got = question{}
+	if code := c.do("GET", "/api/v1/questions/"+q3.ID, nil, &got); code != 200 || got.Question != "Dark mode?" {
+		t.Errorf("get question: %d %+v", code, got)
+	}
+
+	var e apiErr
+	if code := c.do("POST", "/api/v1/questions/"+q3.ID+"/answer", map[string]any{"answer": "Yes"}, &e); code != 400 || e.Error.Field != "question" {
+		t.Errorf("answer a closed question: %d %+v", code, e)
+	}
+	if code := c.do("POST", "/api/v1/questions/q_zzzzzz/answer", map[string]any{"answer": "Yes"}, &e); code != 404 {
+		t.Errorf("answer a missing question: %d", code)
+	}
+	if code := c.do("POST", "/api/v1/items/"+id+"/questions", map[string]any{"question": ""}, &e); code != 400 || e.Error.Field != "question" {
+		t.Errorf("empty question: %d %+v", code, e)
+	}
 }

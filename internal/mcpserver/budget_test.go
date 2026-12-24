@@ -11,8 +11,10 @@ import (
 // Every agent session loads the tool list and instructions whether it uses
 // them or not. Keep them small. Tokens are estimated as characters / 4,
 // which is close for English and JSON.
+//
+// Raised for 0.6: 1700 → 1850 for ask_question and answer_question.
 const (
-	toolsTokenBudget        = 1700
+	toolsTokenBudget        = 1850
 	instructionsTokenBudget = 550
 )
 
@@ -38,8 +40,8 @@ func TestTokenBudget(t *testing.T) {
 		}
 		tools = append(tools, tool)
 	}
-	if len(tools) != 9 {
-		t.Errorf("tool count = %d, want 9 (adding tools costs every agent session tokens)", len(tools))
+	if len(tools) != 11 {
+		t.Errorf("tool count = %d, want 11 (adding tools costs every agent session tokens)", len(tools))
 	}
 	b, _ := json.Marshal(tools)
 	toolTokens := len(b) / 4

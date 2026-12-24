@@ -38,19 +38,37 @@ func (s *Service) Sync(log *slog.Logger) (stop func()) {
 // save runs fn in a transaction and tells everyone about it: this server's
 // listeners and, with Sync, the other servers. fn may still set *id.
 func (s *Service) save(ctx context.Context, t EventType, id *string, a Author, fn func(tx querier) error) error {
-	var e Event
-	err := s.db.Write(ctx, func(tx querier) error {
+	return s.saveEvents(ctx, func(tx querier) ([]Event, error) {
 		if err := fn(tx); err != nil {
+			return nil, err
+		}
+		return []Event{s.event(t, *id, a)}, nil
+	})
+}
+
+// saveEvents is save for a write that fn describes itself, with one event
+// or several: a link changes two items.
+func (s *Service) saveEvents(ctx context.Context, fn func(tx querier) ([]Event, error)) error {
+	var events []Event
+	err := s.db.Write(ctx, func(tx querier) error {
+		var err error
+		if events, err = fn(tx); err != nil {
 			return err
 		}
-		e = s.event(t, *id, a)
 		if s.origin == "" {
 			return nil
 		}
-		return notify(ctx, tx, notice{From: s.origin, Event: e})
+		for _, e := range events {
+			if err := notify(ctx, tx, notice{From: s.origin, Event: e}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err == nil {
-		s.publish(e)
+		for _, e := range events {
+			s.publish(e)
+		}
 	}
 	return err
 }

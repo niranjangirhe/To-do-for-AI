@@ -100,6 +100,9 @@ type ItemSummary struct {
 	// out the automatic ones (see AutomaticSteps). Set by List only; the
 	// viewer uses it to tell "just started" from "in progress".
 	Steps int `json:"steps,omitempty"`
+	// OpenQuestions counts questions waiting for the user. An item with one
+	// needs the user, whatever its status. Set by List only.
+	OpenQuestions int `json:"open_questions,omitempty"`
 }
 
 // AutomaticSteps are progress steps the service writes on its own when an
@@ -126,6 +129,39 @@ type Item struct {
 	ContextVersion int             `json:"context_version"`
 	Context        *string         `json:"context,omitempty"`  // nil when not requested
 	Progress       []ProgressEntry `json:"progress,omitempty"` // empty when not requested
+	// Questions are all the questions asked on this item, oldest first.
+	Questions []Question `json:"questions,omitempty"`
+	// NewAnswers are answers the writing chat hasn't been told about yet.
+	// Set only on the result of AddProgress and UpdateContext.
+	NewAnswers []Question `json:"new_answers,omitempty"`
+}
+
+// QuestionStatus is the state of a question for the user.
+type QuestionStatus string
+
+const (
+	QuestionOpen     QuestionStatus = "open"
+	QuestionAnswered QuestionStatus = "answered"
+	// QuestionClosed: no answer is expected any more. An agent withdrew the
+	// question, or its item was finished or cancelled first.
+	QuestionClosed QuestionStatus = "closed"
+)
+
+// Question is something an agent asks the user about one item. An item can
+// have several, each answered on its own.
+type Question struct {
+	ID         string         `json:"id"`
+	ItemID     string         `json:"item_id"`
+	Question   string         `json:"question"`
+	Status     QuestionStatus `json:"status"`
+	AskedBy    Author         `json:"asked_by"`
+	AskedAt    time.Time      `json:"asked_at"`
+	Answer     string         `json:"answer,omitempty"`
+	AnsweredBy *Author        `json:"answered_by,omitempty"`
+	AnsweredAt *time.Time     `json:"answered_at,omitempty"`
+	// OnBehalf: an agent gave the answer because the user told it to.
+	OnBehalf bool       `json:"on_behalf,omitempty"`
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
 }
 
 // Limits. Kept small so agents stay token-efficient.
@@ -136,8 +172,11 @@ const (
 	MaxContextLen = 64 * 1024
 	MaxStepLen    = 80
 	MaxNoteLen    = 4000
-	MaxTags       = 20
-	MaxTagLen     = 40
+	// A question and its answer are also written to progress as notes.
+	MaxQuestionLen = 2000
+	MaxAnswerLen   = MaxNoteLen
+	MaxTags        = 20
+	MaxTagLen      = 40
 
 	DefaultListLimit = 20
 	MaxListLimit     = 100

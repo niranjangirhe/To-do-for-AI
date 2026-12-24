@@ -103,6 +103,11 @@ func summaryLine(it core.ItemSummary) string {
 	if it.Project != "" {
 		fmt.Fprintf(&b, " · %s", it.Project)
 	}
+	if it.OpenQuestions == 1 {
+		b.WriteString(" · 1 open question")
+	} else if it.OpenQuestions > 1 {
+		fmt.Fprintf(&b, " · %d open questions", it.OpenQuestions)
+	}
 	fmt.Fprintf(&b, " · %s — %s", ago(it.UpdatedAt), it.Title)
 	if it.Summary != "" {
 		fmt.Fprintf(&b, "\n  %s", strings.ReplaceAll(it.Summary, "\n", " "))
@@ -146,6 +151,7 @@ func Render(it *core.Item) string {
 			fmt.Fprintf(&b, "## Context (v%d)\n\n%s\n\n", it.ContextVersion, strings.TrimSpace(*it.Context))
 		}
 	}
+	core.WriteQuestions(&b, it.Questions)
 	if len(it.Progress) > 0 {
 		b.WriteString("## Progress\n\n")
 		for _, p := range it.Progress {

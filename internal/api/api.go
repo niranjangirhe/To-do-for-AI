@@ -62,6 +62,10 @@ func Handler(svc *core.Service, opt Options) http.Handler {
 	both("POST /api/v1/items/{id}/pull", a.pull)
 	both("POST /api/v1/items/{id}/complete", a.complete)
 	both("POST /api/v1/items/{id}/convert", a.convert)
+	both("POST /api/v1/items/{id}/questions", a.ask)
+	both("GET /api/v1/questions/{qid}", a.getQuestion)
+	both("POST /api/v1/questions/{qid}/answer", a.answer)
+	both("POST /api/v1/questions/{qid}/withdraw", a.withdraw)
 	both("GET /api/v1/projects", a.listProjects)
 	both("POST /api/v1/projects", a.createProject)
 	both("GET /api/v1/activity", a.activity)
@@ -376,6 +380,60 @@ func (a *api) convert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, it)
+}
+
+// ---------- questions for the user ----------
+
+type askReq struct {
+	Question string `json:"question"`
+}
+
+func (a *api) ask(w http.ResponseWriter, r *http.Request) {
+	var in askReq
+	if !decode(w, r, &in) {
+		return
+	}
+	q, err := a.svc.Ask(r.Context(), r.PathValue("id"), in.Question, a.author(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, q)
+}
+
+func (a *api) getQuestion(w http.ResponseWriter, r *http.Request) {
+	q, err := a.svc.Question(r.Context(), r.PathValue("qid"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+type answerReq struct {
+	Answer string `json:"answer"`
+}
+
+func (a *api) answer(w http.ResponseWriter, r *http.Request) {
+	var in answerReq
+	if !decode(w, r, &in) {
+		return
+	}
+	q, err := a.svc.Answer(r.Context(), r.PathValue("qid"), in.Answer, a.author(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (a *api) withdraw(w http.ResponseWriter, r *http.Request) {
+	q, err := a.svc.Withdraw(r.Context(), r.PathValue("qid"), a.author(r))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, q)
 }
 
 // ---------- projects, activity, me ----------
