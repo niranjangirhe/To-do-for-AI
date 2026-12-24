@@ -67,12 +67,16 @@ public sealed class TodoStore
 
     public string StatusOf(ItemSummary i) => pending.TryGetValue(i.Id, out var s) ? s : i.Status;
 
+    /// <summary>The group a row is shown in: "Needs you" while it has an
+    /// open question, whatever its status.</summary>
+    public Group GroupOf(ItemSummary i) => Wording.GroupOf(StatusOf(i), i.OpenQuestions);
+
     IEnumerable<ItemSummary> All => open.Concat(done);
 
-    public IReadOnlyList<ItemSummary> OpenItems => open.Where(i => Wording.GroupOf(StatusOf(i)) != Group.Done).ToList();
+    public IReadOnlyList<ItemSummary> OpenItems => open.Where(i => GroupOf(i) != Group.Done).ToList();
 
     public IReadOnlyList<ItemSummary> DoneItems =>
-        All.Where(i => Wording.GroupOf(StatusOf(i)) == Group.Done).DistinctBy(i => i.Id).OrderByDescending(i => i.UpdatedAt).ToList();
+        All.Where(i => GroupOf(i) == Group.Done).DistinctBy(i => i.Id).OrderByDescending(i => i.UpdatedAt).ToList();
 
     /// <summary>Null while the search is running.</summary>
     public IReadOnlyList<ItemSummary>? Found => found;
@@ -284,7 +288,7 @@ public sealed class TodoStore
         return (await Task.WhenAll(loads)).OfType<Item>().ToList();
     }
 
-    static bool NeedsProgress(ItemSummary i) => Wording.GroupOf(i.Status) switch
+    static bool NeedsProgress(ItemSummary i) => Wording.GroupOf(i.Status, i.OpenQuestions) switch
     {
         Group.NeedsYou or Group.Running => true,
         Group.Ready => i.Steps > 0 || i.Kind == "handoff",
@@ -409,6 +413,16 @@ public sealed class TodoStore
         await c.SetStatus(id, "open");
         halfAnswered.Remove(id);
         Apply(await c.GetProgress(id));
+        _ = Refresh();
+    }
+
+    /// <summary>Answers one question of an item, or changes its answer.
+    /// The server makes a blocked item ready again with its last answer.</summary>
+    public async Task AnswerQuestion(string itemId, string questionId, string text)
+    {
+        var c = Need();
+        await c.AnswerQuestion(questionId, text);
+        Apply(await c.GetProgress(itemId));
         _ = Refresh();
     }
 

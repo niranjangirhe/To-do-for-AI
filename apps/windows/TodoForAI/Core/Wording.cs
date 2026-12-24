@@ -19,6 +19,14 @@ public static class Wording
         _ => Group.Ready,
     };
 
+    /// <summary>A to-do with an open question needs the user, whatever its
+    /// status: the agent may go on with the rest meanwhile.</summary>
+    public static Group GroupOf(string status, int openQuestions)
+    {
+        var g = GroupOf(status);
+        return openQuestions > 0 && g != Group.Done ? Group.NeedsYou : g;
+    }
+
     public static string GroupName(Group g) => g switch
     {
         Group.NeedsYou => "Needs you",
@@ -29,6 +37,10 @@ public static class Wording
 
     /// <summary>"Cancelled" is its own word inside the Done group.</summary>
     public static string StatusName(string status) => status == "cancelled" ? "Cancelled" : GroupName(GroupOf(status));
+
+    /// <summary>The same for a row or an open item: "Needs you" while a
+    /// question waits.</summary>
+    public static string StatusName(string status, Group group) => status == "cancelled" ? "Cancelled" : GroupName(group);
 
     public static string Prompt(string id) => "Start the to-do " + id;
 
@@ -103,6 +115,49 @@ public static class Wording
 
     public static string QuestionText(ProgressEntry e) => string.IsNullOrWhiteSpace(e.Note) ? e.Step : e.Note.Trim();
 
+    // Questions as records of their own (0.6). A blocked item without one
+    // still asks through its progress, as above.
+
+    /// <summary>What a row says about the questions that wait: the first
+    /// one, and how many there are.</summary>
+    public static string QuestionsLine(IReadOnlyList<ItemQuestion> open) =>
+        open.Count > 1 ? $"{open.Count} questions: {open[0].Question.Trim()}" : open[0].Question.Trim();
+
+    /// <summary>What an item that needs the user is waiting for, in one
+    /// line; null when nothing says.</summary>
+    public static string? NeedsLine(Item? item)
+    {
+        if (item == null) return null;
+        var open = item.OpenQuestions;
+        if (open.Count > 0) return OneLine(QuestionsLine(open));
+        return Question(item.Progress) is { } q ? OneLine(QuestionText(q)) : null;
+    }
+
+    /// <summary>Above a question's reply box: "Claude Code is asking".</summary>
+    public static string AskingTitle(ItemQuestion q) => AgentName(q.AskedBy.Name) + " is asking";
+
+    /// <summary>Above the box that changes an answer: "Claude Code asked".</summary>
+    public static string AskedTitle(ItemQuestion q) => AgentName(q.AskedBy.Name) + " asked";
+
+    /// <summary>Under an answer: "You answered", "Codex answered for you".</summary>
+    public static string AnsweredBy(ItemQuestion q, string me)
+    {
+        if (q.AnsweredBy == null) return "Answered";
+        var who = AuthorName(q.AnsweredBy, me);
+        return q.OnBehalf ? who + " answered for you" : who + " answered";
+    }
+
+    /// <summary>How a linked item belongs to the one it is listed on.</summary>
+    public static string RelationName(string relation) => relation switch
+    {
+        "parent" => "Parent",
+        "child" => "Child",
+        "sibling" => "Sibling",
+        "after" => "Comes after",
+        "before" => "Comes before",
+        _ => "Related",
+    };
+
     /// <summary>The heading above the reply box.</summary>
     public static string AskingTitle(Item item)
     {
@@ -132,6 +187,8 @@ public static class Wording
         "picked up" => "Picked up",
         "done" => "Marked as done",
         "answer" => "Answered",
+        "question" => "Asked a question",
+        "question withdrawn" => "Withdrew a question",
         "status" => StatusStep(e.Note),
         "converted" => (e.Note ?? "").TrimEnd().EndsWith("handoff", StringComparison.Ordinal) ? "Turned into a handoff" : "Turned into a to-do",
         _ => e.Step,
@@ -164,9 +221,12 @@ public static class Wording
 
     /// <summary>The coloured line under a row. `progress` is null when it
     /// wasn't loaded (only needs-you, running and handoff rows load it).</summary>
-    public static string RowStatus(ItemSummary i, string status, IReadOnlyList<ProgressEntry>? progress, bool answered)
+    public static string RowStatus(ItemSummary i, string status, IReadOnlyList<ProgressEntry>? progress, bool answered,
+        IReadOnlyList<ItemQuestion>? questions = null)
     {
-        switch (GroupOf(status))
+        // The loaded item knows its questions; the row only how many.
+        var open = questions?.Where(q => q.IsOpen).ToList();
+        switch (GroupOf(status, open?.Count ?? i.OpenQuestions))
         {
             case Group.Done:
                 return StatusName(status);
@@ -176,6 +236,7 @@ public static class Wording
             case Group.Running:
                 return LastStep(progress) is { } r ? OneLine(StepText(r)) : status == "picked_up" ? "Picked up" : "Started";
             default:
+                if (open is { Count: > 0 }) return OneLine(QuestionsLine(open));
                 return Question(progress) is { } q ? OneLine(QuestionText(q)) : "Needs you";
         }
     }

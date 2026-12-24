@@ -145,12 +145,12 @@ public sealed class MainModel : Observable
             var here = open.Where(i => IsIn(i, current)).ToList();
             list.Add(new($"All open ({here.Count})", statusFilter == null, () => SetFilter(null, null)));
             foreach (var g in Enum.GetValues<Group>())
-                list.Add(new(Wording.GroupName(g) + (g == Group.Done ? "" : $" ({here.Count(i => Wording.GroupOf(store.StatusOf(i)) == g)})"),
+                list.Add(new(Wording.GroupName(g) + (g == Group.Done ? "" : $" ({here.Count(i => store.GroupOf(i) == g)})"),
                     statusFilter == g, () => SetFilter(g, null)));
             return list;
         }
         var done = ShownGroup == Group.Done;
-        var shown = open.Where(i => ShownGroup is not { } g || Wording.GroupOf(store.StatusOf(i)) == g).ToList();
+        var shown = open.Where(i => ShownGroup is not { } g || store.GroupOf(i) == g).ToList();
         string Count(int n) => done ? "" : $" ({n})";
         list.Add(new("All projects" + Count(shown.Count), projectFilter == null, () => SetFilter(null, null)));
         foreach (var p in Nav.Where(n => n.IsProject))
@@ -292,7 +292,7 @@ public sealed class MainModel : Observable
         if (row == null)
         {
             // Also clears a filter that hides it.
-            GoTo(store.Find(id) is { } i && Wording.GroupOf(store.StatusOf(i)) == Group.Done ? Group.Done : null);
+            GoTo(store.Find(id) is { } i && store.GroupOf(i) == Group.Done ? Group.Done : null);
             row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         }
         if (row != null) Selected = row; else Open(id);
@@ -422,7 +422,7 @@ public sealed class MainModel : Observable
         var counted = !ShowsState || screen == Screen.Empty;
         foreach (var n in Nav)
             if (n.Kind == NavKind.View && n.Group is { } g and not Group.Done)
-                n.Show(n.Label, counted ? open.Count(i => Wording.GroupOf(store.StatusOf(i)) == g) : 0);
+                n.Show(n.Label, counted ? open.Count(i => store.GroupOf(i) == g) : 0);
         var want = Nav.Where(n => n.Kind == NavKind.View).ToList();
         if (store.Projects.Count > 0)
         {
@@ -457,7 +457,7 @@ public sealed class MainModel : Observable
         foreach (var g in Enum.GetValues<Group>())
         {
             if (!IsSearching && ShownGroup is { } only && only != g) continue;
-            var members = items.Where(i => Wording.GroupOf(store.StatusOf(i)) == g).ToList();
+            var members = items.Where(i => store.GroupOf(i) == g).ToList();
             if (members.Count == 0) continue;
             var name = Wording.GroupName(g);
             if (!headers.TryGetValue(name, out var header)) headers[name] = header = new HeaderRow(name);
@@ -484,7 +484,7 @@ public sealed class MainModel : Observable
         var full = store.ProgressOf(i.Id);
         var answered = full != null && g == Group.Ready && Wording.IsAnswered(full);
         var who = Wording.ForName(full?.For, store.Me);
-        row.Show(i.Title, Wording.OneLine(i.Summary ?? ""), g, Wording.RowStatus(i, store.StatusOf(i), full?.Progress, answered),
+        row.Show(i.Title, Wording.OneLine(i.Summary ?? ""), g, Wording.RowStatus(i, store.StatusOf(i), full?.Progress, answered, full?.Questions ?? (i.OpenQuestions == 0 ? [] : null)),
             Wording.When(i.UpdatedAt, now),
             i.Kind != "handoff" ? "" : who == null ? "Handoff" : "Handoff for " + (who == "Me" ? "me" : who));
         return row;
@@ -784,43 +784,63 @@ public sealed class MainModel : Observable
         catch (ApiException e) { SayFailed(e); }
     }
 
-    public async Task SendReply()
+    /// <summary>Sends the first answer that is written.</summary>
+    public Task SendReply() => detail?.Asking.FirstOrDefault(c => c.CanSend) is { } card ? SendReply(card) : Task.CompletedTask;
+
+    /// <summary>Answers the card's question. A blocked to-do without a
+    /// question of its own gets the answer as a progress step.</summary>
+    public async Task SendReply(QuestionCard card)
     {
-        if (detail is not { CanSend: true } d) return;
-        var text = d.Reply.Trim();
+        if (detail is not { } d || d.Id != card.ItemId || !card.CanSend) return;
+        var text = card.Reply.Trim();
         if (text.Length > Limits.Answer)
         {
-            d.ReplyError = $"This is {text.Length} characters; the limit is {Limits.Answer}.";
+            card.ReplyError = $"This is {text.Length} characters; the limit is {Limits.Answer}.";
             return;
         }
-        d.Sending = true;
+        card.Sending = true;
         try
         {
-            await store.Answer(d.Id, text.ReplaceLineEndings("\n"));
-            d.Reply = "";
+            if (card.QuestionId is { } question) await store.AnswerQuestion(d.Id, question, text.ReplaceLineEndings("\n"));
+            else await store.Answer(d.Id, text.ReplaceLineEndings("\n"));
+            card.Reply = "";
+            if (card.IsChange) d.Changing = null;
             await Load(d);
             SayAnswered(d.Id);
         }
         catch (ApiException e)
         {
-            d.ReplyError = FormModel.Sentence(e.Message) + " Your answer is still here; send it again.";
+            card.ReplyError = FormModel.Sentence(e.Message) + " Your answer is still here; send it again.";
         }
         finally
         {
-            d.Sending = false;
+            card.Sending = false;
         }
+    }
+
+    /// <summary>Opens a box to give an answered question another answer.</summary>
+    public void ChangeAnswer(string questionId)
+    {
+        if (detail is not { Item: not null } d) return;
+        d.Changing = questionId;
+        UpdateDetail();
+    }
+
+    public void CancelChange()
+    {
+        if (detail is not { Item: not null } d) return;
+        d.Changing = null;
+        UpdateDetail();
     }
 
     public void SayAnswered(string id) => Say("Answer saved for the agent", "Copy prompt", () => CopyPrompt(id));
 
     /// <summary>An answer from a notification that couldn't be saved: the
     /// to-do opens with the text in its reply box.</summary>
-    public void KeepReply(string id, string text, string error)
+    public void KeepReply(string id, string? questionId, string text, string error)
     {
         OpenItem(id);
-        if (detail?.Id != id) return;
-        detail.Reply = text;
-        detail.ReplyError = error;
+        if (detail?.Id == id) detail.KeepReply(questionId, text, error);
     }
 
     /// <summary>Esc: closes the topmost thing. False when there was none.</summary>

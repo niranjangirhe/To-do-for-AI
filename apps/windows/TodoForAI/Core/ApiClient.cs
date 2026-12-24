@@ -118,6 +118,11 @@ public sealed class ApiClient : IDisposable
     public Task<Item> AddProgress(string id, string step, string note) =>
         Send<Item>(HttpMethod.Post, Path(id) + "/progress", new Dictionary<string, object?> { ["step"] = step, ["note"] = note });
 
+    /// <summary>Answers one question, or changes its answer.</summary>
+    public Task<ItemQuestion> AnswerQuestion(string questionId, string answer) =>
+        Send<ItemQuestion>(HttpMethod.Post, "/questions/" + Uri.EscapeDataString(questionId) + "/answer",
+            new Dictionary<string, object?> { ["answer"] = answer });
+
     public Task<Item> ReplaceContext(string id, string context) =>
         Send<Item>(HttpMethod.Put, Path(id) + "/context", new Dictionary<string, object?> { ["context"] = context, ["mode"] = "replace" });
 

@@ -17,7 +17,33 @@ public sealed record ItemSummary(
     string Status,
     string Priority,
     DateTimeOffset UpdatedAt,
-    int Steps = 0);
+    int Steps = 0,
+    // Questions waiting for the user. With one, the item needs them.
+    int OpenQuestions = 0);
+
+/// <summary>Something an agent asks the user about one item (core.Question).
+/// Status is "open", "answered" or "closed": withdrawn, or the item was
+/// finished first.</summary>
+public sealed record ItemQuestion(
+    string Id,
+    string ItemId,
+    string Question,
+    string Status,
+    Author AskedBy,
+    DateTimeOffset AskedAt,
+    string? Answer = null,
+    Author? AnsweredBy = null,
+    DateTimeOffset? AnsweredAt = null,
+    // An agent gave the answer because the user told it to.
+    bool OnBehalf = false)
+{
+    public bool IsOpen => Status == "open";
+    public bool IsAnswered => Status == "answered";
+}
+
+/// <summary>A linked item, as seen from the item it is listed on (core.Link).
+/// Relation is "parent", "child", "sibling", "after", "before" or "related".</summary>
+public sealed record LinkedItem(string Relation, string Id, string Title, string Kind, string Status);
 
 public sealed record Author(string Type, string Name, string? SessionName = null)
 {
@@ -46,10 +72,15 @@ public sealed record Item(
     DateTimeOffset UpdatedAt,
     int ContextVersion,
     string? Context,
-    List<ProgressEntry>? Progress)
+    List<ProgressEntry>? Progress,
+    List<ItemQuestion>? Questions = null,
+    List<LinkedItem>? Links = null)
 {
+    /// <summary>The questions that wait for the user, oldest first.</summary>
+    public List<ItemQuestion> OpenQuestions => Questions?.FindAll(q => q.IsOpen) ?? [];
+
     public ItemSummary ToSummary(int steps) =>
-        new(Id, Kind, Title, Summary, Project?.Name, Status, Priority, UpdatedAt, steps);
+        new(Id, Kind, Title, Summary, Project?.Name, Status, Priority, UpdatedAt, steps, OpenQuestions.Count);
 }
 
 public sealed record ItemPage(List<ItemSummary>? Items, string? NextCursor);

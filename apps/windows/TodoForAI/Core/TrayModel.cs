@@ -39,8 +39,8 @@ public sealed class TrayModel : Observable
     public void Update(TodoStore store, MainModel main, string? problem, DateTimeOffset now)
     {
         var open = store.LoadedAt == null || main.Screen == Screen.Stopped ? [] : store.OpenItems;
-        var needs = open.Where(i => Wording.GroupOf(store.StatusOf(i)) == Group.NeedsYou).ToList();
-        var running = open.Where(i => Wording.GroupOf(store.StatusOf(i)) == Group.Running).ToList();
+        var needs = open.Where(i => store.GroupOf(i) == Group.NeedsYou).ToList();
+        var running = open.Where(i => store.GroupOf(i) == Group.Running).ToList();
         Fill(Needs, needs.Take(MaxNeeds).Select(i => NeedsCard(store, i)).ToList());
         Fill(Running, running.Take(MaxRunning).Select(i => RunningCard(store, i, now)).ToList());
         MoreNeeds = More(needs.Count - MaxNeeds);
@@ -72,13 +72,12 @@ public sealed class TrayModel : Observable
 
     static TrayCard NeedsCard(TodoStore store, ItemSummary i)
     {
-        var q = Wording.Question(store.ProgressOf(i.Id)?.Progress);
-        var text = q == null ? i.Summary ?? "" : Wording.QuestionText(q);
+        var text = Wording.NeedsLine(store.ProgressOf(i.Id)) ?? i.Summary ?? "";
         return new TrayCard(i.Id, i.Title, Wording.OneLine(text), Icon.Ask, nameof(Group.NeedsYou));
     }
 
     static TrayCard RunningCard(TodoStore store, ItemSummary i, DateTimeOffset now) =>
-        new(i.Id, i.Title, $"{Wording.RowStatus(i, store.StatusOf(i), store.ProgressOf(i.Id)?.Progress, false)}, {LowerFirst(Wording.When(i.UpdatedAt, now))}",
+        new(i.Id, i.Title, $"{Wording.RowStatus(i, store.StatusOf(i), store.ProgressOf(i.Id)?.Progress, false, [])}, {LowerFirst(Wording.When(i.UpdatedAt, now))}",
             Icon.Running, nameof(Group.Running));
 
     static string LowerFirst(string s) => char.ToLowerInvariant(s[0]) + s[1..];
