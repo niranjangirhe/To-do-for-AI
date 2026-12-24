@@ -193,16 +193,17 @@ func (a *api) listItems(w http.ResponseWriter, r *http.Request) {
 }
 
 type createReq struct {
-	Kind      core.Kind     `json:"kind"`
-	Title     string        `json:"title"`
-	Notes     string        `json:"notes"`
-	Summary   string        `json:"summary"`
-	Context   string        `json:"context"`
-	Priority  core.Priority `json:"priority"`
-	Tags      []string      `json:"tags"`
-	For       string        `json:"for"`
-	ProjectID string        `json:"project_id"`
-	Repo      string        `json:"repo"`
+	Kind      core.Kind        `json:"kind"`
+	Title     string           `json:"title"`
+	Notes     string           `json:"notes"`
+	Summary   string           `json:"summary"`
+	Context   string           `json:"context"`
+	Priority  core.Priority    `json:"priority"`
+	Tags      []string         `json:"tags"`
+	For       string           `json:"for"`
+	ProjectID string           `json:"project_id"`
+	Repo      string           `json:"repo"`
+	Links     []core.LinkInput `json:"links"`
 }
 
 func (a *api) createItem(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +214,7 @@ func (a *api) createItem(w http.ResponseWriter, r *http.Request) {
 	res, err := a.svc.Create(r.Context(), core.CreateInput{
 		Kind: in.Kind, Title: in.Title, Notes: in.Notes, Summary: in.Summary, Context: in.Context,
 		Priority: in.Priority, Tags: in.Tags, For: in.For, ProjectID: in.ProjectID, Repo: in.Repo,
-		Author: a.author(r),
+		Links: in.Links, Author: a.author(r),
 	})
 	if err != nil {
 		a.fail(w, err)
@@ -244,15 +245,17 @@ func (a *api) getItem(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateReq struct {
-	Title     *string        `json:"title"`
-	Notes     *string        `json:"notes"`
-	Summary   *string        `json:"summary"`
-	Priority  *core.Priority `json:"priority"`
-	Status    *core.Status   `json:"status"`
-	Tags      *[]string      `json:"tags"`
-	For       *string        `json:"for"`
-	ProjectID *string        `json:"project_id"`
-	Repo      *string        `json:"repo"`
+	Title     *string          `json:"title"`
+	Notes     *string          `json:"notes"`
+	Summary   *string          `json:"summary"`
+	Priority  *core.Priority   `json:"priority"`
+	Status    *core.Status     `json:"status"`
+	Tags      *[]string        `json:"tags"`
+	For       *string          `json:"for"`
+	ProjectID *string          `json:"project_id"`
+	Repo      *string          `json:"repo"`
+	Link      []core.LinkInput `json:"link"`   // links to add
+	Unlink    []string         `json:"unlink"` // ids of items to unlink
 }
 
 func (a *api) updateItem(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +265,8 @@ func (a *api) updateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	it, err := a.svc.Update(r.Context(), r.PathValue("id"), core.UpdateInput{
 		Title: in.Title, Notes: in.Notes, Summary: in.Summary, Priority: in.Priority, Status: in.Status,
-		Tags: in.Tags, For: in.For, ProjectID: in.ProjectID, Repo: in.Repo, Author: a.author(r),
+		Tags: in.Tags, For: in.For, ProjectID: in.ProjectID, Repo: in.Repo,
+		Link: in.Link, Unlink: in.Unlink, Author: a.author(r),
 	})
 	if err != nil {
 		a.fail(w, err)

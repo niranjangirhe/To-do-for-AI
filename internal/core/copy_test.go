@@ -34,6 +34,7 @@ func contents(t *testing.T, db *store.DB) []string {
 		`SELECT row_to_json(t)::text FROM todo_for_ai.tags t ORDER BY item_id, tag`,
 		`SELECT row_to_json(t)::text FROM todo_for_ai.item_search t ORDER BY item_id`,
 		`SELECT row_to_json(t)::text FROM todo_for_ai.questions t ORDER BY id`,
+		`SELECT row_to_json(t)::text FROM todo_for_ai.links t ORDER BY from_id, to_id`,
 	} {
 		rows, err := stringsOf(context.Background(), db.Reader(), q)
 		if err != nil {
@@ -74,6 +75,16 @@ func fill(t *testing.T, s *Service) []*Item {
 			}
 		}
 		items = append(items, it)
+	}
+	// Item 0 is the parent of 1 and 2; 3 comes after 2; 4 is related to 0.
+	for _, l := range []struct {
+		item  int
+		rel   LinkRelation
+		other int
+	}{{1, RelParent, 0}, {2, RelParent, 0}, {3, RelAfter, 2}, {4, RelRelated, 0}} {
+		if _, err := s.Update(ctx, items[l.item].ID, UpdateInput{Link: []LinkInput{{Relation: l.rel, ID: items[l.other].ID}}, Author: codex}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return items
 }
@@ -135,7 +146,13 @@ func TestCopyIntoListWithItems(t *testing.T) {
 	}
 	here := mustCreate(t, d, CreateInput{Title: "Here", Summary: "s", Repo: "github.com/acme/shared", Author: claude})
 	there := mustCreate(t, s, CreateInput{Title: "There", Summary: "s", Repo: "git@github.com:Acme/Shared.git", Author: claude})
-	loose := mustCreate(t, s, CreateInput{Title: "Loose", Summary: "no project", Author: claude})
+	// A new item linked to one the other list has already, and a new
+	// question on one that was copied before.
+	loose := mustCreate(t, s, CreateInput{Title: "Loose", Summary: "no project", Author: claude,
+		Links: []LinkInput{{Relation: RelBefore, ID: items[1].ID}, {Relation: RelRelated, ID: there.ID}}})
+	if _, err := s.Ask(ctx, items[1].ID, "Asked after the copy?", claude); err != nil {
+		t.Fatal(err)
+	}
 
 	res, err := CopyList(ctx, src, dst, false)
 	if err != nil || *res != (CopyResult{Items: 2, Projects: 1, Skipped: 5}) {
@@ -157,6 +174,19 @@ func TestCopyIntoListWithItems(t *testing.T) {
 	if got := get(loose.ID); got.Project != nil {
 		t.Errorf("project %v, want none", got.Project)
 	}
+	// The links of a copied item come with it; an item that was there
+	// already stays as it was, without the question it got since.
+	var links []string
+	for _, l := range get(loose.ID).Links {
+		links = append(links, string(l.Relation)+" "+l.ID)
+	}
+	if want := "before " + items[1].ID + ", related " + there.ID; strings.Join(links, ", ") != want {
+		t.Errorf("links of the copied item: %v, want %s", links, want)
+	}
+	got := get(items[1].ID)
+	if n := len(got.Links); len(got.Questions) != 2 || n != 3 || got.Links[n-1] != (Link{RelAfter, loose.ID, "Loose", KindTodo, StatusOpen}) {
+		t.Errorf("the item both lists had: %d questions, links %+v", len(got.Questions), got.Links)
+	}
 }
 
 func TestCopySkipsTheSameContents(t *testing.T) {
@@ -175,7 +205,11 @@ func TestCopySkipsTheSameContents(t *testing.T) {
 		change(&in)
 		mustCreate(t, s, in)
 	}
-	mustCreate(t, s, milk) // twice here, once there: one is still missing there
+	second := mustCreate(t, s, milk) // twice here, once there: one is still missing there
+	// A link to an item that the other list has under another id is left out.
+	if _, err := s.Update(ctx, second.ID, UpdateInput{Link: []LinkInput{{Relation: RelRelated, ID: first.ID}}, Author: claude}); err != nil {
+		t.Fatal(err)
+	}
 	want := CopyResult{Items: 4, Projects: 2, Skipped: 1}
 	for _, dryRun := range []bool{true, false} {
 		if res, err := CopyList(ctx, src, dst, dryRun); err != nil || *res != want {

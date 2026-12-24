@@ -12,9 +12,10 @@ import (
 // them or not. Keep them small. Tokens are estimated as characters / 4,
 // which is close for English and JSON.
 //
-// Raised for 0.6: 1700 → 1850 for ask_question and answer_question.
+// Raised for 0.6: 1700 → 2100 for ask_question and answer_question, and for
+// links on create_item and update_item.
 const (
-	toolsTokenBudget        = 1850
+	toolsTokenBudget        = 2100
 	instructionsTokenBudget = 550
 )
 

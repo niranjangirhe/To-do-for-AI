@@ -326,6 +326,7 @@ func Brief(it *Item) string {
 	if it.Context != nil && strings.TrimSpace(*it.Context) != "" {
 		fmt.Fprintf(&b, "## Context (v%d)\n\n%s\n\n", it.ContextVersion, strings.TrimSpace(*it.Context))
 	}
+	WriteLinks(&b, it.Links)
 	WriteQuestions(&b, it.Questions)
 	if len(it.Progress) > 0 {
 		b.WriteString("## Progress\n\n")

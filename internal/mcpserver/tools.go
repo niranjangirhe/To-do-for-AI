@@ -33,7 +33,7 @@ func (t *tools) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_item",
-		Description: "Get one item with notes, context, questions and progress. Use skip_context / skip_progress to save tokens.",
+		Description: "Get one item with notes, context, linked items, questions and progress. Use skip_context / skip_progress to save tokens.",
 		Annotations: readOnly,
 	}, t.getItem)
 
@@ -45,7 +45,7 @@ func (t *tools) register(s *mcp.Server) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "update_item",
-		Description: "Change an item's title, notes, summary, status, priority, tags, recipient or project. Only the fields given change. To finish an item use complete_item.",
+		Description: "Change an item's title, notes, summary, status, priority, tags, recipient, project or links. Only the fields given change. To finish an item use complete_item.",
 		Annotations: notDestructive(),
 	}, t.updateItem)
 
@@ -172,13 +172,38 @@ type createIn struct {
 	Tags     []string `json:"tags,omitempty"`
 	Priority string   `json:"priority,omitempty" jsonschema:"low, normal (default) or high"`
 	For      string   `json:"for,omitempty" jsonschema:"Handoffs: intended agent, e.g. codex"`
+	Links    []linkIn `json:"links,omitempty" jsonschema:"Items this one belongs with, e.g. its parent when work is split"`
+}
+
+// linkIn is one link, read as "the other item is this one's <relation>" or
+// "this item comes <relation> it".
+type linkIn struct {
+	ID       string `json:"id" jsonschema:"The other item's id"`
+	Relation string `json:"relation" jsonschema:"What the other item is to this one: parent, child or related; or after / before if this one comes after / before it"`
+}
+
+func linkInputs(in []linkIn) []core.LinkInput {
+	out := make([]core.LinkInput, 0, len(in))
+	for _, l := range in {
+		out = append(out, core.LinkInput{ID: l.ID, Relation: core.LinkRelation(l.Relation)})
+	}
+	return out
+}
+
+// linkLine lists an item's links in one line, e.g. "parent td_8f2k3x, child td_4t7m2c".
+func linkLine(links []core.Link) string {
+	parts := make([]string, 0, len(links))
+	for _, l := range links {
+		parts = append(parts, string(l.Relation)+" "+l.ID)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (t *tools) createItem(ctx context.Context, req *mcp.CallToolRequest, in createIn) (*mcp.CallToolResult, any, error) {
 	res, err := t.svc.Create(ctx, core.CreateInput{
 		Kind: core.Kind(in.Kind), Title: in.Title, Summary: in.Summary, Context: in.Context,
 		Notes: in.Notes, Repo: in.Repo, Tags: in.Tags, Priority: core.Priority(in.Priority),
-		For: in.For, Author: authorFrom(req),
+		For: in.For, Links: linkInputs(in.Links), Author: authorFrom(req),
 	})
 	if err != nil {
 		return nil, nil, toolError(err)
@@ -190,6 +215,9 @@ func (t *tools) createItem(ctx context.Context, req *mcp.CallToolRequest, in cre
 		fmt.Fprintf(&b, " in project %s", it.Project.Name)
 	}
 	b.WriteString(").")
+	if len(it.Links) > 0 {
+		fmt.Fprintf(&b, " Linked: %s.", linkLine(it.Links))
+	}
 	if len(res.Similar) > 0 {
 		b.WriteString("\n\nSimilar open items. If the new item duplicates one, cancel the new one (update_item status cancelled) and update the existing one instead:\n")
 		for _, s := range res.Similar {
@@ -212,12 +240,14 @@ type updateIn struct {
 	Tags     *[]string `json:"tags,omitempty" jsonschema:"Replaces all tags"`
 	For      *string   `json:"for,omitempty" jsonschema:"Handoffs: intended agent"`
 	Repo     *string   `json:"repo,omitempty" jsonschema:"Move to the project for this git remote"`
+	Link     []linkIn  `json:"link,omitempty" jsonschema:"Links to add. A new parent replaces the old one"`
+	Unlink   []string  `json:"unlink,omitempty" jsonschema:"Ids of items to unlink from this one"`
 }
 
 func (t *tools) updateItem(ctx context.Context, req *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, any, error) {
 	u := core.UpdateInput{
 		Title: in.Title, Summary: in.Summary, Notes: in.Notes, Tags: in.Tags,
-		For: in.For, Repo: in.Repo, Author: authorFrom(req),
+		For: in.For, Repo: in.Repo, Link: linkInputs(in.Link), Unlink: in.Unlink, Author: authorFrom(req),
 	}
 	if in.Status != nil {
 		st := core.Status(*in.Status)
@@ -231,7 +261,15 @@ func (t *tools) updateItem(ctx context.Context, req *mcp.CallToolRequest, in upd
 	if err != nil {
 		return nil, nil, toolError(err)
 	}
-	return text("Updated. " + itemHeader(it)), nil, nil
+	out := "Updated. " + itemHeader(it)
+	if len(in.Link)+len(in.Unlink) > 0 {
+		if len(it.Links) == 0 {
+			out += "\nNo linked items."
+		} else {
+			out += "\nLinked: " + linkLine(it.Links) + "."
+		}
+	}
+	return text(out), nil, nil
 }
 
 // ---------- update_context ----------

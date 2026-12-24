@@ -279,3 +279,70 @@ func TestQuestionsOverMCP(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksOverMCP(t *testing.T) {
+	s := testutil.StartServer(t)
+	cs := testutil.Connect(t, s.URL, "claude-code", "")
+	create := func(title string, links ...map[string]any) (string, string) {
+		args := map[string]any{"title": title, "summary": title + " for the shop."}
+		if len(links) > 0 {
+			args["links"] = links
+		}
+		out := testutil.MustCall(t, cs, "create_item", args)
+		return idRe.FindString(out), out
+	}
+
+	// Work splits: a parent and three branches, linked as they are created.
+	shop, _ := create("Shop")
+	back, out := create("Back end", map[string]any{"id": shop, "relation": "parent"})
+	if !strings.Contains(out, "Linked: parent "+shop+".") {
+		t.Errorf("create with a link: %s", out)
+	}
+	front, _ := create("Front end", map[string]any{"id": shop, "relation": "parent"}, map[string]any{"id": back, "relation": "after"})
+	deploy, _ := create("Deployment")
+	out = testutil.MustCall(t, cs, "update_item", map[string]any{"id": deploy, "link": []map[string]any{
+		{"id": shop, "relation": "parent"}, {"id": front, "relation": "after"}, {"id": back, "relation": "related"},
+	}})
+	if !strings.Contains(out, "Linked: parent "+shop+", sibling "+back+", sibling "+front+", after "+front+", related "+back+".") {
+		t.Errorf("update_item with links: %s", out)
+	}
+
+	// The agent that opens one branch finds the others.
+	testutil.MustCall(t, cs, "complete_item", map[string]any{"id": back, "note": "API merged; responses are JSON:API"})
+	out = testutil.MustCall(t, cs, "pull_item", map[string]any{"id": front})
+	for _, want := range []string{
+		"## Linked items",
+		"- parent: " + shop + " · todo · open — Shop",
+		"- sibling (same parent): " + back + " · todo · done — Back end",
+		"- sibling (same parent): " + deploy + " · todo · open — Deployment",
+		"- comes after: " + back + " · todo · done — Back end",
+		"- comes before: " + deploy + " · todo · open — Deployment",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("brief misses %q:\n%s", want, out)
+		}
+	}
+	out = testutil.MustCall(t, cs, "get_item", map[string]any{"id": shop, "skip_context": true, "skip_progress": true})
+	if !strings.Contains(out, "- child: "+front+" · todo · in_progress — Front end") {
+		t.Errorf("get_item on the parent:\n%s", out)
+	}
+
+	out = testutil.MustCall(t, cs, "update_item", map[string]any{"id": deploy, "unlink": []string{back, front, shop}})
+	if !strings.Contains(out, "No linked items.") {
+		t.Errorf("unlink: %s", out)
+	}
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"id": deploy, "link": []map[string]any{{"id": deploy, "relation": "related"}}}, "can't be linked to itself"},
+		{map[string]any{"id": deploy, "link": []map[string]any{{"id": back, "relation": "blocks"}}}, "use parent, child, after, before or related"},
+		{map[string]any{"id": deploy, "link": []map[string]any{{"id": "td_zzzzzz", "relation": "parent"}}}, "not found"},
+		{map[string]any{"id": deploy, "unlink": []string{back}}, "isn't linked"},
+	} {
+		text, isErr := testutil.Call(t, cs, "update_item", c.args)
+		if !isErr || !strings.Contains(text, c.want) {
+			t.Errorf("update_item %v: isErr=%v %s", c.args, isErr, text)
+		}
+	}
+}

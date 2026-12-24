@@ -151,6 +151,7 @@ func Render(it *core.Item) string {
 			fmt.Fprintf(&b, "## Context (v%d)\n\n%s\n\n", it.ContextVersion, strings.TrimSpace(*it.Context))
 		}
 	}
+	core.WriteLinks(&b, it.Links)
 	core.WriteQuestions(&b, it.Questions)
 	if len(it.Progress) > 0 {
 		b.WriteString("## Progress\n\n")

@@ -27,6 +27,7 @@ There is a single data model. An item is either a **to-do** or a **handoff**, se
 | `context` | agent | One Markdown document (`context.md`), **text only in V1**. Editable, and **every version is kept**. Files are mentioned by path in the text (see §5). |
 | `progress` | both | Append-only timeline (see §3). |
 | `questions` | both | Questions for the user, each answered on its own (see §12). |
+| `links` | both | Other items this one belongs with: parent, children, what it comes after or before, related ones (see §13). |
 | `status` | both | Fixed set (see §3). |
 | `project` | both | Optional parent project (see §6). An item without a project is independent. |
 | `tags` | both | Free-form labels. |
@@ -165,7 +166,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 - Semantic / vector search
 - Staleness check on pull (diff referenced files since capture)
 - Secret redaction
-- Sub-tasks, dependencies, "claimed by agent X" locks
+- "Claimed by agent X" locks, and dependencies that block or order work. Items can be linked as parent and child or as coming after one another since 0.6, for information only (§13).
 - Session-start hooks that show pending items
 
 ## 11. Proposed for V1, not yet confirmed
@@ -215,3 +216,24 @@ Decided with the user on 2026-12-24. Up to 0.5 a question was just the last prog
 - **Agents hear about answers while they work**, not only when they open the item: the result of `add_progress` and `update_context` ends with a short line for each answer given since that chat last wrote to the item. "That chat" is the chat ID the bridge reports, or the agent's name when there is none. Nothing extra is stored for this.
 - Live events: `question.asked`, `question.answered` and `question.closed`, each with `item_id` and `question_id`.
 - A to-do that is `blocked` without a question record still counts as needing the user, as before 0.6.
+
+## 13. Links between items (0.6)
+
+Decided with the user on 2026-12-24. When work splits into branches (front end, back end and deployment, each with its own agent), every item shows which others belong with it, so an agent can look there before asking the user.
+
+- **Related to**, **comes after** (shown as "comes before" on the other item) and **parent / child**. Items with the same parent show as **siblings**.
+- **Information only.** A link never blocks work, changes a status, locks anything or enforces an order. The user explicitly doesn't want complex rules.
+- A link is **stored once** and shown on both items, so the two sides can't disagree. Siblings aren't stored; they are derived from the parent.
+- Links may cross projects. Finished items still show, with their status.
+
+| Rule | Why |
+|---|---|
+| Two items have one link. A new one replaces what was between them; the same one twice changes nothing. | "Related" and "comes after" at once would say nothing more. |
+| An item has one parent. A new parent replaces the old. | Siblings stay well defined. |
+| Refused: a link to itself, to an item that doesn't exist, and a parent that is already below its child. | These make no sense. Nothing else is checked. |
+| Deleting an item removes its links, not the linked items. | |
+
+- `get_item` and `pull_item` list the linked items with relation, id, kind, status and title. The REST API returns the same as `links` on an item.
+- Agents add links with `links` on `create_item` and with `link` / `unlink` on `update_item`: `{ id, relation }`, where `relation` says what the other item is to this one (`parent`, `child`, `related`) or that this one comes `after` / `before` it. The REST API takes the same fields on `POST /items` and `PATCH /items/{id}`.
+- Linking writes no progress entry and doesn't touch the other item. Both items get a live `item.updated` event.
+- Copying a list keeps a link when the items at both its ends are in the destination.

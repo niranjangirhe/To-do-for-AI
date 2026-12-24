@@ -415,3 +415,56 @@ func TestRESTQuestions(t *testing.T) {
 		t.Errorf("empty question: %d %+v", code, e)
 	}
 }
+
+func TestRESTLinks(t *testing.T) {
+	s := testutil.StartServer(t)
+	c := newClient(t, s.URL)
+	type linked struct {
+		ID    string
+		Links []struct{ Relation, ID, Title, Kind, Status string }
+	}
+	create := func(body map[string]any) string {
+		var res struct{ Item linked }
+		if code := c.do("POST", "/api/v1/items", body, &res); code != 201 {
+			t.Fatalf("create %v: %d", body, code)
+		}
+		return res.Item.ID
+	}
+	shop := create(map[string]any{"title": "Shop"})
+	back := create(map[string]any{"title": "Back end", "links": []map[string]any{{"id": shop, "relation": "parent"}}})
+	front := create(map[string]any{"title": "Front end"})
+
+	var it linked
+	if code := c.do("PATCH", "/api/v1/items/"+front, map[string]any{"link": []map[string]any{
+		{"id": shop, "relation": "parent"}, {"id": back, "relation": "after"},
+	}}, &it); code != 200 || len(it.Links) != 3 {
+		t.Fatalf("link: %d %+v", code, it)
+	}
+	c.do("POST", "/api/v1/items/"+back+"/complete", map[string]any{"note": "merged"}, nil)
+	c.do("GET", "/api/v1/items/"+front+"?include=", nil, &it)
+	want := []struct{ Relation, ID, Title, Kind, Status string }{
+		{"parent", shop, "Shop", "todo", "open"},
+		{"sibling", back, "Back end", "todo", "done"},
+		{"after", back, "Back end", "todo", "done"},
+	}
+	if len(it.Links) != 3 || it.Links[0] != want[0] || it.Links[1] != want[1] || it.Links[2] != want[2] {
+		t.Errorf("links = %+v", it.Links)
+	}
+	it = linked{}
+	c.do("GET", "/api/v1/items/"+back, nil, &it)
+	if len(it.Links) != 3 || it.Links[2].Relation != "before" || it.Links[2].ID != front {
+		t.Errorf("the other side = %+v", it.Links)
+	}
+
+	it = linked{}
+	if code := c.do("PATCH", "/api/v1/items/"+shop, map[string]any{"unlink": []string{front}}, &it); code != 200 || len(it.Links) != 1 {
+		t.Errorf("unlink: %d %+v", code, it)
+	}
+	var e apiErr
+	if code := c.do("PATCH", "/api/v1/items/"+shop, map[string]any{"link": []map[string]any{{"id": shop, "relation": "related"}}}, &e); code != 400 || e.Error.Field != "links" {
+		t.Errorf("link to itself: %d %+v", code, e)
+	}
+	if code := c.do("PATCH", "/api/v1/items/"+shop, map[string]any{"link": []map[string]any{{"id": "td_zzzzzz", "relation": "related"}}}, &e); code != 404 {
+		t.Errorf("link to a missing item: %d %+v", code, e)
+	}
+}

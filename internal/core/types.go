@@ -129,6 +129,8 @@ type Item struct {
 	ContextVersion int             `json:"context_version"`
 	Context        *string         `json:"context,omitempty"`  // nil when not requested
 	Progress       []ProgressEntry `json:"progress,omitempty"` // empty when not requested
+	// Links are the items this one is linked to, and its siblings.
+	Links []Link `json:"links,omitempty"`
 	// Questions are all the questions asked on this item, oldest first.
 	Questions []Question `json:"questions,omitempty"`
 	// NewAnswers are answers the writing chat hasn't been told about yet.

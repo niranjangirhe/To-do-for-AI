@@ -19,6 +19,7 @@ type CreateInput struct {
 	For       string // intended recipient of a handoff, e.g. "codex"
 	ProjectID string // or Repo
 	Repo      string // git remote URL; finds or creates the project
+	Links     []LinkInput
 	Author    Author
 }
 
@@ -74,47 +75,57 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	}
 
 	var id, projectID string
-	err = s.save(ctx, EventItemCreated, &id, in.Author, func(tx querier) error {
-		projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
-		if err != nil {
-			return err
-		}
-		id, err = uniqueItemID(ctx, tx)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		ver := 0
-		if strings.TrimSpace(in.Context) != "" {
-			ver = 1
-		}
-		var proj any
-		if projectID != "" {
-			proj = projectID
-		}
-		aj := authorJSON(in.Author)
-		if _, err := tx.ExecContext(ctx, `
+	err = s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+		var touched []string
+		err := func() error {
+			projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
+			if err != nil {
+				return err
+			}
+			id, err = uniqueItemID(ctx, tx)
+			if err != nil {
+				return err
+			}
+			now := s.now()
+			ver := 0
+			if strings.TrimSpace(in.Context) != "" {
+				ver = 1
+			}
+			var proj any
+			if projectID != "" {
+				proj = projectID
+			}
+			aj := authorJSON(in.Author)
+			if _, err := tx.ExecContext(ctx, `
 			INSERT INTO todo_for_ai.items (id, kind, title, notes, summary, status, priority, project_id, for_agent,
 			                   created_by, updated_by, created_at, updated_at, context_version)
 			VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)`,
-			id, in.Kind, in.Title, in.Notes, in.Summary, in.Priority, proj, strings.TrimSpace(in.For),
-			aj, aj, dbTime(now), dbTime(now), ver); err != nil {
-			return err
-		}
-		if ver == 1 {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO todo_for_ai.context_versions (item_id, version, body, author, created_at) VALUES (?, 1, ?, ?::jsonb, ?)`,
-				id, in.Context, aj, dbTime(now)); err != nil {
+				id, in.Kind, in.Title, in.Notes, in.Summary, in.Priority, proj, strings.TrimSpace(in.For),
+				aj, aj, dbTime(now), dbTime(now), ver); err != nil {
 				return err
 			}
+			if ver == 1 {
+				if _, err := tx.ExecContext(ctx,
+					`INSERT INTO todo_for_ai.context_versions (item_id, version, body, author, created_at) VALUES (?, 1, ?, ?::jsonb, ?)`,
+					id, in.Context, aj, dbTime(now)); err != nil {
+					return err
+				}
+			}
+			if err := setTags(ctx, tx, id, tags); err != nil {
+				return err
+			}
+			if err := s.addProgressTx(ctx, tx, id, now, in.Author, "created", ""); err != nil {
+				return err
+			}
+			if touched, err = changeLinks(ctx, tx, id, in.Links, nil, in.Author, now); err != nil {
+				return err
+			}
+			return syncSearch(ctx, tx, id)
+		}()
+		if err != nil {
+			return nil, err
 		}
-		if err := setTags(ctx, tx, id, tags); err != nil {
-			return err
-		}
-		if err := s.addProgressTx(ctx, tx, id, now, in.Author, "created", ""); err != nil {
-			return err
-		}
-		return syncSearch(ctx, tx, id)
+		return s.linkEvents(s.event(EventItemCreated, id, in.Author), touched, in.Author), nil
 	})
 	if err != nil {
 		return nil, err
@@ -229,6 +240,9 @@ func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOpti
 	// A write that locks the item reads it to check it, not to show it.
 	if !opt.lock {
 		if it.Questions, err = questionsFor(ctx, q, it.ID); err != nil {
+			return nil, err
+		}
+		if it.Links, err = linksFor(ctx, q, it.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -405,8 +419,10 @@ type UpdateInput struct {
 	Status    *Status
 	Tags      *[]string
 	For       *string
-	ProjectID *string // "" removes the project
-	Repo      *string // sets the project from a git remote
+	ProjectID *string     // "" removes the project
+	Repo      *string     // sets the project from a git remote
+	Link      []LinkInput // links to add; see addLink
+	Unlink    []string    // ids of items to unlink
 	Author    Author
 }
 
@@ -416,115 +432,125 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err := validateAuthor(in.Author); err != nil {
 		return nil, err
 	}
-	err := s.save(ctx, EventItemUpdated, &id, in.Author, func(tx querier) error {
-		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		sets := []string{}
-		args := []any{}
-		set := func(col string, v any) {
-			sets = append(sets, col+" = ?")
-			args = append(args, v)
-		}
-
-		if in.Title != nil {
-			t := strings.TrimSpace(*in.Title)
-			if t == "" {
-				return invalid("title", "can't be empty")
-			}
-			if err := checkLen("title", t, MaxTitleLen); err != nil {
-				return err
-			}
-			set("title", t)
-		}
-		if in.Notes != nil {
-			if err := checkLen("notes", *in.Notes, MaxNotesLen); err != nil {
-				return err
-			}
-			set("notes", *in.Notes)
-		}
-		if in.Summary != nil {
-			sm := strings.TrimSpace(*in.Summary)
-			if sm == "" && in.Author.Type == AuthorAgent {
-				return invalid("summary", "agents can't clear the summary; write a new 1–3 sentence summary instead")
-			}
-			if err := checkLen("summary", sm, MaxSummaryLen); err != nil {
-				return err
-			}
-			set("summary", sm)
-		}
-		if in.Priority != nil {
-			if err := validPriority(*in.Priority); err != nil {
-				return err
-			}
-			set("priority", *in.Priority)
-		}
-		if in.For != nil {
-			if err := checkLen("for", *in.For, MaxTagLen); err != nil {
-				return err
-			}
-			set("for_agent", strings.TrimSpace(*in.For))
-		}
-		if in.ProjectID != nil || in.Repo != nil {
-			pid, repo := "", ""
-			if in.ProjectID != nil {
-				pid = *in.ProjectID
-			}
-			if in.Repo != nil {
-				repo = *in.Repo
-			}
-			resolved, err := s.resolveProject(ctx, tx, pid, repo)
+	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+		var touched []string
+		err := func() error {
+			cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 			if err != nil {
 				return err
 			}
-			if resolved == "" {
-				set("project_id", nil)
-			} else {
-				set("project_id", resolved)
+			now := s.now()
+			sets := []string{}
+			args := []any{}
+			set := func(col string, v any) {
+				sets = append(sets, col+" = ?")
+				args = append(args, v)
 			}
-		}
-		if in.Status != nil && *in.Status != cur.Status {
-			st := *in.Status
-			if err := validStatus(cur.Kind, st); err != nil {
-				return err
+
+			if in.Title != nil {
+				t := strings.TrimSpace(*in.Title)
+				if t == "" {
+					return invalid("title", "can't be empty")
+				}
+				if err := checkLen("title", t, MaxTitleLen); err != nil {
+					return err
+				}
+				set("title", t)
 			}
-			if st == StatusDone {
-				return invalid("status", "use complete_item to mark an item done; it needs a final note saying what was done and where")
+			if in.Notes != nil {
+				if err := checkLen("notes", *in.Notes, MaxNotesLen); err != nil {
+					return err
+				}
+				set("notes", *in.Notes)
 			}
-			set("status", st)
-			if cur.Status.Closed() && !st.Closed() {
-				set("completed_at", nil)
+			if in.Summary != nil {
+				sm := strings.TrimSpace(*in.Summary)
+				if sm == "" && in.Author.Type == AuthorAgent {
+					return invalid("summary", "agents can't clear the summary; write a new 1–3 sentence summary instead")
+				}
+				if err := checkLen("summary", sm, MaxSummaryLen); err != nil {
+					return err
+				}
+				set("summary", sm)
 			}
-			if st.Closed() {
-				if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {
+			if in.Priority != nil {
+				if err := validPriority(*in.Priority); err != nil {
+					return err
+				}
+				set("priority", *in.Priority)
+			}
+			if in.For != nil {
+				if err := checkLen("for", *in.For, MaxTagLen); err != nil {
+					return err
+				}
+				set("for_agent", strings.TrimSpace(*in.For))
+			}
+			if in.ProjectID != nil || in.Repo != nil {
+				pid, repo := "", ""
+				if in.ProjectID != nil {
+					pid = *in.ProjectID
+				}
+				if in.Repo != nil {
+					repo = *in.Repo
+				}
+				resolved, err := s.resolveProject(ctx, tx, pid, repo)
+				if err != nil {
+					return err
+				}
+				if resolved == "" {
+					set("project_id", nil)
+				} else {
+					set("project_id", resolved)
+				}
+			}
+			if in.Status != nil && *in.Status != cur.Status {
+				st := *in.Status
+				if err := validStatus(cur.Kind, st); err != nil {
+					return err
+				}
+				if st == StatusDone {
+					return invalid("status", "use complete_item to mark an item done; it needs a final note saying what was done and where")
+				}
+				set("status", st)
+				if cur.Status.Closed() && !st.Closed() {
+					set("completed_at", nil)
+				}
+				if st.Closed() {
+					if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {
+						return err
+					}
+				}
+				if err := s.addProgressTx(ctx, tx, cur.ID, now, in.Author, "status",
+					string(cur.Status)+" → "+string(st)); err != nil {
 					return err
 				}
 			}
-			if err := s.addProgressTx(ctx, tx, cur.ID, now, in.Author, "status",
-				string(cur.Status)+" → "+string(st)); err != nil {
+			if in.Tags != nil {
+				tags, err := normalizeTags(*in.Tags)
+				if err != nil {
+					return err
+				}
+				if err := setTags(ctx, tx, cur.ID, tags); err != nil {
+					return err
+				}
+			}
+			if touched, err = changeLinks(ctx, tx, cur.ID, in.Link, in.Unlink, in.Author, now); err != nil {
 				return err
 			}
-		}
-		if in.Tags != nil {
-			tags, err := normalizeTags(*in.Tags)
-			if err != nil {
-				return err
-			}
-			if err := setTags(ctx, tx, cur.ID, tags); err != nil {
-				return err
-			}
-		}
 
-		set("updated_at", dbTime(now))
-		sets = append(sets, "updated_by = ?::jsonb")
-		args = append(args, authorJSON(in.Author))
-		args = append(args, cur.ID)
-		if _, err := tx.ExecContext(ctx, `UPDATE todo_for_ai.items SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
-			return err
+			set("updated_at", dbTime(now))
+			sets = append(sets, "updated_by = ?::jsonb")
+			args = append(args, authorJSON(in.Author))
+			args = append(args, cur.ID)
+			if _, err := tx.ExecContext(ctx, `UPDATE todo_for_ai.items SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...); err != nil {
+				return err
+			}
+			return syncSearch(ctx, tx, cur.ID)
+		}()
+		if err != nil {
+			return nil, err
 		}
-		return syncSearch(ctx, tx, cur.ID)
+		return s.linkEvents(s.event(EventItemUpdated, id, in.Author), touched, in.Author), nil
 	})
 	if err != nil {
 		return nil, err
@@ -538,15 +564,22 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		return err
 	}
 	id = strings.TrimSpace(id)
-	err := s.save(ctx, EventItemDeleted, &id, a, func(tx querier) error {
+	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+		// Its links go with it, so the items they led to change too.
+		touched, err := stringsOf(ctx, tx, `
+			SELECT to_id FROM todo_for_ai.links WHERE from_id = ?
+			UNION SELECT from_id FROM todo_for_ai.links WHERE to_id = ?`, id, id)
+		if err != nil {
+			return nil, err
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM todo_for_ai.items WHERE id = ?`, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			return notFound("item", id)
+			return nil, notFound("item", id)
 		}
-		return nil
+		return s.linkEvents(s.event(EventItemDeleted, id, a), touched, a), nil
 	})
 	return err
 }

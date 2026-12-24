@@ -32,7 +32,8 @@ const (
 var errDryRun = errors.New("dry run")
 
 // CopyList adds the items of src that dst doesn't have: with all context
-// versions, progress, tags and questions, and the same ids, authors and dates. An item
+// versions, progress, tags, questions and links, and the same ids, authors and
+// dates. A link is copied if the items at both its ends are in dst afterwards. An item
 // in both stays as it is in dst. In both means the same id, which a copy
 // keeps, or else the same contents: one written separately in each list. src is only read. Everything happens in one
 // transaction, so a copy that fails leaves dst as it was. With dryRun it
@@ -78,6 +79,7 @@ type copier struct {
 	dryRun   bool
 	projects map[string]string // id in the source → id in the destination
 	used     map[string]bool   // source projects of copied items
+	fresh    []string          // items copied so far
 	same     map[string]int    // contents of destination items the source has no id for → how many
 }
 
@@ -145,6 +147,32 @@ func (c *copier) run(ctx context.Context) error {
 		ids = ids[n:]
 	}
 	c.res.Projects = len(c.used)
+	return c.copyLinks(ctx)
+}
+
+// copyLinks copies the links of the copied items, as far as the item at the
+// other end is in the destination too.
+func (c *copier) copyLinks(ctx context.Context) error {
+	if c.dryRun || len(c.fresh) == 0 {
+		return nil
+	}
+	err := c.each(ctx, `
+		WITH f AS (`+idList+` AS id)
+		SELECT row_to_json(t)::text FROM todo_for_ai.links t
+		WHERE from_id IN (SELECT id FROM f) OR to_id IN (SELECT id FROM f)
+		ORDER BY created_at, from_id, to_id`, c.fresh,
+		func(rows []jsonRow) error {
+			_, err := c.to.ExecContext(ctx, `
+				INSERT INTO todo_for_ai.links
+				SELECT r.* FROM json_populate_recordset(NULL::todo_for_ai.links, ?::json) r
+				WHERE EXISTS (SELECT 1 FROM todo_for_ai.items WHERE id = r.from_id)
+				  AND EXISTS (SELECT 1 FROM todo_for_ai.items WHERE id = r.to_id)
+				ON CONFLICT DO NOTHING`, toJSON(rows))
+			return err
+		})
+	if err != nil {
+		return fmt.Errorf("copy links: %w", err)
+	}
 	return nil
 }
 
@@ -282,6 +310,7 @@ func (c *copier) copyBatch(ctx context.Context, ids []string) error {
 	if len(fresh) == 0 {
 		return nil
 	}
+	c.fresh = append(c.fresh, fresh...)
 	children := []struct{ read, write string }{
 		{`SELECT row_to_json(t)::text FROM todo_for_ai.context_versions t WHERE item_id IN (` + idList + `) ORDER BY item_id, version`,
 			`INSERT INTO todo_for_ai.context_versions
