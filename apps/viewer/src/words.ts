@@ -1,12 +1,25 @@
 // The words people see for what the server stores: groups, names, steps.
 // The Mac and Windows apps use the same ones (docs/UI-DESIGN.md).
 
-import type { Author, Item, ProgressEntry, Status } from './api'
+import type { Author, Item, ProgressEntry, Question, Relation, Status } from './api'
 
 export type Group = 'needs' | 'running' | 'ready' | 'done'
 
-export const groupOf = (s: Status): Group =>
+export const groupOfStatus = (s: Status): Group =>
   s === 'blocked' ? 'needs' : s === 'open' ? 'ready' : s === 'done' || s === 'cancelled' ? 'done' : 'running'
+
+/** How many questions wait for you, from a list row or an open to-do. */
+export const openQuestionCount = (it: { open_questions?: number; questions?: Question[] }) =>
+  it.questions ? it.questions.filter((q) => q.status === 'open').length : (it.open_questions ?? 0)
+
+/**
+ * A to-do with an open question needs you, whatever its status: the agent
+ * may go on with the rest meanwhile. So does a blocked one without any.
+ */
+export function groupOf(it: { status: Status; open_questions?: number; questions?: Question[] }): Group {
+  const g = groupOfStatus(it.status)
+  return g !== 'done' && openQuestionCount(it) > 0 ? 'needs' : g
+}
 
 export const groupLabel: Record<Group, string> = {
   needs: 'Needs you',
@@ -15,9 +28,13 @@ export const groupLabel: Record<Group, string> = {
   done: 'Done',
 }
 
-export const statusLabel = (s: Status) => (s === 'cancelled' ? 'Cancelled' : groupLabel[groupOf(s)])
+export const statusLabel = (s: Status) => (s === 'cancelled' ? 'Cancelled' : groupLabel[groupOfStatus(s)])
 
-export const isClosed = (s: Status) => groupOf(s) === 'done'
+/** The same for an item: "Needs you" while it has an open question. */
+export const itemStatusLabel = (it: Parameters<typeof groupOf>[0]) =>
+  it.status === 'cancelled' ? 'Cancelled' : groupLabel[groupOf(it)]
+
+export const isClosed = (s: Status) => groupOfStatus(s) === 'done'
 
 export const promptFor = (id: string) => `Start the to-do ${id}`
 
@@ -56,7 +73,34 @@ export const lastStep = (it: Item) => newest(it, (p) => !automatic.has(p.step))
 
 const isAnswer = (p: ProgressEntry) => p.step === 'answer' && p.author.type === 'human'
 
-/** What the agent is asking on an item that needs you, and who asks. */
+export const openQuestions = (it: Item) => (it.questions ?? []).filter((q) => q.status === 'open')
+
+/** What a row says about the questions that wait: the first one, and how many. */
+export function questionsLine(qs: Question[]): string {
+  const first = qs[0].question
+  return qs.length > 1 ? `${qs.length} questions: ${first}` : first
+}
+
+/** Who answered, for under an answer: "You answered", "Codex answered for you". */
+export function answeredBy(q: Question, me: string): string {
+  if (!q.answered_by) return 'Answered'
+  const who = authorName(q.answered_by, me)
+  return q.on_behalf ? `${who} answered for you` : `${who} answered`
+}
+
+export const relationLabel: Record<Relation, string> = {
+  parent: 'Parent',
+  child: 'Child',
+  sibling: 'Sibling',
+  after: 'Comes after',
+  before: 'Comes before',
+  related: 'Related',
+}
+
+/**
+ * What the agent is asking on a blocked item that has no question of its
+ * own (asked before 0.6, or by an agent that only set the status), and who.
+ */
 export function questionOf(it: Item): { who: string; text?: string } {
   const p = newest(it, (e) => !automatic.has(e.step) && e.author.type === 'agent')
   if (p) return { who: friendlyName(p.author.name), text: p.note || sentence(p.step) }
@@ -71,7 +115,8 @@ export const isAnswered = (it: Item) => {
 }
 
 /** The status in the open to-do: "Answered" until an agent picks it up. */
-export const statusWords = (it: Item) => (isAnswered(it) ? 'Answered' : statusLabel(it.status))
+export const statusWords = (it: Item) =>
+  isAnswered(it) ? 'Answered' : itemStatusLabel(it)
 
 /** Who has it: the person it's for, or the agent working on it. */
 export function whoHas(it: Item, me: string): string {
@@ -99,6 +144,10 @@ export function describeStep(p: ProgressEntry): { what: string; note?: string } 
       return { what: 'Marked as done', note: p.note === DONE_NOTE ? undefined : p.note }
     case 'answer':
       return { what: 'Answered', note: p.note }
+    case 'question':
+      return { what: 'Asked a question', note: p.note }
+    case 'question withdrawn':
+      return { what: 'Withdrew a question', note: p.note }
     case 'status':
       return { what: statusSentence(p.note ?? '') }
     case 'converted':

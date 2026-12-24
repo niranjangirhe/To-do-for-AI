@@ -10,7 +10,7 @@ import { isMac } from './keys'
 import { cached } from './live'
 import { setTheme, themes } from './theme'
 import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views } from './urls'
-import { groupOf, isClosed, statusLabel } from './words'
+import { groupOf, isClosed, itemStatusLabel } from './words'
 
 interface Entry {
   key: string
@@ -126,9 +126,9 @@ export function Palette() {
 
   const first: Entry[] = results.map((r) => ({
     key: r.id,
-    icon: groupOf(r.status),
+    icon: groupOf(r),
     label: r.title,
-    hint: statusLabel(r.status),
+    hint: itemStatusLabel(r),
     item: r,
     run: ({ newTab }) => {
       const href = itemUrl(r.id, { ...place, q: undefined })

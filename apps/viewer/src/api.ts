@@ -31,6 +31,8 @@ export interface ItemSummary {
   updated_at: string
   /** Progress steps about the work itself (automatic ones left out). */
   steps?: number
+  /** Questions waiting for the user. With one, the item needs you. */
+  open_questions?: number
 }
 
 export interface ProgressEntry {
@@ -38,6 +40,33 @@ export interface ProgressEntry {
   author: Author
   step: string
   note?: string
+}
+
+/** Something an agent asks the user about one item. */
+export interface Question {
+  id: string
+  item_id: string
+  question: string
+  /** closed: withdrawn, or the item was finished first. */
+  status: 'open' | 'answered' | 'closed'
+  asked_by: Author
+  asked_at: string
+  answer?: string
+  answered_by?: Author
+  answered_at?: string
+  /** An agent gave the answer because the user told it to. */
+  on_behalf?: boolean
+}
+
+export type Relation = 'parent' | 'child' | 'sibling' | 'after' | 'before' | 'related'
+
+/** A linked item, as seen from the item it is listed on. */
+export interface LinkedItem {
+  relation: Relation
+  id: string
+  title: string
+  kind: Kind
+  status: Status
 }
 
 export interface Item {
@@ -59,6 +88,8 @@ export interface Item {
   context_version: number
   context?: string
   progress?: ProgressEntry[]
+  questions?: Question[]
+  links?: LinkedItem[]
 }
 
 export interface ListResult {
@@ -87,8 +118,16 @@ export interface ContextVersionInfo {
 }
 
 export interface ChangeEvent {
-  type: 'item.created' | 'item.updated' | 'item.deleted' | 'project.created'
+  type:
+    | 'item.created'
+    | 'item.updated'
+    | 'item.deleted'
+    | 'project.created'
+    | 'question.asked'
+    | 'question.answered'
+    | 'question.closed'
   item_id?: string
+  question_id?: string
   author: Author
   at: string
 }
@@ -222,6 +261,8 @@ export const deleteItem = (id: string) => api<void>(itemPath(id), 'DELETE')
 export const completeItem = (id: string, note: string) => api<Item>(itemPath(id) + '/complete', 'POST', { note })
 export const addProgress = (id: string, step: string, note: string) =>
   api<Item>(itemPath(id) + '/progress', 'POST', { step, note })
+export const answerQuestion = (questionId: string, answer: string) =>
+  api<Question>(`/questions/${encodeURIComponent(questionId)}/answer`, 'POST', { answer })
 export const replaceContext = (id: string, context: string) =>
   api<Item>(itemPath(id) + '/context', 'PUT', { context, mode: 'replace' })
 

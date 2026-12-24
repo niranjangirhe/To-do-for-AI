@@ -28,7 +28,9 @@ import {
   groupLabel,
   groupOf,
   lastStep,
+  openQuestions,
   questionOf,
+  questionsLine,
   type Group,
 } from './words'
 
@@ -202,7 +204,7 @@ function ListHead() {
       <nav aria-label="Views" className="views" ref={tabs}>
         {mainViews.map((v) => {
           const g = views[v].group
-          const count = g && g !== 'done' ? rows.data?.filter((r) => groupOf(r.status) === g).length : undefined
+          const count = g && g !== 'done' ? rows.data?.filter((r) => groupOf(r) === g).length : undefined
           return (
             <Link key={v} href={listUrl({ ...place, view: v })} aria-current={place.view === v ? 'page' : undefined}>
               <span className="view-label" data-label={views[v].label}>
@@ -308,7 +310,7 @@ function Items() {
   const only = views[place.view].group
   const shown = groups
     .filter((g) => (only ? g === only : g !== 'done' || place.view === 'all'))
-    .map((g) => ({ g, rows: rows.filter((r) => groupOf(r.status) === g) }))
+    .map((g) => ({ g, rows: rows.filter((r) => groupOf(r) === g) }))
     .filter((s) => s.rows.length)
   if (!shown.length) return <Nothing />
 
@@ -415,7 +417,7 @@ export function downWords(problem?: string) {
  */
 function useDetails(rows: Row[]) {
   const [, render] = useState(0)
-  const wanted = rows.filter((r) => r.kind === 'handoff' || ['needs', 'running'].includes(groupOf(r.status)))
+  const wanted = rows.filter((r) => r.kind === 'handoff' || ['needs', 'running'].includes(groupOf(r)))
   const queue = useRef<Row[]>([])
   const busy = useRef(0)
   const alive = useRef(true)
@@ -457,7 +459,7 @@ function Card({ it, detail }: { it: Row; detail?: Item }) {
   const { tick, copyPrompt } = useActions()
   const { fresh } = useLive()
   const { place } = usePlace()
-  const group = groupOf(it.status)
+  const group = groupOf(it)
   const selected = place.item === it.id
   const cls = ['card', selected && 'selected', group === 'done' && 'closed', fresh.has(it.id) && 'fresh']
 
@@ -514,11 +516,20 @@ function Card({ it, detail }: { it: Row; detail?: Item }) {
 }
 
 function StatusLine({ it, detail }: { it: Row; detail?: Item }) {
-  const g = groupOf(it.status)
+  const g = groupOf(it)
   let text: React.ReactNode
   if (g === 'needs') {
-    const q = detail && questionOf(detail)
-    text = q?.text ? <Inline text={q.text} /> : q ? `${q.who} needs you` : 'Needs you'
+    const asking = detail ? openQuestions(detail) : []
+    const q = detail && !asking.length ? questionOf(detail) : undefined
+    text = asking.length ? (
+      <Inline text={questionsLine(asking)} />
+    ) : q?.text ? (
+      <Inline text={q.text} />
+    ) : q ? (
+      `${q.who} needs you`
+    ) : (
+      'Needs you'
+    )
   } else if (g === 'running') {
     const p = detail && lastStep(detail)
     text = p ? `${describeStep(p).what}, ${ago(p.at)}` : `Started, ${ago(it.updated_at)}`

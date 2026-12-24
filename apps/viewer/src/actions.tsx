@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   addProgress,
+  answerQuestion as sendAnswer,
   ApiError,
   completeItem,
   deleteItem,
@@ -61,7 +62,12 @@ interface Actions {
   tick: (it: Target) => void
   copyPrompt: (id: string) => void
   copy: (text: string) => void
-  /** Saves the answer and hands the item back. Throws if it failed. */
+  /** Answers one question of an item. Throws if it failed. */
+  answerQuestion: (itemId: string, questionId: string, text: string) => Promise<void>
+  /**
+   * For a blocked item without a question of its own: saves the answer as a
+   * progress step and hands the item back. Throws if it failed.
+   */
   answer: (id: string, text: string) => Promise<void>
   remove: (id: string) => Promise<void>
 }
@@ -173,6 +179,15 @@ export function ActionsProvider({ me, children }: { me: string; children: ReactN
     [copyPrompt, refresh, say],
   )
 
+  const answerQuestion = useCallback(
+    async (itemId: string, questionId: string, text: string) => {
+      await sendAnswer(questionId, text)
+      refresh()
+      say('Answer saved for the agent', { label: 'Copy prompt', run: () => copyPrompt(itemId) })
+    },
+    [copyPrompt, refresh, say],
+  )
+
   const remove = useCallback(
     async (id: string) => {
       await deleteItem(id)
@@ -184,8 +199,8 @@ export function ActionsProvider({ me, children }: { me: string; children: ReactN
   )
 
   const value = useMemo(
-    () => ({ me, toast, say, closeToast, overlay, show, statusOf, tick, copyPrompt, copy, answer, remove }),
-    [me, toast, say, closeToast, overlay, statusOf, tick, copyPrompt, copy, answer, remove],
+    () => ({ me, toast, say, closeToast, overlay, show, statusOf, tick, copyPrompt, copy, answer, answerQuestion, remove }),
+    [me, toast, say, closeToast, overlay, statusOf, tick, copyPrompt, copy, answer, answerQuestion, remove],
   )
   return <ActionsContext.Provider value={value}>{children}</ActionsContext.Provider>
 }

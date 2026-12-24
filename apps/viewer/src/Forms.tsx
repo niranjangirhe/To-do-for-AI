@@ -18,7 +18,7 @@ import { useProjects } from './List'
 import { cached, useLive } from './live'
 import { itemUrl, NO_PROJECT, usePlace } from './urls'
 import { useWide } from './wide'
-import { groupOf, isMe } from './words'
+import { groupOfStatus, isMe } from './words'
 import { itemKey } from './ItemView'
 
 type Errors = Record<string, string | undefined>
@@ -413,7 +413,7 @@ function EditForm({ start }: { start: Item }) {
   }
 
   const status = statusOf(base)
-  const running = status !== 'deleted' && groupOf(status) === 'running'
+  const running = status !== 'deleted' && groupOfStatus(status) === 'running'
 
   return (
     <Dialog label="Edit to-do" className="wide-dialog" onClose={close}>
