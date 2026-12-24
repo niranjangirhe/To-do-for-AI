@@ -7,11 +7,11 @@ package mcpserver
 //
 // The longer guide is the skill in internal/agents/skill, which agents load
 // only when they need it. These must do without it.
-const Instructions = `To-do for AI: one to-do list for the user and all their agents. Others see only what is written in an item, not your chat.
-- Before any work on an item: pull_item, so it shows as running. Read it, its links and answers.
-- Something missing? Look there, then in other items by summary (list_items), then ask_question if the user must decide. Answer one only if the user says so.
-- Write decisions into the context at once.
-- Split work: link parts to one parent.
+const Instructions = `To-do for AI: a to-do list for the user and their agents. Others see only what an item says, not your chat.
+- Before you start working on an item, mark it as running (pull_item). Then read it, its links and answers, and start.
+- Something missing? Look there, then in others by summary (list_items), then ask_question if the user must decide. Answer it only if the user says so.
+- Write decisions in the context at once.
+- Split work: link parts to a parent.
 - Finish: complete_item, what was done and where.
 If you have the todo-for-ai skill, load it before you work on an item.
 
@@ -26,7 +26,7 @@ Writing items:
 - If create_item reports an item that is the same thing, update that one instead.
 
 Working:
-- Several items: pull each one when you begin it. To only read one, use get_item.
+- Several items: mark each one as running when you begin it. To only read one, use get_item.
 - add_progress for meaningful steps; update_context (append) for findings; keep the summary current.
 - Need something from another agent's item? Read it; if it isn't there, add a note to its context and go on with a stated assumption.
 

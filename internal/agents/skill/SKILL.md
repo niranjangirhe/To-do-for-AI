@@ -31,14 +31,16 @@ The next agent sees only what is written in the item, not your chat. Write for t
 
 ## Start
 
-1. `pull_item` with the id, **before you do anything else on it**. The user then sees it as running, and you get a brief.
+**Before you start working on an item, mark it as running. Then start working.**
+
+1. Mark it as running: `pull_item` with the id. The user sees that you are on it, and you get a brief.
 2. Read all of it: the context, the linked items, the answered questions, and the progress so far.
 3. If the work leans on a linked item (an API, a design, a decision), `get_item` that one too before you begin.
 
 The user's list must show what is really going on:
 
-- Working through several items? Pull each one when you begin it, not all at the start.
-- Already working on an item you never pulled, or one you created yourself? Pull it now.
+- Working through several items? Mark each one as running when you begin it, not all at the start.
+- Already working on an item that isn't marked, or one you created yourself? Mark it now.
 - Reading an item to look something up isn't starting it: use `get_item`.
 
 ## Look first, then ask
