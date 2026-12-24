@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 
 type Side = 'left' | 'right'
 type Target = 'status' | 'title' | 'summary' | 'context' | 'progress' | 'author'
@@ -61,23 +61,24 @@ export function Anatomy() {
     <>
       <div className="anatomy" ref={wrap}>
         <svg className="anatomy-lines" width={size.w} height={size.h} aria-hidden="true">
-          {placed.map((p) => {
+          {placed.map((p, i) => {
             const from = p.side === 'left' ? size.gap : size.w - size.gap
             const mid = (from + p.x) / 2
             return (
               <path
                 key={p.target}
+                style={{ '--n': i } as CSSProperties}
                 d={`M ${from} ${p.y} C ${mid} ${p.y - 10}, ${mid} ${p.y + 10}, ${p.x} ${p.y}`}
               />
             )
           })}
         </svg>
 
-        {placed.map((p) => (
+        {placed.map((p, i) => (
           <p
             key={p.target}
             className={`callout callout-${p.side}`}
-            style={{ top: p.y }}
+            style={{ top: p.y, '--n': i } as CSSProperties}
             aria-hidden="true"
           >
             {p.text}
