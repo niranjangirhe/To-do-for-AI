@@ -64,4 +64,4 @@ One source, `internal/agents/skill/SKILL.md`, built into `todo`. `todo setup` (w
 
 Look again when all three agents support it. Not verified: that Antigravity IDE reads `~/.agents/skills`.
 
-**Tested with the real agents (2026-12-25):** Claude Code 2.1.267 and Codex 0.167 (the one inside the ChatGPT app) each loaded the guide by themselves when given only "Start the to-do td_…". Not tested yet: Antigravity.
+**Tested with the real agents (2026-12-25):** Claude Code 2.1.267 and Codex 0.167 (the one inside the ChatGPT app) each loaded the guide by themselves when given only "Start the to-do td_…". Antigravity followed the same rules in one run (marked the to-do as running, read the linked ones, asked the one open decision, recorded its contract for the others); its chat files hold the guide's text, so it loaded it, from `.agents/skills` in the project.
