@@ -1,4 +1,5 @@
 export const REPO_URL = 'https://github.com/niranjangirhe/To-do-for-AI'
+export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`
 export const RELEASES_URL = `${REPO_URL}/releases`
 export const LATEST_RELEASE_URL = `${REPO_URL}/releases/latest`
 

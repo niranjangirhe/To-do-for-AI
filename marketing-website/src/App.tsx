@@ -1,6 +1,7 @@
 import { Anatomy } from './Anatomy'
 import {
   LATEST_RELEASE_URL,
+  LICENSE_URL,
   MAC_DOWNLOAD_URL,
   MAC_FILENAME,
   RELEASE_NOTES_URL,
@@ -54,7 +55,7 @@ export default function App() {
                 ))}
               </div>
               <div className="cta-meta muted small">
-                <p>v{VERSION} · free · source on GitHub · macOS and Windows</p>
+                <p>v{VERSION} · free and open source · macOS and Windows</p>
                 <p className="cta-links">
                   <a href="#download">install steps</a>
                   <span aria-hidden="true">·</span>
@@ -101,8 +102,14 @@ export default function App() {
             <p>No account, no subscription. Install it and use it.</p>
           </div>
           <div>
-            <h2>In the Open</h2>
-            <p>Every line of code is on GitHub. Read how it works or build it from source.</p>
+            <h2>Open Source</h2>
+            <p>
+              Every line is on GitHub under the{' '}
+              <a href={LICENSE_URL} target="_blank" rel="noreferrer">
+                MIT license
+              </a>
+              . Read it, change it, build it yourself.
+            </p>
           </div>
           <div>
             <h2>Local by Default</h2>

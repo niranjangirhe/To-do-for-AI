@@ -13,7 +13,7 @@ This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with s
 - [x] Tech stack: **Go**, official MCP Go SDK, Postgres via `pgx` (see [MCP-SERVER-PLAN.md](./MCP-SERVER-PLAN.md) §1).
 - [ ] Default port, config file location and format (server URL + token), data folder location per OS.
 - [ ] Confirm the "Proposed for V1" items in DESIGN.md §11 (inbox, search, export, context editing, questions for the human, duplicate check, priority, templates, one-step start).
-- [ ] Choose a license.
+- [x] License: **MIT** ([LICENSE](../LICENSE)).
 
 **Research spikes** (write up findings in `docs/research/`)
 - [ ] **MCP over HTTP support in each agent:** can Claude Code, Codex, and Antigravity connect to an MCP server by URL, and how is a token passed (header)? Antigravity especially. Agents that can't will use the `todo mcp` bridge.

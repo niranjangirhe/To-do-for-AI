@@ -185,4 +185,4 @@ Each step ends with something that runs and is tested.
 - **Q2. Proposed V1 extras** (DESIGN §11). I'd build these now because they're cheap and support the main use cases: **duplicate check**, **search**, **priority**, **context editing (replace + append)**. And defer: **inbox**, **templates**, **questions for the human**. Agree?
 - **Q3. Default connection for agents:** the **bridge (the app's built-in MCP) becomes the default for every agent**: it follows a switch to another list automatically, and direct URL stays an option. (Updated after the decision to ship desktop apps.)
 - **Q4. Port** `47821`, and the folder locations above: OK?
-- **Q5. License** (PLAN Phase 0 still open): MIT, Apache-2.0, or decide later?
+- ~~**Q5. License:**~~ Decided: **MIT**.

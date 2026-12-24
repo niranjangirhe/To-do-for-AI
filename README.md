@@ -2,7 +2,23 @@
 
 > A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later.
 
-**Status:** pre-alpha. The server, MCP bridge, web viewer and Mac app are being built. See [Repository layout](#repository-layout) to find your way around the code.
+**[Website](https://niranjangirhe.github.io/To-do-for-AI/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/To-do-for-AI/releases/latest)**
+
+![The Mac app: to-dos grouped into Needs you, Running and Ready to start, with a question from Claude Code waiting for an answer](marketing-website/public/screenshots/mac-main.webp)
+
+## Install
+
+**Mac** (macOS 14 or later, Apple Silicon or Intel)
+
+1. Download `To-do-for-AI-<version>.dmg` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and drag **To-do for AI** into Applications.
+2. Open it and click **Set Up**.
+
+**Windows** (10 or 11)
+
+1. Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
+2. Follow the setup window.
+
+Setup connects Claude Code, Codex, Antigravity and Antigravity IDE, installs the `todo` command, and asks where to keep your list. Both apps update themselves.
 
 ---
 
@@ -44,82 +60,49 @@ When you're ready to do the work, you pull the to-do into any agent and it start
 
 ## How it works
 
-### 1. Capture: "note this down for later"
+### 1. Save it for later
 
 You're in a session with your agent:
 
 > "We won't do offline sync until after v2, but save everything we just worked out as a to-do."
 
-The agent calls To-do for AI (through MCP, the CLI, or the API) and creates a to-do with:
+The agent creates a to-do with a short title and summary, and writes the context: goals, decisions, rejected options, files, and what "done" means. You can also add to-dos yourself, in the app, with Quick Add from anywhere, or with `todo add`.
 
-- a short **title** and a human-readable **note**
-- a **context pack**: a detailed, structured write-up the agent produces from the conversation and the codebase
+### 2. Pick it up in any agent
 
-You can also create to-dos yourself in the app, like any other to-do, and optionally attach context.
+Weeks later, choose **Copy Prompt** in the app and paste it into an agent:
 
-### 2. Park
+> Start the to-do td_8f2k3x
 
-The to-do sits in your list with due dates, tags, priority, and project like any other task. You can read the note at a glance and open the full context when you want to.
+The agent gets the to-do with its full context and carries on. It doesn't have to be the agent that saved it: save with Claude Code, carry it out with Codex.
 
-### 3. Pull: "let's do this now"
+### 3. Answer when an agent asks
 
-Weeks later, in any supported agent:
+When an agent needs a decision from you, the to-do moves to **Needs you** and you get a notification with a reply box. Your answer is saved on the to-do. It doesn't wake the agent by itself, so the app offers the prompt to paste when you want the work to continue.
 
-> "Pull the offline sync to-do and let's start."
+### 4. Hand off unfinished work
 
-The agent fetches the to-do with its context pack and picks up where the earlier session stopped. The context can come from a different agent than the one doing the work: capture with Claude Code, carry it out with Codex.
+Out of usage halfway through? Ask your agent for a handoff. It writes down what's done, what's left and where the code is, so another agent can continue.
 
-### 4. Update & close
+## What's in a to-do
 
-As work proceeds, the agent can append progress notes, record new decisions, split the to-do into sub-tasks, and mark it done, so the to-do stays an accurate record for you and the next agent.
-
-## Core concepts
-
-| Concept | Description |
+| Part | What it is |
 |---|---|
-| **To-do** | A task with title, note, status, due date, priority, tags, and project. Shared by people and agents. |
-| **Context pack** | Long-form structured context attached to a to-do: summary, goals, decisions, constraints, references (files, URLs, commits), acceptance criteria, open questions, and raw excerpts. Versioned. |
-| **Project** | Groups to-dos, for example per repository or product. Can be linked to a git remote so agents find the right to-dos automatically. |
-| **Activity log** | Append-only history of who (a person or which agent) created, edited, pulled, or completed a to-do. |
-| **Author** | Every change records whether it came from a person or an agent, and which one. |
+| **Title and notes** | For you: short and readable at a glance. |
+| **Summary** | For agents: a few sentences, so they can find the right to-do without reading them all. |
+| **Context** | For agents: Markdown with everything needed to do the work. Every version is kept. |
+| **Progress** | Steps added as the work goes on. Nothing is overwritten. |
+| **Status, priority, tags** | A to-do is open, in progress, blocked (needs you), done or cancelled. |
+| **Project** | Usually one per repository, linked to its git remote so agents find the right to-dos. |
+| **Author** | Every change records whether you or an agent made it, and which chat it came from. |
 
-### Sketch of a to-do
+## Ways to use it
 
-```jsonc
-{
-  "id": "td_8f2k",
-  "title": "Add offline sync to the mobile app",
-  "note": "Do it after the v2 release.",
-  "status": "open",              // open | in_progress | blocked | done
-  "project": "acme-mobile",
-  "tags": ["feature", "sync"],
-  "due": "2027-02-01",
-  "created_by": { "type": "agent", "name": "claude-code" },
-  "context": {
-    "version": 3,
-    "summary": "Queue writes locally and reconcile on reconnect…",
-    "goals": ["…"],
-    "decisions": [{ "decision": "Use last-write-wins per field", "why": "…" }],
-    "rejected": [{ "option": "CRDTs", "why": "too heavy for v1" }],
-    "references": [
-      { "type": "file", "path": "src/data/store.ts" },
-      { "type": "url",  "href": "https://…" }
-    ],
-    "acceptance_criteria": ["…"],
-    "open_questions": ["…"],
-    "transcript_excerpts": ["…"]
-  }
-}
-```
-
-## Interfaces
-
-To-do for AI should work with whatever agent you use, so it offers several ways in, all backed by the same store:
-
-- **MCP server**: native tools for Claude Code, Codex, Antigravity, Cursor, and other MCP clients (`create_todo`, `list_todos`, `get_todo`, `pull_todo`, `update_context`, `complete_todo`, …).
-- **CLI**: `todo add`, `todo ls`, `todo pull <id>`, `todo done <id>`. Useful for scripts and for agents that work best with shell commands.
-- **HTTP API**: for integrations, other apps, and a sync server.
-- **Human UI**: a clean to-do app (web first, then mobile) where people manage the same list and read or edit the context.
+- **Mac and Windows apps**: native windows, a menu bar or tray panel, Quick Add (⌃⌥Space on Mac, Win+Alt+N on Windows) and notifications.
+- **Web page**: `todo open` shows the same list in your browser, with a command palette (⌘K or Ctrl+K).
+- **MCP server**: the tools agents use are `create_item`, `list_items`, `get_item`, `pull_item`, `update_item`, `update_context`, `add_progress`, `complete_item` and `list_projects`. Setup adds it to the agents above. In another MCP client, add a server that runs `todo mcp --agent <name>`.
+- **Terminal**: `todo add "Title" --summary "…"`, `todo status`, `todo setup all` and more; `todo help` lists them.
+- **REST API**: at `/api/v1` on the local server, with the access token from `config.toml`.
 
 ### Where your list is kept
 
@@ -162,7 +145,7 @@ Without the app, `todo uninstall` does the same from a terminal (`--delete-data`
 
 ### The Windows app
 
-Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It installs for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list. The installer isn't signed yet, so Windows shows "Windows protected your PC" the first time: choose **More info › Run anyway**.
+The [installer](#install) works for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list.
 
 The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\todo-for-ai`.
 
@@ -193,10 +176,11 @@ internal/            The Go code behind it (only this repo can import it)
   testutil/            Test helpers
 apps/
   viewer/            Web viewer (React + Vite). Built into internal/webui/static/app and embedded in `todo`
-  mac/               Mac menu-bar app (Swift). Bundles `todo` and runs it as a launchd service
+  mac/               Mac app (Swift). Bundles `todo` and runs it as a launchd service
+  windows/           Windows app (C#, WPF). Bundles `todo` and runs it as a scheduled task
 marketing-website/   Public website (React + Vite), deployed to GitHub Pages on its own
 docs/                Design docs and plans
-scripts/             Build scripts (build-mac-app.sh)
+scripts/             Build and release scripts for both apps
 ```
 
 Build outputs are not committed: `build/` (Postgres), `todo` (the binary) and `dist/` (the Mac app) in the root, and `internal/webui/static/app/`.
@@ -222,7 +206,7 @@ Releases are made by pushing a version tag (`git tag v0.2.0 && git push origin v
 2. **Context is the product.** Rich, structured, versioned context that is easy for agents to write and to read later.
 3. **Agent-agnostic.** No lock-in to one vendor. Capture in one agent, carry out in another.
 4. **Beyond one repo.** To-dos can belong to a repository, but they don't have to. Your list spans projects, and personal tasks can live alongside them.
-5. **Local-first, your data.** Works offline with a local store; sync is optional. Export to plain Markdown/JSON at any time.
+5. **Local-first, your data.** Works offline on your own computer; an online database is optional, and it is yours.
 6. **Token-aware.** Agents can fetch a short summary first and load the full context only when needed.
 
 ## Prior art (and how this differs)
@@ -241,22 +225,15 @@ I looked for existing tools as of December 2026. The space is active, and severa
 
 **The gap To-do for AI aims to fill:** a to-do app for people that agents can use too, where saving a large, structured context now and handing it to any agent later is the main feature, and which isn't limited to a single repository.
 
-## Roadmap (draft)
+## What's next
 
-- [ ] **v0.1 – Core:** data model, local store, CLI
-- [ ] **v0.2 – MCP server:** create / list / get / pull / update / complete; setup guides for Claude Code, Codex, Antigravity
-- [ ] **v0.3 – Context packs:** schema, versioning, summary-first retrieval, Markdown export
-- [ ] **v0.4 – Human UI:** web app for managing to-dos and reading/editing context
-- [ ] **v0.5 – Sync & API:** optional server, auth, multi-device
-- [ ] **Later:** mobile app, reminders, sharing with teammates, linking to git repos/branches/PRs, importing from Backlog.md / GitHub Issues
+Planned for 0.6:
 
-## Open questions
+- several questions on one to-do, each with its own answer
+- links between to-dos (related, comes after, part of)
+- a guide that teaches agents to use the list well
 
-- Storage: a single local DB, files in a folder (git-friendly), or both?
-- How should a context pack be structured: fixed schema, free-form Markdown, or a mix?
-- How do we keep context fresh when the codebase changes between capture and pull (staleness checks against referenced files/commits)?
-- Privacy: what may be stored from transcripts, and how are secrets redacted?
-- Tech stack (TypeScript vs. Python vs. Go) for the CLI + MCP server.
+Later: sharing a list with teammates. Today an online list is for one person's devices.
 
 ## Contributing
 
@@ -264,4 +241,4 @@ Ideas and feedback are welcome. Open an issue to discuss.
 
 ## License
 
-TBD.
+[MIT](LICENSE)
