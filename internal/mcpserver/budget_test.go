@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -53,5 +54,16 @@ func TestTokenBudget(t *testing.T) {
 	}
 	if instrTokens > instructionsTokenBudget {
 		t.Errorf("instructions ≈ %d tokens, budget %d", instrTokens, instructionsTokenBudget)
+	}
+}
+
+// Some agents (Codex) may read only the first 512 characters, so the rules
+// from start to finish must be in them.
+func TestInstructionsStartWithTheRules(t *testing.T) {
+	first := string([]rune(Instructions)[:512])
+	for _, want := range []string{"pull_item", "list_items", "ask_question", "context", "parent", "complete_item, what was done and where."} {
+		if !strings.Contains(first, want) {
+			t.Errorf("%q isn't in the first 512 characters", want)
+		}
 	}
 }
