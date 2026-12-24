@@ -52,9 +52,12 @@ public struct ItemSummary: Codable, Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     /// Progress entries about the work itself (the automatic ones left out).
     public var steps: Int?
+    /// Questions waiting for the person. With one, the item needs them.
+    public var openQuestions: Int?
 
     public init(id: String, kind: String = "todo", title: String, summary: String? = nil, project: String? = nil,
-                status: String = "open", priority: String = "normal", updatedAt: Date, steps: Int? = nil) {
+                status: String = "open", priority: String = "normal", updatedAt: Date, steps: Int? = nil,
+                openQuestions: Int? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -64,10 +67,63 @@ public struct ItemSummary: Codable, Sendable, Hashable, Identifiable {
         self.priority = priority
         self.updatedAt = updatedAt
         self.steps = steps
+        self.openQuestions = openQuestions
     }
 
-    public var group: ItemGroup { ItemGroup(status: status) }
+    public var group: ItemGroup { ItemGroup(status: status, openQuestions: openQuestions ?? 0) }
     public var isHandoff: Bool { kind == "handoff" }
+}
+
+/// Something an agent asks the person about one item (core.Question). An
+/// item can have several, each answered on its own.
+public struct ItemQuestion: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var itemId: String
+    public var question: String
+    /// "open", "answered", or "closed": withdrawn, or the item was finished first.
+    public var status: String
+    public var askedBy: Author
+    public var askedAt: Date
+    public var answer: String?
+    public var answeredBy: Author?
+    public var answeredAt: Date?
+    /// An agent gave the answer because the person told it to.
+    public var onBehalf: Bool?
+
+    public init(id: String, itemId: String, question: String, status: String = "open", askedBy: Author, askedAt: Date,
+                answer: String? = nil, answeredBy: Author? = nil, answeredAt: Date? = nil, onBehalf: Bool? = nil) {
+        self.id = id
+        self.itemId = itemId
+        self.question = question
+        self.status = status
+        self.askedBy = askedBy
+        self.askedAt = askedAt
+        self.answer = answer
+        self.answeredBy = answeredBy
+        self.answeredAt = answeredAt
+        self.onBehalf = onBehalf
+    }
+
+    public var isOpen: Bool { status == "open" }
+    public var isAnswered: Bool { status == "answered" }
+}
+
+/// A linked item, as seen from the item it is listed on (core.Link).
+public struct LinkedItem: Codable, Sendable, Hashable, Identifiable {
+    /// "parent", "child", "sibling", "after", "before" or "related".
+    public var relation: String
+    public var id: String
+    public var title: String
+    public var kind: String
+    public var status: String
+
+    public init(relation: String, id: String, title: String, kind: String = "todo", status: String = "open") {
+        self.relation = relation
+        self.id = id
+        self.title = title
+        self.kind = kind
+        self.status = status
+    }
 }
 
 /// The full record.
@@ -88,15 +144,19 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var contextVersion: Int
     public var context: String?
     public var progress: [ProgressEntry]?
+    public var questions: [ItemQuestion]?
+    public var links: [LinkedItem]?
 
-    public var group: ItemGroup { ItemGroup(status: status) }
+    /// The questions that wait for the person, oldest first.
+    public var openQuestions: [ItemQuestion] { (questions ?? []).filter(\.isOpen) }
+    public var group: ItemGroup { ItemGroup(status: status, openQuestions: openQuestions.count) }
     public var isHandoff: Bool { kind == "handoff" }
 
     /// The row for this item, for lists that don't have it yet.
     public var asSummary: ItemSummary {
         ItemSummary(id: id, kind: kind, title: title, summary: summary, project: project?.name, status: status,
                     priority: priority, updatedAt: updatedAt,
-                    steps: (progress ?? []).filter { !$0.isAutomatic }.count)
+                    steps: (progress ?? []).filter { !$0.isAutomatic }.count, openQuestions: openQuestions.count)
     }
 }
 
@@ -128,6 +188,7 @@ public struct Activity: Codable, Sendable, Hashable, Identifiable {
 public struct ChangeEvent: Codable, Sendable, Hashable {
     public var type: String
     public var itemId: String?
+    public var questionId: String?
 }
 
 // MARK: Requests. The server refuses unknown fields; nil ones are left out.

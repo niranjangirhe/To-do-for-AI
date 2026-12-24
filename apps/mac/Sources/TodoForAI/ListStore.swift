@@ -62,11 +62,12 @@ final class ListStore {
     /// Goes up whenever the lists were fetched again, for other views.
     private(set) var changeCount = 0
 
-    /// Answers being written, kept until they are saved.
+    /// Answers being written, kept until they are saved. By question ID; by
+    /// to-do ID for a blocked to-do that has no question of its own.
     var replies: [String: String] = [:]
     private(set) var sending: Set<String> = []
-    /// The item whose answer box has the keyboard, so ⌘Return sends it.
-    @ObservationIgnored var replyFocus: String?
+    /// The answer box that has the keyboard, so ⌘Return sends it.
+    @ObservationIgnored var replyFocus: (item: String, question: String?)?
 
     /// What was typed in New To-do and Quick Add, kept until it is saved.
     var newDraft = NewDraft()
@@ -112,6 +113,11 @@ final class ListStore {
 
     func lastStep(_ id: String) -> String? { live[id]?.lastStep }
     func question(_ id: String) -> Question? { live[id]?.question }
+    /// What a to-do that needs the person is waiting for, in one line.
+    func needsLine(_ id: String) -> String? {
+        guard let item = live[id] else { return nil }
+        return item.openQuestions.isEmpty ? item.question?.text : item.lastStep
+    }
 
     func items(in group: ItemGroup) -> [ItemSummary] {
         (group == .done ? doneIDs ?? [] : openIDs).compactMap(row).filter { $0.group == group }
@@ -596,11 +602,14 @@ final class ListStore {
         lastSave[id] = task
     }
 
-    /// Saves the answer as a progress step and makes the item ready to start
-    /// again (UI-DESIGN "Answering an agent").
-    func sendAnswer(_ id: String) async -> Bool {
-        let text = (replies[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending.contains(id) else { return false }
+    /// Answers one question of a to-do. Without `question`, the to-do is
+    /// blocked and has no question of its own: the answer is then saved as a
+    /// progress step and the to-do becomes ready to start again
+    /// (UI-DESIGN "Answering an agent").
+    func sendAnswer(_ id: String, question: String? = nil) async -> Bool {
+        let key = question ?? id
+        let text = (replies[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !sending.contains(key) else { return false }
         guard text.unicodeScalars.count <= Limits.note else {
             show(Toast("Keep the answer under \(Limits.note) characters."))
             return false
@@ -609,21 +618,33 @@ final class ListStore {
             show(Toast("Your answer wasn't saved. The list isn't connected."))
             return false
         }
-        sending.insert(id)
-        defer { sending.remove(id) }
+        sending.insert(key)
+        defer { sending.remove(key) }
         justChanged = id
         do {
-            // If only the second step failed last time, don't answer twice.
-            if answered[id] != text {
-                try await api.addProgress(id, step: "answer", note: text)
-                answered[id] = text
+            if let question {
+                let saved = try await api.answer(question: question, text)
+                // On screen at once; the fetch that follows brings the rest.
+                for var item in [details[id], live[id]].compactMap({ $0 }) {
+                    guard let n = item.questions?.firstIndex(where: { $0.id == question }) else { continue }
+                    item.questions?[n] = saved
+                    if details[id] != nil { details[id] = item }
+                    if live[id] != nil { live[id] = item }
+                }
+                if let open = details[id]?.openQuestions.count ?? live[id]?.openQuestions.count { rows[id]?.openQuestions = open }
+            } else {
+                // If only the second step failed last time, don't answer twice.
+                if answered[id] != text {
+                    try await api.addProgress(id, step: "answer", note: text)
+                    answered[id] = text
+                }
+                let item = try await api.update(id, ItemChanges(status: "open"))
+                answered[id] = nil
+                rows[id]?.status = item.status
+                details[id]?.status = item.status
             }
-            let item = try await api.update(id, ItemChanges(status: "open"))
-            answered[id] = nil
-            if replies[id]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { replies[id] = nil }
+            if replies[key]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { replies[key] = nil }
             saves += 1
-            rows[id]?.status = item.status
-            details[id]?.status = item.status
             show(Toast("Answer saved for the agent", action: "Copy prompt") { ListStore.shared.copyPrompt(id) })
             refresh()
             return true
@@ -631,6 +652,15 @@ final class ListStore {
             show(Toast("Your answer wasn't saved. \(error.localizedDescription)"))
             return false
         }
+    }
+
+    /// A linked to-do, shown in the list window whatever view that is on.
+    func open(_ linked: LinkedItem) {
+        if rows[linked.id] == nil, details[linked.id] == nil {
+            rows[linked.id] = ItemSummary(id: linked.id, kind: linked.kind, title: linked.title, status: linked.status, updatedAt: .now)
+        }
+        justChanged = linked.id
+        selection = linked.id
     }
 
     @ObservationIgnored private var answered: [String: String] = [:]
@@ -688,6 +718,7 @@ final class ListStore {
             try await api.delete(id)
             saves += 1
             rows[id] = nil
+            for q in details[id]?.questions ?? [] { replies[q.id] = nil }
             details[id] = nil
             replies[id] = nil
             fixSelection()
@@ -768,19 +799,28 @@ final class ListStore {
 
     // MARK: Notifications
 
+    /// One notification for each new question. A blocked to-do without a
+    /// question of its own gets one for itself.
     private func notifyAboutNew() {
-        let ids = openIDs.filter { rows[$0]?.group == .needs }
-        for id in needsYou.update(ids) {
-            guard let r = row(id) else { continue }
-            Notifier.shared.needsYou(r, question: live[id]?.question)
+        var asks: [(key: String, row: ItemSummary, question: Question?)] = []
+        for id in openIDs {
+            guard let r = rows[id], r.group == .needs else { continue }
+            let asking = live[id]?.asking ?? []
+            if asking.contains(where: { $0.id != nil }) {
+                for q in asking { asks.append((q.id ?? id, r, q)) }
+            } else {
+                asks.append((id, r, asking.first))
+            }
         }
+        let new = Set(needsYou.update(asks.map(\.key)))
+        for a in asks where new.contains(a.key) { Notifier.shared.needsYou(a.row, question: a.question) }
     }
 
     /// A notification's reply, possibly before the list is connected.
-    func answer(_ id: String, _ text: String) async -> Bool {
-        replies[id] = text
+    func answer(_ id: String, question: String?, _ text: String) async -> Bool {
+        replies[question ?? id] = text
         for _ in 0..<40 where api == nil { try? await Task.sleep(for: .milliseconds(250)) }
-        return await sendAnswer(id)
+        return await sendAnswer(id, question: question)
     }
 }
 

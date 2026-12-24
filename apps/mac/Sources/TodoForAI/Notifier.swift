@@ -78,8 +78,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         c.body = question.map { $0.isAsked ? "\(item.title): \($0.text)" : item.title } ?? item.title
         c.sound = .default
         c.categoryIdentifier = Self.category
-        c.userInfo = ["item": item.id]
-        post(c, id: item.id)
+        // The reply answers this question, not whichever is first by then.
+        c.userInfo = ["item": item.id, "question": question?.id ?? ""]
+        post(c, id: question?.id ?? item.id)
     }
 
     private func post(_ content: UNMutableNotificationContent, id: String) {
@@ -98,14 +99,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard let id = response.notification.request.content.userInfo["item"] as? String else { return }
+        let info = response.notification.request.content.userInfo
+        guard let id = info["item"] as? String else { return }
+        let question = (info["question"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let text = (response as? UNTextInputNotificationResponse)?.userText
-        await handle(id, action: response.actionIdentifier, text: text)
+        await handle(id, question: question, action: response.actionIdentifier, text: text)
     }
 
-    private func handle(_ id: String, action: String, text: String?) async {
+    private func handle(_ id: String, question: String?, action: String, text: String?) async {
         if action == "REPLY", let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if await ListStore.shared.answer(id, text) { return }
+            if await ListStore.shared.answer(id, question: question, text) { return }
             // The answer stays in the to-do's reply box.
             let c = UNMutableNotificationContent()
             c.title = "Your answer wasn’t saved"

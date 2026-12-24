@@ -339,7 +339,7 @@ private struct MenuPanel: View {
     }
 
     private func second(_ item: ItemSummary) -> String {
-        if item.group == .needs, let q = store.question(item.id) { return q.text }
+        if item.group == .needs, let line = store.needsLine(item.id) { return line }
         return "\(Wording.rowStatus(item, lastStep: store.lastStep(item.id))), \(Wording.ago(item.updatedAt).lowercasedFirst)"
     }
 

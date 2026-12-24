@@ -21,7 +21,7 @@ import TodoCore
 ///     size <window> <w> <h>        look <light|dark>
 ///     filter group <needs|running|ready|done|->   filter project <id|none|->
 ///     reopen                       as when the app is opened again from the Finder
-///     panel | quickadd | reply <id> <text>
+///     panel | quickadd | reply <to-do> <question|-> <text>
 @MainActor
 final class DebugDriver {
     static let shared = DebugDriver()
@@ -160,7 +160,8 @@ final class DebugDriver {
         case "panel": StatusItem.shared.show(); return "ok"
         case "reopen": return "\(NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: true) ?? true)"
         case "quickadd": QuickAdd.shared.show(); return "ok"
-        case "reply": return "\(await ListStore.shared.answer(a[1], a[2...].joined(separator: " ")))"
+        case "reply":  // <to-do> <question|-> <text>
+            return "\(await ListStore.shared.answer(a[1], question: a[2] == "-" ? nil : a[2], a[3...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
             return "page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"

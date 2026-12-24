@@ -4,8 +4,12 @@ import TodoCore
 /// One to-do: the question, progress, notes for the agent and details.
 struct DetailView: View {
     let id: String
+    /// In a window of its own: a linked to-do then opens in another one.
+    var ownWindow = false
     private var store: ListStore { .shared }
     @State private var showContext = false
+    /// The answered question whose answer is being changed.
+    @State private var changing: String?
 
     var body: some View {
         ScrollView {
@@ -58,7 +62,7 @@ struct DetailView: View {
 
     /// "Needs you, Claude Code, To-do for AI"
     private func meta(_ row: ItemSummary, _ item: Item?) -> String {
-        var parts = [item.map(isAnswered) == true ? "Answered" : Wording.status(row.status)]
+        var parts = [item.map(isAnswered) == true ? "Answered" : Wording.status(row.status, group: item?.group ?? row.group)]
         if let item {
             let who = Wording.who(item, me: store.me)
             parts.append(row.isHandoff ? "Handoff for \(who == "Me" ? "me" : who == "Any agent" ? "any agent" : who)" : who)
@@ -75,7 +79,7 @@ struct DetailView: View {
 
     @ViewBuilder
     private func content(_ item: Item) -> some View {
-        if let q = item.question { AskCard(id: id, question: q) }
+        ForEach(item.asking, id: \.replyKey) { q in AskCard(id: id, question: q) }
         if isAnswered(item) {
             Text("Your answer is saved. The agent reads it when you give it the start prompt.")
                 .fixedSize(horizontal: false, vertical: true)
@@ -88,6 +92,27 @@ struct DetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle("Notes")
                 MarkdownView(text: notes)
+            }
+        }
+        let earlier = (item.questions ?? []).filter { !$0.isOpen }
+        if !earlier.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(item.openQuestions.isEmpty ? "Questions" : "Earlier questions")
+                ForEach(earlier) { q in
+                    if changing == q.id {
+                        AskCard(id: id, question: Question(q), change: q.answer ?? "") { changing = nil }
+                    } else {
+                        AnsweredQuestion(question: q, canChange: item.group != .done) { changing = q.id }
+                    }
+                }
+            }
+        }
+        if let links = item.links, !links.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle("Linked to-dos")
+                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
+                    ForEach(Array(links.enumerated()), id: \.offset) { _, l in LinkedRow(link: l, ownWindow: ownWindow) }
+                }
             }
         }
         if let progress = item.progress, !progress.isEmpty {
@@ -176,23 +201,37 @@ private struct DetailRow<Content: View>: View {
     }
 }
 
-/// The agent's question with a reply box.
+extension Question {
+    /// Where its answer is kept while being written: under its own ID.
+    var replyKey: String { id ?? "" }
+}
+
+/// One question with a reply box. With `change`, the question is answered
+/// already and gets a new answer, starting from the one it has.
 private struct AskCard: View {
     let id: String
     let question: Question
+    var change: String?
+    var done: () -> Void = {}
     @Bindable private var store = ListStore.shared
     @FocusState private var focused: Bool
 
-    init(id: String, question: Question) {
+    init(id: String, question: Question, change: String? = nil, done: @escaping () -> Void = {}) {
         self.id = id
         self.question = question
+        self.change = change
+        self.done = done
     }
 
+    /// The question's own ID, or the to-do's for a blocked one without.
+    private var key: String { question.id ?? id }
+
     var body: some View {
-        let text = Binding(get: { store.replies[id] ?? "" }, set: { store.replies[id] = $0 })
-        let sending = store.sending.contains(id)
+        let text = Binding(get: { store.replies[key] ?? "" }, set: { store.replies[key] = $0 })
+        let sending = store.sending.contains(key)
         VStack(alignment: .leading, spacing: 0) {
-            Label(question.isAsked ? "\(question.asker) is asking" : "Waiting for you", systemImage: Theme.symbol(.needs))
+            Label(change != nil ? "\(question.asker) asked" : question.isAsked ? "\(question.asker) is asking" : "Waiting for you",
+                  systemImage: Theme.symbol(.needs))
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.needs)
             Text(Markdown.inline(question.text))
@@ -212,13 +251,20 @@ private struct AskCard: View {
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(focused ? Theme.accent : Theme.askBorder, lineWidth: focused ? 2 : 1))
-                    .accessibilityLabel("Your answer")
+                    .accessibilityLabel(question.isAsked ? "Your answer to: \(question.text)" : "Your answer")
                     .help("Return sends it. Option-Return starts a new line.")
                 Button(sending ? "Sending…" : "Send", action: send)
                     .prominentButton()
                     .controlSize(.large)
                     .fontWeight(.semibold)
                     .disabled(sending || text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if change != nil {
+                    Button("Cancel") {
+                        store.replies[key] = nil
+                        done()
+                    }
+                    .controlSize(.large)
+                }
             }
             .padding(.top, 12)
         }
@@ -227,11 +273,82 @@ private struct AskCard: View {
         .background(Theme.askBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.askBorder))
         .accessibilityElement(children: .contain)
-        .onChange(of: focused) { store.replyFocus = focused ? id : nil }
-        .onDisappear { if store.replyFocus == id { store.replyFocus = nil } }
+        .onAppear {
+            guard let change else { return }
+            if (store.replies[key] ?? "").isEmpty { store.replies[key] = change }
+            focused = true
+        }
+        .onChange(of: focused) {
+            if focused { store.replyFocus = (id, question.id) } else if store.replyFocus?.question == question.id, store.replyFocus?.item == id { store.replyFocus = nil }
+        }
+        .onDisappear { if store.replyFocus?.item == id, store.replyFocus?.question == question.id { store.replyFocus = nil } }
     }
 
-    private func send() { Task { _ = await store.sendAnswer(id) } }
+    private func send() {
+        Task { if await store.sendAnswer(id, question: question.id) { done() } }
+    }
+}
+
+/// A question that was answered, or closed without an answer.
+private struct AnsweredQuestion: View {
+    let question: ItemQuestion
+    let canChange: Bool
+    let change: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(Markdown.inline(question.question))
+                .fontWeight(.semibold)
+                .fixedSize(horizontal: false, vertical: true)
+                .tint(Theme.link)
+            if question.isAnswered {
+                Text(Markdown.inline(question.answer ?? ""))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .tint(Theme.link)
+                HStack(spacing: 4) {
+                    Text(Wording.answered(question, me: ListStore.shared.me) + ",")
+                    if let at = question.answeredAt { Ago(date: at, timeline: true) }
+                    if canChange {
+                        Text("·").accessibilityHidden(true)
+                        Button("Change answer", action: change)
+                            .buttonStyle(.plain)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.link)
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(Theme.secondary)
+            } else {
+                Text("Closed without an answer").font(.callout).foregroundStyle(Theme.secondary)
+            }
+        }
+        .textSelection(.enabled)
+    }
+}
+
+/// A linked to-do: how it belongs to this one, its title and its status.
+private struct LinkedRow: View {
+    let link: LinkedItem
+    let ownWindow: Bool
+
+    var body: some View {
+        GridRow {
+            Text(Wording.relation(link.relation)).foregroundStyle(Theme.secondary).frame(width: 96, alignment: .leading)
+            Button {
+                if ownWindow { Windows.shared.showItem(link.id) } else { ListStore.shared.open(link) }
+            } label: {
+                Text(link.title)
+                    .foregroundStyle(Theme.link)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(Wording.relation(link.relation)): \(link.title), \(Wording.status(link.status))")
+            .help("Open this to-do")
+            Text(Wording.status(link.status)).foregroundStyle(Theme.secondary).gridColumnAlignment(.trailing)
+        }
+    }
 }
 
 struct ProgressList: View {

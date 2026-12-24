@@ -263,7 +263,7 @@ struct ItemWindowView: View {
         Group {
             if let row = store.row(id) {
                 NavigationStack {
-                    DetailView(id: id)
+                    DetailView(id: id, ownWindow: true)
                         .navigationTitle(row.title)
                         .toolbar { ItemToolbar(id: id) }
                 }

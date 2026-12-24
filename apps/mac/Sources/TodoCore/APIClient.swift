@@ -104,7 +104,15 @@ public struct APIClient: Sendable {
         try await send("POST", "items/\(escape(id))/progress", ["step": step, "note": note])
     }
 
+    private struct AnswerBody: Encodable { var answer: String }
+    /// Answers one question, or changes its answer.
     @discardableResult
+    public func answer(question id: String, _ text: String) async throws -> ItemQuestion {
+        try await send("POST", "questions/\(escape(id))/answer", AnswerBody(answer: text))
+    }
+
+    @discardableResult
+
     public func replaceContext(_ id: String, _ text: String) async throws -> Item {
         try await send("PUT", "items/\(escape(id))/context", ["context": text, "mode": "replace"])
     }

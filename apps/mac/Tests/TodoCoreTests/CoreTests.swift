@@ -83,6 +83,86 @@ private func item(_ status: String, _ progress: [ProgressEntry], for who: String
     }
 }
 
+private func asked(_ id: String, _ text: String, _ status: String = "open", answer: String? = nil, by: Author? = nil,
+                   onBehalf: Bool? = nil) -> ItemQuestion {
+    ItemQuestion(id: id, itemId: "td_abc123", question: text, status: status, askedBy: claude, askedAt: t0,
+                 answer: answer, answeredBy: by, answeredAt: by == nil ? nil : t0, onBehalf: onBehalf)
+}
+
+/// Questions as records of their own (0.6): several on one to-do.
+@Suite struct QuestionRecords {
+    @Test func anOpenQuestionNeedsYouWhateverTheStatus() {
+        #expect(ItemGroup(status: "in_progress", openQuestions: 1) == .needs)
+        #expect(ItemGroup(status: "open", openQuestions: 2) == .needs)
+        #expect(ItemGroup(status: "in_progress", openQuestions: 0) == .running)
+        #expect(ItemGroup(status: "done", openQuestions: 1) == .done)
+        #expect(ItemSummary(id: "1", title: "", status: "in_progress", updatedAt: t0, openQuestions: 1).group == .needs)
+        #expect(ItemSummary(id: "1", title: "", status: "in_progress", updatedAt: t0).group == .running)
+        #expect(Wording.status("in_progress", group: .needs) == "Needs you")
+        #expect(Wording.status("cancelled", group: .done) == "Cancelled")
+    }
+
+    @Test func eachOpenQuestionIsAsked() {
+        var i = item("in_progress", [entry("question", "Stripe or Paddle?"), entry("question", "Which currency?")])
+        i.questions = [asked("q_1", "Stripe or Paddle?"), asked("q_2", "Which currency?"),
+                       asked("q_3", "Dark mode?", "answered", answer: "No", by: me), asked("q_4", "Old?", "closed")]
+        #expect(i.group == .needs)
+        #expect(i.asking == [Question(text: "Stripe or Paddle?", asker: "Claude Code", isAsked: true, id: "q_1"),
+                             Question(text: "Which currency?", asker: "Claude Code", isAsked: true, id: "q_2")])
+        #expect(i.question?.id == "q_1")
+        #expect(i.lastStep == "2 questions: Stripe or Paddle?")
+        #expect(i.asSummary.openQuestions == 2 && i.asSummary.group == .needs)
+        i.questions?[0].status = "answered"
+        #expect(i.lastStep == "Which currency?")
+        i.questions?[1].status = "answered"
+        #expect(i.group == .running && i.asking.isEmpty && i.lastStep == "Asked a question")
+    }
+
+    /// Blocked without a question record: the agent's last note, as before 0.6.
+    @Test func aBlockedItemWithoutARecordIsStillAsked() {
+        var i = item("blocked", [entry("Shared designs", "Are these right?"), entry("status", "in_progress → blocked")])
+        i.questions = [asked("q_1", "Earlier?", "answered", answer: "Yes", by: me)]
+        #expect(i.asking == [Question(text: "Are these right?", asker: "Claude Code", isAsked: true)])
+        #expect(i.asking[0].id == nil)
+    }
+
+    @Test func whoAnswered() {
+        let codex = Author(type: "agent", name: "codex")
+        #expect(Wording.answered(asked("q", "?", "answered", answer: "a", by: me), me: "niranjan") == "You answered")
+        #expect(Wording.answered(asked("q", "?", "answered", answer: "a", by: codex, onBehalf: true), me: "niranjan") == "Codex answered for you")
+        #expect(Wording.answered(asked("q", "?", "answered", answer: "a"), me: "niranjan") == "Answered")
+        #expect(Wording.progress(entry("question", "Which?")).text == "Asked a question")
+        #expect(Wording.progress(entry("question withdrawn", "Which?")).text == "Withdrew a question")
+    }
+
+    @Test func relations() {
+        #expect(["parent", "child", "sibling", "after", "before", "related"].map(Wording.relation)
+            == ["Parent", "Child", "Sibling", "Comes after", "Comes before", "Related"])
+    }
+
+    @Test func decodesWhatTheServerSends() throws {
+        let json = #"""
+        {"id":"td_1","kind":"todo","title":"T","status":"in_progress","priority":"normal",
+         "created_by":{"type":"agent","name":"claude-code"},"updated_by":{"type":"human","name":"n"},
+         "created_at":"2026-12-24T10:00:00Z","updated_at":"2026-12-24T10:00:01.5Z","context_version":0,
+         "links":[{"relation":"parent","id":"td_2","title":"Shop","kind":"todo","status":"open"}],
+         "questions":[
+           {"id":"q_1","item_id":"td_1","question":"Which?","status":"open","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z"},
+           {"id":"q_2","item_id":"td_1","question":"When?","status":"answered","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z",
+            "answer":"Now","answered_by":{"type":"agent","name":"codex"},"answered_at":"2026-12-24T10:00:02Z","on_behalf":true}]}
+        """#
+        let i = try TodoJSON.decoder.decode(Item.self, from: Data(json.utf8))
+        #expect(i.links == [LinkedItem(relation: "parent", id: "td_2", title: "Shop")])
+        #expect(i.questions?.count == 2 && i.openQuestions.map(\.id) == ["q_1"])
+        #expect(i.questions?[1].onBehalf == true && i.questions?[1].answer == "Now")
+        let row = try TodoJSON.decoder.decode(ItemSummary.self, from: Data(
+            #"{"id":"td_1","kind":"todo","title":"T","status":"open","priority":"normal","updated_at":"2026-12-24T10:00:00Z","open_questions":2}"#.utf8))
+        #expect(row.openQuestions == 2 && row.group == .needs)
+        let event = try TodoJSON.decoder.decode(ChangeEvent.self, from: Data(#"{"type":"question.asked","item_id":"td_1","question_id":"q_1"}"#.utf8))
+        #expect(event.itemId == "td_1" && event.questionId == "q_1")
+    }
+}
+
 @Suite struct Words {
     @Test func progress() {
         #expect(Wording.progress(entry("created")).text == "Created this to-do")

@@ -4,6 +4,13 @@ import Foundation
 public enum ItemGroup: String, CaseIterable, Sendable {
     case needs, running, ready, done
 
+    /// A to-do with an open question needs the person, whatever its status:
+    /// the agent may go on with the rest meanwhile.
+    public init(status: String, openQuestions: Int) {
+        let byStatus = ItemGroup(status: status)
+        self = openQuestions > 0 && byStatus != .done ? .needs : byStatus
+    }
+
     public init(status: String) {
         switch status {
         case "blocked": self = .needs
@@ -132,6 +139,21 @@ public struct Question: Sendable, Equatable {
     public var asker: String
     /// False when no agent wrote anything: `text` is then a plain fallback.
     public var isAsked: Bool
+    /// The question's own id. Nil for a blocked item without a question of
+    /// its own (asked before 0.6, or by an agent that only set the status):
+    /// the answer then goes into the item's progress.
+    public var id: String?
+
+    public init(text: String, asker: String, isAsked: Bool, id: String? = nil) {
+        self.text = text
+        self.asker = asker
+        self.isAsked = isAsked
+        self.id = id
+    }
+
+    public init(_ q: ItemQuestion) {
+        self.init(text: q.question, asker: Names.friendly(q.askedBy.name), isAsked: true, id: q.id)
+    }
 }
 
 extension Item {
@@ -145,9 +167,19 @@ extension Item {
     /// The newest agent that touched the item, automatic entries included.
     public var lastAgent: Author? { progress?.last { $0.author.isAgent }?.author }
 
-    /// The question to answer; nil unless the item needs the person.
-    public var question: Question? {
-        guard group == .needs else { return nil }
+    /// Everything to answer: one for each open question, or the one guessed
+    /// from the progress of a blocked item that has none of its own.
+    public var asking: [Question] {
+        let open = openQuestions
+        if !open.isEmpty { return group == .needs ? open.map(Question.init) : [] }
+        return blockedQuestion.map { [$0] } ?? []
+    }
+
+    /// The first thing to answer; nil unless the item needs the person.
+    public var question: Question? { asking.first }
+
+    private var blockedQuestion: Question? {
+        guard status == "blocked" else { return nil }
         let entry = lastWorkEntry.flatMap { $0.isAnswer ? lastAgentEntry : $0 }
         if let entry {
             let note = entry.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -157,10 +189,20 @@ extension Item {
         return Question(text: "\(agent) needs you", asker: agent, isAsked: false)
     }
 
-    /// The last step in words, for a row.
+    /// The last step in words, for a row. With open questions: the first
+    /// one, and how many there are.
     public var lastStep: String? {
+        let open = openQuestions
+        if group == .needs, let first = open.first {
+            return open.count > 1 ? "\(open.count) questions: \(first.question)" : first.question
+        }
         guard let e = lastWorkEntry else { return nil }
         if group == .needs, e.isAnswer { return lastAgentEntry?.step }
-        return e.isAnswer ? "Answered" : e.step
+        switch e.step {
+        case "question": return "Asked a question"
+        case "question withdrawn": return "Withdrew a question"
+        case "answer": return "Answered"  // also an agent's, given for the person
+        default: return e.step
+        }
     }
 }

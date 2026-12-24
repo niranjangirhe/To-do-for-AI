@@ -38,6 +38,30 @@ public enum Wording {
         status == "cancelled" ? "Cancelled" : ItemGroup(status: status).title
     }
 
+    /// The status of a row or an open item: "Needs you" while a question waits.
+    public static func status(_ status: String, group: ItemGroup) -> String {
+        status == "cancelled" ? "Cancelled" : group.title
+    }
+
+    /// Who answered, for under an answer: "You answered", "Codex answered for you".
+    public static func answered(_ q: ItemQuestion, me: String) -> String {
+        guard let by = q.answeredBy else { return "Answered" }
+        let who = Names.author(by, me: me)
+        return q.onBehalf == true ? "\(who) answered for you" : "\(who) answered"
+    }
+
+    /// How a linked item belongs to the one it is listed on.
+    public static func relation(_ r: String) -> String {
+        switch r {
+        case "parent": "Parent"
+        case "child": "Child"
+        case "sibling": "Sibling"
+        case "after": "Comes after"
+        case "before": "Comes before"
+        default: "Related"
+        }
+    }
+
     public static func priority(_ p: String) -> String {
         switch p {
         case "high": "High"
@@ -78,6 +102,8 @@ public enum Wording {
         case "picked up": return ("Picked up", nil)
         case "done": return ("Marked as done", kept == doneNote ? nil : kept)
         case "answer": return ("Answered", kept)
+        case "question": return ("Asked a question", kept)
+        case "question withdrawn": return ("Withdrew a question", kept)
         case "converted": return ((note ?? "").hasSuffix("handoff") ? "Turned into a handoff" : "Turned into a to-do", nil)
         case "status":
             let parts = (note ?? "").components(separatedBy: " → ")
