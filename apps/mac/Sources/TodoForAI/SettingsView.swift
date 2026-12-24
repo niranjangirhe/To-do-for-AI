@@ -243,6 +243,17 @@ struct AgentRow: View {
     let agent: AgentStatus
 
     var body: some View {
+        HStack {
+            toggle
+            if agent.needsGuide == true, !Instance.isSideBySide {
+                Button("Add Guide") { Task { await state.setAgent(agent, enabled: true) } }
+                    .disabled(state.busy)
+                    .help("Installs a short guide that teaches \(agent.name) to use the list well")
+            }
+        }
+    }
+
+    private var toggle: some View {
         Toggle(isOn: Binding(
             get: { agent.configured },
             set: { on in Task { await state.setAgent(agent, enabled: on) } }
@@ -261,6 +272,7 @@ struct AgentRow: View {
     private var detail: String {
         if let p = agent.problem { return p }
         if !agent.installed && !agent.configured { return "Not installed" }
+        if agent.needsGuide == true { return "Works, but doesn't have the guide for agents yet" }
         return agent.configPath
     }
 }

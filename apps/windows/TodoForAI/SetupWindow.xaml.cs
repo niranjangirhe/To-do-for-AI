@@ -41,7 +41,7 @@ public partial class SetupWindow : Window
         };
     }
 
-    bool AgentsToSetUp => (state.Status?.Agents ?? []).Any(a => a.Installed && !a.Configured);
+    bool AgentsToSetUp => (state.Status?.Agents ?? []).Any(a => a.WantsSetup);
 
     bool AllDone => state.Status is { } s && s.Running && s.Cli != null && !AgentsToSetUp;
 
@@ -98,8 +98,7 @@ public partial class SetupWindow : Window
         var text = string.IsNullOrEmpty(s?.OnlineAddress) ? local
             : s.Place == Core.ListPlace.Online ? online + " A list on this PC from before is deleted, which can't be undone."
             : local + " " + online;
-        if (MessageBox.Show(this, text + "\n\nStart with an empty list?", "Start fresh", MessageBoxButton.YesNo,
-                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!AppDialog.Ask(this, "Start with an empty list?", text, "Start fresh", enterConfirms: false)) return;
         FreshProblem.Text = await state.StartFresh() ?? "";
         if (FreshProblem.Text.Length == 0) LeaveWelcome();
     }

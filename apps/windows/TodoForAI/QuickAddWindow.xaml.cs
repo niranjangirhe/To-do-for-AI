@@ -78,7 +78,7 @@ public partial class QuickAddWindow : Window
         catch (Exception ex)
         {
             Updater.Log("quick add: " + ex);
-            MessageBox.Show(this, ex.Message, "Quick add", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppDialog.Tell(this, "Couldn’t add the to-do", FormModel.Sentence(ex.Message));
         }
         finally { saving = false; }
     }

@@ -117,7 +117,8 @@ public sealed class AgentList : StackPanel
         {
             var agent = a;
             var detail = agent.Problem
-                ?? (!agent.Installed && !agent.Configured ? "Not installed" : agent.ConfigPath);
+                ?? (!agent.Installed && !agent.Configured ? "Not installed"
+                    : agent.NeedsGuide ? "Works, but doesn’t have the guide for agents yet" : agent.ConfigPath);
             var box = new CheckBox
             {
                 IsChecked = agent.Configured,
@@ -134,7 +135,15 @@ public sealed class AgentList : StackPanel
                 },
             };
             box.Click += async (_, _) => await state.SetAgent(agent, box.IsChecked == true);
-            Children.Add(box);
+            if (!agent.NeedsGuide) { Children.Add(box); continue; }
+            var add = new Button
+            {
+                Content = "Add guide", Padding = new Thickness(14, 5, 14, 5), VerticalAlignment = VerticalAlignment.Top,
+                IsEnabled = !state.Busy, ToolTip = $"Installs a short guide that teaches {agent.Name} to use the list well",
+            };
+            add.Click += async (_, _) => await state.SetAgent(agent, true);
+            DockPanel.SetDock(add, Dock.Right);
+            Children.Add(new DockPanel { Children = { add, box } });
         }
     }
 }

@@ -135,8 +135,8 @@ func TestSkillOfTheUserIsLeftAlone(t *testing.T) {
 	}
 }
 
-// An agent set up before 0.6 has no guide yet: the apps show why, and
-// setting it up again adds it.
+// An agent set up before 0.6 has no guide yet: the apps offer to add it,
+// which is setting it up again.
 func TestStatusReportsMissingSkill(t *testing.T) {
 	e, home := testEnv(t)
 	bin := filepath.Join(home, "todo")
@@ -144,17 +144,17 @@ func TestStatusReportsMissingSkill(t *testing.T) {
 	if _, err := e.Setup(Codex, bin, true); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.Status(Codex); st.Problem != "" {
-		t.Fatalf("problem = %q", st.Problem)
+	if st, _ := e.Status(Codex); st.Problem != "" || st.NeedsGuide {
+		t.Fatalf("status = %+v", st)
 	}
 	os.RemoveAll(filepath.Dir(skillFile(home, ".agents")))
-	if st, _ := e.Status(Codex); !st.Configured || !strings.Contains(st.Problem, "without the guide") {
+	if st, _ := e.Status(Codex); !st.Configured || !st.NeedsGuide || st.Problem != "" {
 		t.Fatalf("status = %+v", st)
 	}
 	changed, err := e.Setup(Codex, bin, false)
 	must(t, true, changed, err)
-	if st, _ := e.Status(Codex); st.Problem != "" {
-		t.Fatalf("problem = %q", st.Problem)
+	if st, _ := e.Status(Codex); st.NeedsGuide {
+		t.Fatalf("status = %+v", st)
 	}
 }
 

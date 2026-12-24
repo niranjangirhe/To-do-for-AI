@@ -314,7 +314,7 @@ public sealed class AppState : IListWork
     /// set up, including one the user pointed at a server URL on purpose.</summary>
     public async Task SetUpNewAgents()
     {
-        var ids = (Status?.Agents ?? []).Where(a => a.Installed && !a.Configured).Select(a => a.Agent).ToList();
+        var ids = (Status?.Agents ?? []).Where(a => a.WantsSetup).Select(a => a.Agent).ToList();
         if (ids.Count == 0) return;
         await Perform(["setup", .. ids]);
         if (LastError == null) Note("Agents set up.");

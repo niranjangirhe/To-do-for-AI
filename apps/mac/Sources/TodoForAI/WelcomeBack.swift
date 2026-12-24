@@ -6,7 +6,6 @@ import TodoCore
 struct WelcomeBackStep: View {
     @Environment(AppState.self) private var state
     private var store: ListStore { .shared }
-    @State private var confirming = false
     @State private var problem: String?
 
     private var place: String {
@@ -29,7 +28,7 @@ struct WelcomeBackStep: View {
             .scrollContentBackground(.hidden)
 
             HStack {
-                Button("Start Fresh…") { confirming = true }
+                Button("Start Fresh…") { ask() }
                 Spacer()
                 if state.busy { ProgressView().controlSize(.small) }
                 Button("Use My Existing List") { finish() }
@@ -38,17 +37,18 @@ struct WelcomeBackStep: View {
             }
             .disabled(state.busy || state.status == nil)
         }
-        .confirmationDialog("Start with an empty list?", isPresented: $confirming) {
-            Button("Start Fresh", role: .destructive) {
+        .onChange(of: nothingToKeep, initial: true) { if nothingToKeep { finish(fresh: true) } }
+    }
+
+    private func ask() {
+        Sheets.shared.mainQuestion = Confirmation(
+            title: "Start with an empty list?", text: Self.warning(state.status), button: "Start Fresh",
+            returnConfirms: false, action: {
                 Task {
                     problem = await state.startFresh()
                     if problem == nil { finish(fresh: true) }
                 }
-            }
-        } message: {
-            Text(Self.warning(state.status))
-        }
-        .onChange(of: nothingToKeep, initial: true) { if nothingToKeep { finish(fresh: true) } }
+            })
     }
 
     /// An empty list on this Mac and no other: there is nothing to ask.

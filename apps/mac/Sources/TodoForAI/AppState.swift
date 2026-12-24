@@ -171,10 +171,11 @@ final class AppState {
         await perform(enabled ? ["setup", agent.agent] : ["setup", "--remove", agent.agent])
     }
 
-    /// Sets up every installed agent that isn't yet.
-    func setUpAllAgents() async {
+    /// Sets up these agents. Named one by one, not `todo setup all`, which
+    /// would also rewrite one the person pointed at a server URL on purpose.
+    func setUp(_ agents: [AgentStatus]) async {
         guard !refusedSideBySide() else { return }
-        await perform(["setup", "all"])
+        await perform(["setup"] + agents.map(\.agent))
         if lastError == nil { message = "Agents set up." }
     }
 

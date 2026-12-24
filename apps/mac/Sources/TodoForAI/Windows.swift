@@ -77,7 +77,8 @@ final class Windows: NSObject, NSWindowDelegate {
         guard let key = NSApp.keyWindow, key.attachedSheet == nil,
               let id = open.first(where: { $0.value === key })?.key else { return nil }
         switch id {
-        case .item(let item): return item
+        case .item(let item): return Sheets.shared.itemQuestions[item] == nil ? item : nil
+        case .list where Sheets.shared.mainQuestion != nil: return nil
         case .list where Pages.shared.page == .list:
             let store = ListStore.shared
             return store.phase == .ready ? store.selection.flatMap { store.row($0) == nil ? nil : $0 } : nil

@@ -210,5 +210,10 @@ struct AgentStatus: Decodable, Sendable, Identifiable {
     let configured: Bool
     let configPath: String
     let problem: String?
+    /// Set up, but without the guide for agents (from before 0.6).
+    let needsGuide: Bool?
     var id: String { agent }
+
+    /// What Set Up would do something for.
+    var wantsSetup: Bool { (installed && !configured) || needsGuide == true }
 }

@@ -120,24 +120,24 @@ public static class Updater
             if (asking) return;
             asking = true;
             var version = ready.TargetFullRelease.Version;
-            MessageBoxResult answer;
+            bool answer;
             try
             {
-                answer = MessageBox.Show(
-                    $"To-do for AI {version} is ready to install. The app and its server restart, which takes a few seconds; agents reconnect by themselves.\n\nInstall now?",
-                    "Update To-do for AI", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                answer = AppDialog.Ask(null, $"Install To-do for AI {version}?",
+                    "It is downloaded and ready. The app and its server restart, which takes a few seconds; agents reconnect by themselves.",
+                    "Install now", "Later");
             }
             finally
             {
                 asking = false;
             }
-            Log("answer: " + answer);
-            if (answer == MessageBoxResult.Yes) await Install(ready);
+            Log("install now: " + answer);
+            if (answer) await Install(ready);
         }
         catch (Exception e)
         {
             Log("update failed: " + e);
-            if (userAsked) Tell("Couldn't check for updates: " + e.Message, error: true);
+            if (userAsked) Tell(Core.FormModel.Sentence(e.Message), error: true);
         }
     }
 
@@ -204,6 +204,5 @@ public static class Updater
         return true;
     }
 
-    static void Tell(string text, bool error = false) =>
-        MessageBox.Show(text, "To-do for AI", MessageBoxButton.OK, error ? MessageBoxImage.Warning : MessageBoxImage.Information);
+    static void Tell(string text, bool error = false) => AppDialog.Tell(null, error ? "Couldn’t check for updates" : "Updates", text);
 }

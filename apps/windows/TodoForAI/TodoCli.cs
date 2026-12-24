@@ -175,4 +175,10 @@ public sealed record AgentStatus(
     bool Installed,
     bool Configured,
     string ConfigPath,
-    string? Problem);
+    string? Problem,
+    // Set up, but without the guide for agents (from before 0.6).
+    bool NeedsGuide = false)
+{
+    /// <summary>What Set up would do something for.</summary>
+    public bool WantsSetup => (Installed && !Configured) || NeedsGuide;
+}

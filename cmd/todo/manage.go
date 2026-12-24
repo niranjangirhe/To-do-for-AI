@@ -163,6 +163,8 @@ func agentLine(st agents.Status) string {
 	switch {
 	case st.Problem != "":
 		return fmt.Sprintf("!  %-15s %s", st.Name, st.Problem)
+	case st.NeedsGuide:
+		return fmt.Sprintf("✓  %-15s set up; add the guide for agents with: todo setup %s", st.Name, st.Agent)
 	case st.Configured:
 		return fmt.Sprintf("✓  %-15s %s %s  (%s)", st.Name, st.Command, strings.Join(st.Args, " "), st.ConfigPath)
 	case st.Installed:

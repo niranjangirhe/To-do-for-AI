@@ -17,6 +17,7 @@ struct MainView: View {
         }
         .overlay(alignment: .bottom) { ToastView() }
         .sheet(item: Bindable(Sheets.shared).main) { SheetContent(request: $0) }
+        .confirms(Bindable(Sheets.shared).mainQuestion)
         .tint(Theme.accent)
     }
 
@@ -195,16 +196,9 @@ enum Actions {
 
     static func delete(_ id: String) {
         guard let row = ListStore.shared.row(id) else { return }
-        let alert = NSAlert()
-        alert.messageText = "Delete “\(row.title)”?"
-        alert.informativeText = "Its progress and notes are deleted too. This can’t be undone."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-        alert.beginSheetModal(for: window) { answer in
-            if answer == .alertFirstButtonReturn { Task { await ListStore.shared.delete(id) } }
-        }
+        Sheets.shared.ask(Confirmation(
+            title: "Delete “\(row.title)”?", text: "Its progress and notes are deleted too. This can’t be undone.",
+            button: "Delete", action: { Task { await ListStore.shared.delete(id) } }), about: id)
     }
 }
 
@@ -226,6 +220,19 @@ final class Sheets {
     static let shared = Sheets()
     var main: SheetRequest?
     var item: SheetRequest?
+    /// Questions over the main window, and over one to-do's own window.
+    var mainQuestion: Confirmation?
+    var itemQuestions: [String: Confirmation] = [:]
+
+    /// On the window the command came from, as `present`.
+    func ask(_ c: Confirmation, about id: String? = nil) {
+        if let id, Windows.shared.isKey(item: id) {
+            itemQuestions[id] = c
+        } else {
+            Windows.shared.showMain()
+            mainQuestion = c
+        }
+    }
 
     /// On the window the command came from.
     func present(_ r: SheetRequest) {
@@ -275,8 +282,9 @@ struct ItemWindowView: View {
         .sheet(item: Binding(get: { sheets.item?.itemID == id ? sheets.item : nil }, set: { sheets.item = $0 })) {
             SheetContent(request: $0)
         }
+        .confirms(Binding(get: { sheets.itemQuestions[id] }, set: { sheets.itemQuestions[id] = $0 }))
         .tint(Theme.accent)
         .onAppear { store.watch(id) }
-        .onDisappear { store.unwatch(id) }
+        .onDisappear { store.unwatch(id); sheets.itemQuestions[id] = nil }
     }
 }

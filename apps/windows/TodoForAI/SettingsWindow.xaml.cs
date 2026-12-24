@@ -105,18 +105,15 @@ public partial class SettingsWindow : Window
     {
         var deleteData = DeleteDataBox.IsChecked == true;
         var text = deleteData
-            ? "This removes To-do for AI and DELETES the list on this PC, settings and logs. It can't be undone."
+            ? "This removes To-do for AI and deletes the list on this PC, settings and logs. It can’t be undone."
               + (string.IsNullOrEmpty(state.Status?.OnlineAddress) ? "" : "\n\nYour online list is not deleted: it stays in your database.")
-              + "\n\nUninstall and delete everything?"
             : "This removes To-do for AI from this PC and from your agents. Your list and settings stay in " + state.Status?.DataFolder
-              + ". If you install the app again, it asks whether to use them.\n\nUninstall?";
-        if (MessageBox.Show(this, text, "Uninstall To-do for AI", MessageBoxButton.YesNo,
-                deleteData ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+              + ". If you install the app again, it asks whether to use them.";
+        if (!AppDialog.Ask(this, deleteData ? "Uninstall and delete everything?" : "Uninstall To-do for AI?", text,
+                deleteData ? "Uninstall and delete" : "Uninstall", enterConfirms: false))
             return;
         var problems = await state.Uninstall(deleteData);
-        if (problems.Count > 0)
-            MessageBox.Show(this, "Uninstall didn't finish:\n\n" + string.Join("\n", problems), "Uninstall To-do for AI",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (problems.Count > 0) AppDialog.Tell(this, "Uninstall didn’t finish", string.Join("\n", problems));
     }
 
     void Window_PreviewKeyDown(object sender, KeyEventArgs e) => e.Handled = Question.HandleKey(e);

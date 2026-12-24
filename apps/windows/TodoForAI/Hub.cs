@@ -293,7 +293,7 @@ public sealed class Hub : IShell
         {
             Updater.Log("open in browser: " + e.Message);
             Main.Say(FormModel.Sentence(e.Message));
-            if (!AppWindows.ListIsOpen) MessageBox.Show(e.Message, "To-do for AI", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!AppWindows.ListIsOpen) AppDialog.Tell(null, "Couldn’t open the browser", FormModel.Sentence(e.Message));
         }
     }
 

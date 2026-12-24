@@ -158,11 +158,7 @@ enum StatusMenu {
     }
 
     private static func problem(_ title: String, _ text: String) {
-        let a = NSAlert()
-        a.messageText = title
-        a.informativeText = text
-        NSApp.activate()
-        a.runModal()
+        Sheets.shared.ask(Confirmation(title: title, text: text))
     }
 
     private static func label(_ a: AgentStatus) -> String {

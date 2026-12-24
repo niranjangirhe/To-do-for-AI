@@ -55,7 +55,7 @@ One source, `internal/agents/skill/SKILL.md`, built into `todo`. `todo setup` (w
 - **Updates:** the bridge (`todo mcp --agent …`) refreshes a guide we installed when its version differs. It never adds one: that waits for Set Up.
 - **The user's own changes are kept:** `.installed-by-todo-for-ai` holds the hash of what we wrote. A file that doesn't match is never overwritten or removed.
 - **Removal:** with the agent, or on uninstall. The shared folder stays while another agent that reads it is set up.
-- An agent set up before 0.6 works without the guide; its status says so, and setting it up again adds it.
+- An agent set up before 0.6 works without the guide; its status has `needs_guide`, and the apps offer to add it.
 
 **Why not over MCP.** The skills extension (SEP-2640, `io.modelcontextprotocol/skills`) would need no file, but as of today:
 - Claude Code loads such skills from 2.1.331, but not in `claude -p`, the Agent SDK, GitHub Actions or cloud sessions, and organizations can turn them off (https://code.claude.com/docs/en/mcp). Its docs advise against offering one skill both ways, because it can appear twice.

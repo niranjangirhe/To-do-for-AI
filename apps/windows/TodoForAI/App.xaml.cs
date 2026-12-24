@@ -91,9 +91,8 @@ public partial class App : Application
         if (++mistakes > 20) return;
         e.Handled = true;
         if (mistakes == 1)
-            Dispatcher.BeginInvoke(() => MessageBox.Show(
-                "Something went wrong in To-do for AI. Your to-dos are safe.\n\n" + e.Exception.Message + "\n\nThe details are in logs\\app.log in the data folder (Settings, General, Data).",
-                "To-do for AI", MessageBoxButton.OK, MessageBoxImage.Warning));
+            Dispatcher.BeginInvoke(() => AppDialog.Tell(null, "Something went wrong in To-do for AI",
+                "Your to-dos are safe.\n\n" + e.Exception.Message + "\n\nThe details are in logs\\app.log in the data folder (Settings, General, Data)."));
     }
 
     /// <summary>A test copy beside the installed app must not share its

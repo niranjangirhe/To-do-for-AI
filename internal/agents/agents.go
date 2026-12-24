@@ -188,6 +188,9 @@ type Status struct {
 	Command    string   `json:"command,omitempty"` // what our entry runs
 	Args       []string `json:"args,omitempty"`
 	Problem    string   `json:"problem,omitempty"` // e.g. command missing, file unreadable
+	// NeedsGuide: our entry works, but the agent guide (see Skill) isn't
+	// there: set up before 0.6, or deleted. Setup adds it.
+	NeedsGuide bool `json:"needs_guide,omitempty"`
 }
 
 // entry is our server entry: the command and its arguments.
@@ -248,8 +251,7 @@ func (e Env) Status(id string) (Status, error) {
 		} else if _, err := os.Stat(cur.Command); err != nil {
 			st.Problem = fmt.Sprintf("%s doesn't exist; run `todo setup %s` again", cur.Command, id)
 		} else if sk, err := e.skillState(id); err == nil && sk == skillMissing {
-			// Set up before 0.6, or the folder was deleted.
-			st.Problem = fmt.Sprintf("works, but without the guide that helps agents use the list well; turn it off and on again, or run `todo setup %s`", id)
+			st.NeedsGuide = true
 		}
 	}
 	return st, nil

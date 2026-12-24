@@ -170,7 +170,7 @@ private struct ComputerStep: View {
     private func next() { Pages.shared.setupStep = .list }
 
     private var agentsToSetUp: [AgentStatus] {
-        (state.status?.agents ?? []).filter { $0.installed && !$0.configured }
+        (state.status?.agents ?? []).filter(\.wantsSetup)
     }
 
     private var allDone: Bool {
@@ -181,7 +181,7 @@ private struct ComputerStep: View {
     /// Agents first, so the CLI step points them at the link it makes.
     private func setUp() async {
         let settingUpAgents = !agentsToSetUp.isEmpty
-        if settingUpAgents { await state.setUpAllAgents() }
+        if settingUpAgents { await state.setUp(agentsToSetUp) }
         guard state.lastError == nil else { return }
         if state.status?.cli == nil { await state.installCommandLineTool() }
         if settingUpAgents, state.lastError == nil {

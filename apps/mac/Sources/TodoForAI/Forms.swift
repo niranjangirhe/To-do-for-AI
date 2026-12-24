@@ -191,7 +191,7 @@ struct EditView: View {
     @State private var saving = false
     @State private var error: (field: String?, message: String)?
     @State private var newerNotes = false
-    @State private var confirmDiscard = false
+    @State private var question: Confirmation?
     @FocusState private var titleFocused: Bool
 
     var body: some View {
@@ -227,7 +227,7 @@ struct EditView: View {
                 if draft != nil, let error, !shownFields.contains(error.field ?? "") { FieldProblem(error.message) }
                 Spacer()
                 if saving { ProgressView().controlSize(.small) }
-                Button("Cancel") { hasChanges ? (confirmDiscard = true) : dismiss() }
+                Button("Cancel") { if hasChanges { askToDiscard() } else { dismiss() } }
                     .tint(.primary)
                     .keyboardShortcut(.cancelAction)
                 Button(newerNotes ? "Replace Notes" : "Save") { Task { await save() } }
@@ -248,10 +248,12 @@ struct EditView: View {
         .frame(width: 560, height: 620)
         .interactiveDismissDisabled(hasChanges)
         .task { await load() }
-        .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard) {
-            Button("Discard Changes", role: .destructive) { dismiss() }
-            Button("Keep Editing", role: .cancel) {}
-        }
+        .confirms($question)
+    }
+
+    private func askToDiscard() {
+        question = Confirmation(title: "Discard your changes?", button: "Discard Changes", cancel: "Keep Editing",
+                                returnConfirms: false, action: { dismiss() })
     }
 
     private let shownFields = ["title", "summary", "for", "tags", "notes", "context"]
