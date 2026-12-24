@@ -61,6 +61,7 @@ Then, if it is still missing:
 
 - One question per call. The user reads it in an app, without your chat, so include what they need to decide.
 - Offer the options and say which you would pick: "Send receipts from Resend or Amazon SES? Resend is quicker to set up; SES is cheaper above about 50,000 a month. I'd start with Resend."
+- Your part touches a decision that is the user's and nobody has asked yet? Ask it now, even if you can work around it. A note that it is undecided doesn't reach the user; a question does.
 - Keep working on what doesn't depend on the answer. You are told about new answers in the results of `add_progress` and `update_context`.
 - Only if nothing can continue: set the status to `blocked`, and tell the user in your chat too.
 - A question that no longer matters: `answer_question` with `withdraw`.
@@ -80,6 +81,7 @@ When parts can be done separately, for example by different agents:
 2. `create_item` for each part, with `links: [{"id": "<parent>", "relation": "parent"}]`. Parts with the same parent show each other as siblings.
 3. Where one part builds on another, add `{"id": "<other>", "relation": "after"}`.
 4. Write what the parts share (formats, names, who does what) in the parent's context.
+5. Ask the decisions you already know are the user's, each on the part that needs it. The answer can then be there before the work starts.
 
 Links are information. They don't block or order anything.
 
@@ -93,7 +95,9 @@ Create an item when the user asks for it, or when you find work worth doing outs
 
 ## Finish
 
-`complete_item` with a note another agent can use: what was done, where (commit, PR, files), how it was checked, and what was left out. Save leftover work as its own item first. Open questions are closed when the item is finished, so deal with them before.
+First `get_item` once more: while you worked, other agents may have left notes for you, or the user an answer. Deal with those.
+
+Then `complete_item` with a note another agent can use: what was done, where (commit, PR, files), how it was checked, and what was left out. Save leftover work as its own item first. Open questions are closed when the item is finished, so deal with them before.
 
 ## Hand off, rarely
 

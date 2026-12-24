@@ -63,3 +63,5 @@ One source, `internal/agents/skill/SKILL.md`, built into `todo`. `todo setup` (w
 - `todo mcp` would have to forward three more methods, which go-sdk 1.9.1 doesn't know.
 
 Look again when all three agents support it. Not verified: that Antigravity IDE reads `~/.agents/skills`.
+
+**Tested with the real agents (2026-12-25):** Claude Code 2.1.267 and Codex 0.167 (the one inside the ChatGPT app) each loaded the guide by themselves when given only "Start the to-do td_…". Not tested yet: Antigravity.

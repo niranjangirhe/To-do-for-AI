@@ -187,6 +187,15 @@ func changeLinks(ctx context.Context, tx querier, itemID string, link []LinkInpu
 		}
 		touched = append(touched, strings.TrimSpace(other))
 	}
+	// The second would silently replace the first.
+	asked := map[string]LinkRelation{}
+	for _, in := range link {
+		id := strings.TrimSpace(in.ID)
+		if rel, twice := asked[id]; twice && rel != in.Relation && id != "" {
+			return nil, invalid("links", "%s is given twice, as %q and %q, but two items have one link. Keep the one that says more; a part whose parent it is needs only \"parent\", and \"after\" is for another part it builds on", id, rel, in.Relation)
+		}
+		asked[id] = in.Relation
+	}
 	for _, in := range link {
 		other, err := addLink(ctx, tx, itemID, in, a, at)
 		if err != nil {

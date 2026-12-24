@@ -175,6 +175,13 @@ func TestLinkRules(t *testing.T) {
 		t.Errorf("after refused links: %s", got)
 	}
 
+	// One item under two relations in one write: refused, not half done.
+	_, err = s.Update(ctx, d.ID, UpdateInput{Link: []LinkInput{{Relation: RelParent, ID: a.ID}, {Relation: RelAfter, ID: a.ID}}, Author: claude})
+	wantValidation(t, err, "links")
+	if got := linksOf(t, s, d.ID); got != "parent C open" {
+		t.Errorf("after a link given twice: %s", got)
+	}
+
 	many := make([]LinkInput, MaxLinksPerWrite+1)
 	_, err = s.Update(ctx, a.ID, UpdateInput{Link: many, Author: claude})
 	wantValidation(t, err, "links")

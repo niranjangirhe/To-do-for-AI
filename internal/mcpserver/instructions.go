@@ -28,6 +28,8 @@ Writing items:
 Working:
 - Several items: mark each one as running when you begin it. To only read one, use get_item.
 - add_progress for meaningful steps; update_context (append) for findings; keep the summary current.
+- Before complete_item, get_item once more: others may have left notes or answers.
+- A decision is the user's and nobody asked? Ask, don't work around it.
 - Need something from another agent's item? Read it; if it isn't there, add a note to its context and go on with a stated assumption.
 
 list_items finds items; get_item only the one you need.`
