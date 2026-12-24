@@ -1,6 +1,6 @@
 # To-do for AI: marketing website
 
-The public "coming soon" site for To-do for AI. Built with React, TypeScript and Vite.
+The public website for To-do for AI. Built with React, TypeScript and Vite.
 
 ## Run locally
 
@@ -28,9 +28,12 @@ The build is a static site, so `dist/` can be deployed to any static host.
 
 ## Structure
 
-- `src/App.tsx`: all page sections (hero, problem, how it works, use cases, handoffs, open source, roadmap)
+- `src/App.tsx`: page sections (hero with downloads, why, values, anatomy, handoffs, download & install)
+- `src/Anatomy.tsx`: annotated to-do card diagram
+- `src/release.ts`: release version and download URLs (version read from `public/appcast.xml` at build time in `vite.config.ts`)
 - `src/index.css`: styles
 - `index.html`: page title and social preview metadata
+- `public/appcast.xml`: Mac update feed, written by the release workflow — do not edit by hand
 - `public/favicon.svg`: logo / favicon
 
-Content follows the decisions in [`docs/`](../docs). Keep the roadmap section in sync with `docs/PLAN.md` and `docs/DESIGN.md`.
+The release workflow updates `public/appcast.xml` and redeploys the site on each new release, so the download buttons follow the latest version automatically.

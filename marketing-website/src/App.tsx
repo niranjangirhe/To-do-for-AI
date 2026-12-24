@@ -1,10 +1,31 @@
 import { Anatomy } from './Anatomy'
+import {
+  LATEST_RELEASE_URL,
+  MAC_DOWNLOAD_URL,
+  MAC_FILENAME,
+  RELEASE_NOTES_URL,
+  RELEASES_URL,
+  REPO_URL,
+  VERSION,
+  WINDOWS_DOWNLOAD_URL,
+  WINDOWS_FILENAME,
+  detectPlatform,
+} from './release'
 
-const REPO_URL = 'https://github.com/niranjangirhe/To-do-for-AI'
-const PLAN_URL = `${REPO_URL}/blob/main/docs/PLAN.md`
-const DESIGN_URL = `${REPO_URL}/blob/main/docs/DESIGN.md`
+const platform = detectPlatform()
 
 export default function App() {
+  const heroDownloads =
+    platform === 'windows'
+      ? [
+          { id: 'windows' as const, label: 'Download for Windows', href: WINDOWS_DOWNLOAD_URL },
+          { id: 'mac' as const, label: 'Download for Mac', href: MAC_DOWNLOAD_URL },
+        ]
+      : [
+          { id: 'mac' as const, label: 'Download for Mac', href: MAC_DOWNLOAD_URL },
+          { id: 'windows' as const, label: 'Download for Windows', href: WINDOWS_DOWNLOAD_URL },
+        ]
+
   return (
     <div className="page">
       <a className="skip" href="#main">
@@ -19,14 +40,35 @@ export default function App() {
             <h1 id="hero-title">a to-do list your AI can read</h1>
             <p className="subtitle">save ideas with all the context, pick them up in any agent</p>
             <div className="cta">
-              <span className="btn" aria-disabled="true">
-                coming soon
-              </span>
-              <p className="muted small">
-                free and open source · macOS, Windows and Linux ·{' '}
-                <a href={REPO_URL} target="_blank" rel="noreferrer">
-                  watch on github
-                </a>
+              <div className="cta-buttons">
+                {heroDownloads.map((item, index) => (
+                  <a
+                    key={item.id}
+                    className={`btn ${index === 0 ? 'btn-primary' : 'btn-secondary'}`}
+                    href={item.href}
+                  >
+                    {item.id === 'mac' ? <AppleIcon /> : <WindowsIcon />}
+                    <span>{item.label}</span>
+                  </a>
+                ))}
+              </div>
+              <div className="cta-meta muted small">
+                <p>v{VERSION} · free and open source · macOS and Windows</p>
+                <p className="cta-links">
+                  <a href="#download">install steps</a>
+                  <span aria-hidden="true">·</span>
+                  <a href={RELEASE_NOTES_URL} target="_blank" rel="noreferrer">
+                    release notes
+                  </a>
+                  <span aria-hidden="true">·</span>
+                  <a href={LATEST_RELEASE_URL} target="_blank" rel="noreferrer">
+                    all downloads
+                  </a>
+                </p>
+              </div>
+              <p className="muted small cta-note">
+                Windows installer isn't signed yet: if Windows shows "Windows protected your PC",
+                choose <strong>More info › Run anyway</strong>.
               </p>
             </div>
           </div>
@@ -99,27 +141,83 @@ export default function App() {
 
         <Separator />
 
-        <section className="row" aria-labelledby="status">
-          <h2 id="status">status</h2>
-          <div className="row-body">
-            <p>
-              It's not ready yet. The design is written and the first version is being built in
-              the open. You can read the{' '}
-              <a href={PLAN_URL} target="_blank" rel="noreferrer">
-                plan
-              </a>{' '}
-              and the{' '}
-              <a href={DESIGN_URL} target="_blank" rel="noreferrer">
-                design
+        <section id="download" className="row" aria-labelledby="download-title">
+          <div>
+            <h2 id="download-title">download</h2>
+            <p className="muted small">
+              version {VERSION} ·{' '}
+              <a href={RELEASE_NOTES_URL} target="_blank" rel="noreferrer">
+                release notes
               </a>
-              , or{' '}
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                watch the repo
-              </a>{' '}
-              to hear when it's out.
             </p>
-            <p className="muted italic">
-              Teams, hosted servers and screenshots in the context come after the first version.
+          </div>
+          <div className="row-body download-body">
+            <div className="download-grid">
+              <div className="download-card">
+                <div className="download-card-head">
+                  <h3>macOS</h3>
+                  <span className="muted small">macOS 14 or later · Apple Silicon or Intel</span>
+                </div>
+                <a className="btn btn-primary" href={MAC_DOWNLOAD_URL}>
+                  <AppleIcon />
+                  <span>Download for Mac</span>
+                </a>
+                <p className="muted small download-meta">
+                  <code>{MAC_FILENAME}</code>
+                  <span>Signed and notarized</span>
+                </p>
+                <ol className="install-steps">
+                  <li>
+                    Open the disk image and drag <strong>To-do for AI</strong> into Applications.
+                  </li>
+                  <li>
+                    Open the app and click <strong>Set Up</strong>.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="download-card">
+                <div className="download-card-head">
+                  <h3>Windows</h3>
+                  <span className="muted small">Windows 10 or 11 · no admin needed</span>
+                </div>
+                <a className="btn btn-primary" href={WINDOWS_DOWNLOAD_URL}>
+                  <WindowsIcon />
+                  <span>Download for Windows</span>
+                </a>
+                <p className="muted small download-meta">
+                  <code>{WINDOWS_FILENAME}</code>
+                  <span>Installs for the current user</span>
+                </p>
+                <p className="warning-note small">
+                  The installer isn't signed yet, so Windows shows "Windows protected your PC" the
+                  first time: choose <strong>More info › Run anyway</strong>.
+                </p>
+                <ol className="install-steps">
+                  <li>
+                    Run the installer. It installs for your user and adds To-do for AI to the Start
+                    menu and tray.
+                  </li>
+                  <li>Follow the setup window to get started.</li>
+                </ol>
+              </div>
+            </div>
+
+            <p className="download-foot">
+              Setup connects Claude Code, Codex and Antigravity, installs the <code>todo</code>{' '}
+              command, and asks where to keep your list. Both apps update themselves.
+            </p>
+            <p className="muted small download-fallback">
+              Just after a new release, the Windows installer can take a few minutes to appear. For
+              checksums, older versions, or all files, see the{' '}
+              <a href={LATEST_RELEASE_URL} target="_blank" rel="noreferrer">
+                latest release
+              </a>{' '}
+              or{' '}
+              <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+                all releases on GitHub
+              </a>
+              .
             </p>
           </div>
         </section>
@@ -146,6 +244,22 @@ function Mark({ className }: { className?: string }) {
   )
 }
 
+function AppleIcon() {
+  return (
+    <svg className="btn-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M14.7 10.6c0-2 1.6-3 1.7-3.1-.9-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7-1.3 0-2.6.8-3.3 2-1.4 2.4-.4 6 1 8 .7 1 1.5 2 2.5 2 1 0 1.4-.6 2.6-.6s1.6.6 2.6.6c1.1 0 1.8-1 2.4-2 .8-1.1 1.1-2.2 1.1-2.3 0-.1-2.1-.8-2.1-3zM12.7 4.6c.5-.7.9-1.6.8-2.6-.8 0-1.8.5-2.3 1.2-.5.6-.9 1.6-.8 2.5.9.1 1.8-.4 2.3-1.1z" />
+    </svg>
+  )
+}
+
+function WindowsIcon() {
+  return (
+    <svg className="btn-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M2.5 4.2 9.3 3.3v6.2H2.5V4.2zm7.8-1L17.5 2v7.5h-7.2V3.2zM2.5 10.5h6.8v6.2l-6.8-.9v-5.3zm7.8 0h7.2V18l-7.2-1v-6.5z" />
+    </svg>
+  )
+}
+
 function Header() {
   return (
     <header className="header">
@@ -157,8 +271,9 @@ function Header() {
         <a href="#how" className="optional">
           how it works
         </a>
-        <a href={PLAN_URL} target="_blank" rel="noreferrer">
-          plan
+        <a href="#download">download</a>
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="optional">
+          releases
         </a>
         <a href={REPO_URL} target="_blank" rel="noreferrer">
           github
@@ -188,7 +303,9 @@ function Demo() {
           <span className="agent">codex</span>  pulled td_8f2k. starting from store.ts…
         </pre>
       </div>
-      <figcaption className="muted small italic">a preview of how it will work. the real thing is still being built.</figcaption>
+      <figcaption className="muted small italic">
+        save the context in one agent, pick it up in another.
+      </figcaption>
     </figure>
   )
 }
@@ -201,16 +318,14 @@ function Footer() {
   return (
     <footer className="footer">
       <nav aria-label="Footer" className="footer-nav">
+        <a href="#download">download</a>
+        <span aria-hidden="true">·</span>
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+          releases
+        </a>
+        <span aria-hidden="true">·</span>
         <a href={REPO_URL} target="_blank" rel="noreferrer">
           github
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href={PLAN_URL} target="_blank" rel="noreferrer">
-          plan
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href={DESIGN_URL} target="_blank" rel="noreferrer">
-          design
         </a>
       </nav>
       <p>made in the open</p>
