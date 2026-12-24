@@ -340,6 +340,7 @@ func Brief(it *Item) string {
 		b.WriteString("\n")
 	}
 	b.WriteString("## When you work on this\n\n" +
+		"- Something missing? Look in the linked items and the answered questions first. If the decision is the user's, use ask_question.\n" +
 		"- Record steps with add_progress as you go.\n" +
 		"- If you learn something the next agent needs, update the context (mode \"append\").\n" +
 		"- When finished, call complete_item with a final note: what was done and where (commit, PR, files).\n")

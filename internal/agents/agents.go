@@ -247,6 +247,9 @@ func (e Env) Status(id string) (Status, error) {
 			st.Problem = fmt.Sprintf("connects to a server URL instead of the `todo mcp` bridge, so it won't start the server when needed; `todo setup %s` switches it to the bridge", id)
 		} else if _, err := os.Stat(cur.Command); err != nil {
 			st.Problem = fmt.Sprintf("%s doesn't exist; run `todo setup %s` again", cur.Command, id)
+		} else if sk, err := e.skillState(id); err == nil && sk == skillMissing {
+			// Set up before 0.6, or the folder was deleted.
+			st.Problem = fmt.Sprintf("works, but without the guide that helps agents use the list well; turn it off and on again, or run `todo setup %s`", id)
 		}
 	}
 	return st, nil
@@ -264,7 +267,8 @@ func (e Env) StatusAll() []Status {
 
 // Setup adds (or updates) our entry in agent id's config so it runs
 // `<todoPath> mcp --agent <id>`. With force, the agent doesn't need to look
-// installed. It reports whether anything changed.
+// installed. It also installs the agent guide (see Skill). It reports whether
+// anything changed.
 func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 	e = e.withDefaults()
 	if !filepath.IsAbs(todoPath) {
@@ -279,8 +283,12 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 	}
 	cmd, args := Entry(id, todoPath)
 	want := entry{Command: cmd, Args: args}
+	skill, err := e.installSkill(id)
+	if err != nil {
+		return false, fmt.Errorf("install the agent guide in %s: %w", e.skillDir(id), err)
+	}
 	if st.Configured && st.Command == want.Command && slices.Equal(st.Args, want.Args) {
-		return false, nil
+		return skill, nil
 	}
 	switch id {
 	case ClaudeCode:
@@ -296,10 +304,18 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 	return false, fmt.Errorf("%q: %w", id, ErrUnknown)
 }
 
-// Remove deletes our entry from agent id's config. It reports whether
-// anything changed.
+// Remove deletes our entry from agent id's config, and the agent guide. It
+// reports whether anything changed.
 func (e Env) Remove(id string) (changed bool, err error) {
 	e = e.withDefaults()
+	if changed, err = e.removeEntry(id); err != nil {
+		return changed, err
+	}
+	skill, err := e.removeSkill(id)
+	return changed || skill, err
+}
+
+func (e Env) removeEntry(id string) (changed bool, err error) {
 	st, err := e.Status(id)
 	if err != nil {
 		return false, err

@@ -42,3 +42,24 @@ Checked on Windows 11 (23H2), 2026-12-22. Config files are in the same places as
 - **Antigravity IDE** 2.10: a separate app, in `%LOCALAPPDATA%\Programs\Antigravity IDE\Antigravity IDE.exe`, with its own data folder `~/.gemini/antigravity-ide/` (chats, "brain", and its own `mcp_config.json`). Its code reads `mcp_config.json` relative to a data folder; which folder wasn't visible in the bundled code or logs, so `todo setup antigravity-ide` writes `~/.gemini/antigravity-ide/mcp_config.json`. **Not yet verified** with a save-and-pull test in the IDE.
 - **Job objects:** commands started by the Claude desktop app run in a job object that doesn't allow breakaway (and doesn't end its processes on close). A server started by `todo mcp` tries to leave the agent's job (`CREATE_BREAKAWAY_FROM_JOB`) and starts inside it when that's refused; the scheduled task (WINDOWS-APP-PLAN W2) avoids the case entirely.
 - **Verified:** detection of all four on a real install, and config formats. Save-and-pull sessions in Codex, Antigravity and Antigravity IDE on Windows still need a manual check.
+
+## Skills: how the agent guide reaches agents (2026-12-25)
+
+One source, `internal/agents/skill/SKILL.md`, built into `todo`. `todo setup` (which the apps' setup runs) installs it as a file:
+
+| Agent | Folder |
+|---|---|
+| Claude Code | `~/.claude/skills/todo-for-ai/`, or in `$CLAUDE_CONFIG_DIR` |
+| Codex, Antigravity, Antigravity IDE | `~/.agents/skills/todo-for-ai/` (shared) |
+
+- **Updates:** the bridge (`todo mcp --agent …`) refreshes a guide we installed when its version differs. It never adds one: that waits for Set Up.
+- **The user's own changes are kept:** `.installed-by-todo-for-ai` holds the hash of what we wrote. A file that doesn't match is never overwritten or removed.
+- **Removal:** with the agent, or on uninstall. The shared folder stays while another agent that reads it is set up.
+- An agent set up before 0.6 works without the guide; its status says so, and setting it up again adds it.
+
+**Why not over MCP.** The skills extension (SEP-2640, `io.modelcontextprotocol/skills`) would need no file, but as of today:
+- Claude Code loads such skills from 2.1.331, but not in `claude -p`, the Agent SDK, GitHub Actions or cloud sessions, and organizations can turn them off (https://code.claude.com/docs/en/mcp). Its docs advise against offering one skill both ways, because it can appear twice.
+- We found no statement that Codex or Antigravity load them.
+- `todo mcp` would have to forward three more methods, which go-sdk 1.9.1 doesn't know.
+
+Look again when all three agents support it. Not verified: that Antigravity IDE reads `~/.agents/skills`.

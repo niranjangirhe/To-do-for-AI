@@ -17,10 +17,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 
+	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
@@ -186,6 +188,18 @@ func runBridge(ctx context.Context, home string, args []string) error {
 		}
 	}
 	log := slog.New(slog.NewTextHandler(logOut, nil)).With("pid", os.Getpid())
+
+	// The app was updated: so is the guide it installed for this agent. Not
+	// from a test copy with its own data folder.
+	if *agent != "" && os.Getenv("TODO_FOR_AI_HOME") == "" {
+		if env, err := agents.Default(); err == nil && slices.Contains(agents.IDs, *agent) {
+			if changed, err := env.RefreshSkill(*agent); err != nil {
+				log.Warn("agent guide not updated", "err", err)
+			} else if changed {
+				log.Info("agent guide updated", "agent", *agent)
+			}
+		}
+	}
 
 	return bridge.Run(ctx, bridge.Options{
 		Home:        home,
