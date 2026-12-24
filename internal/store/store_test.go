@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net"
 	"strings"
@@ -36,6 +37,41 @@ func TestOpenMigratesAndReopens(t *testing.T) {
 		if v != LatestVersion() {
 			t.Fatalf("version = %d, want %d", v, LatestVersion())
 		}
+	}
+}
+
+// A list made by 0.5 (schema 1) gets the newer tables and keeps what it holds.
+func TestUpgradesAnOlderList(t *testing.T) {
+	ctx := context.Background()
+	address := pgtest.NewDatabase(t)
+	pool, err := sql.Open("pgx", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := migrationFiles.ReadFile("migrations/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.ExecContext(ctx, `
+		CREATE SCHEMA todo_for_ai;
+		CREATE TABLE todo_for_ai.schema_version (version integer NOT NULL);
+		INSERT INTO todo_for_ai.schema_version VALUES (1);`+string(first)+`
+		INSERT INTO todo_for_ai.items (id, kind, title, status, created_by, updated_by, created_at, updated_at)
+		VALUES ('td_old001', 'todo', 'From 0.5', 'blocked', '{}', '{}', now(), now());`); err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+
+	db := open(t, address)
+	var v, items, questions, links int
+	if err := db.Reader().QueryRowContext(ctx, `
+		SELECT (SELECT version FROM todo_for_ai.schema_version), (SELECT count(*) FROM todo_for_ai.items),
+		       (SELECT count(*) FROM todo_for_ai.questions), (SELECT count(*) FROM todo_for_ai.links)`).
+		Scan(&v, &items, &questions, &links); err != nil {
+		t.Fatal(err)
+	}
+	if v != LatestVersion() || v < 3 || items != 1 || questions != 0 || links != 0 {
+		t.Errorf("version %d, %d items, %d questions, %d links", v, items, questions, links)
 	}
 }
 
