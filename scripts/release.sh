@@ -60,7 +60,7 @@ notarize() {
 VERSION="$version" scripts/build-mac-app.sh
 build_number="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
 
-rm -rf "$out"; mkdir -p "$out/stage"
+rm -rf "$out"; mkdir -p "$out"
 if [[ "$identity" != "-" ]]; then
   # The app first, so the copies in both the .dmg and the zip carry the ticket.
   echo "==> notarize the app"
@@ -73,11 +73,7 @@ if [[ "$identity" != "-" ]]; then
 fi
 
 echo "==> packages"
-ditto "$app" "$out/stage/To-do for AI.app"
-ln -s /Applications "$out/stage/Applications"
-hdiutil create -quiet -volname "To-do for AI $version" -srcfolder "$out/stage" \
-  -fs HFS+ -format UDZO "$out/$dmg"
-rm -rf "$out/stage"
+scripts/make-dmg.py "$app" "To-do for AI $version" "$out/$dmg"
 hdiutil verify -quiet "$out/$dmg"
 if [[ "$identity" != "-" ]]; then
   echo "==> notarize the .dmg"

@@ -26,8 +26,6 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<!-- Menu-bar app: no Dock icon until the list window opens. -->
-	<key>LSUIElement</key>
-	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<!-- Sparkle updates (scripts/release.sh publishes the feed). -->

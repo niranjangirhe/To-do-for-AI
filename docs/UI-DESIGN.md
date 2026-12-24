@@ -44,10 +44,12 @@ Everyone gets the same screen, so the Simple / Advanced switch goes away. IDs an
 - **Filter (Mac and Windows):** the sidebar picks a status or a project, and a button above the list narrows that down by the other one: `Project: All` in Overview and the statuses, `Status: All open` in a project, where it also offers Done. The menu says how many to-dos each choice has, except for Done. The filter stays while moving from one status to another or from one project to another, and starts over between the two. Searching ignores it. A new to-do starts in the project on screen.
 - **Copied prompt:** `Start the to-do td_xxxxxx`, with a confirmation. If the browser refuses clipboard access, show the text selected so it can be copied by hand.
 - **Done:** happens at once, with Undo for 6 seconds. Deleting asks first.
-- **Answering an agent:** a blocked to-do is one that needs you. The answer is saved as a progress step and the to-do becomes open again. The app can't wake an agent, so it offers the prompt to copy.
+- **Answering an agent (0.6):** a to-do with an open question needs you, whatever its status. Each question has its own reply box; answered ones stay visible with who answered ("You answered", "Codex answered for you") and can be changed. A blocked to-do without a question of its own shows the agent's last note, as before; its answer is saved as a progress step and it becomes open again. The app can't wake an agent, so it offers the prompt to copy.
+- **Linked to-dos (0.6):** listed with how they belong together and their status; a click opens one. The apps show links, agents make them.
+- **Questions and warnings from the app** are drawn in its own design, never as a system dialog.
 - **Editing while an agent works:** allowed. The change appears in Progress so the agent can see it.
 - **Someone else:** a plain name on the to-do. Real sharing belongs to `td_h6ndpz`.
-- **Notifications:** on for questions, off for finished work, changeable in Settings.
+- **Notifications:** one per question, whose reply answers that question; on for questions, off for finished work, changeable in Settings.
 
 | Action | Mac | Windows | Web |
 |---|---|---|---|

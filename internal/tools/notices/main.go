@@ -21,6 +21,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -311,6 +312,10 @@ func dotnet(depsFile string) ([]component, error) {
 // goModules lists Go itself and the modules compiled into todo.
 func goModules(goos string, arches ...string) ([]component, error) {
 	b, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "LICENSE"))
+	if errors.Is(err, fs.ErrNotExist) {
+		// Homebrew keeps it above GOROOT, which is its libexec folder.
+		b, err = os.ReadFile(filepath.Join(runtime.GOROOT(), "..", "LICENSE"))
+	}
 	if err != nil {
 		return nil, err
 	}

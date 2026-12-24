@@ -78,9 +78,15 @@ The agent gets the to-do with its full context and carries on. It doesn't have t
 
 ### 3. Answer when an agent asks
 
-When an agent needs a decision from you, the to-do moves to **Needs you** and you get a notification with a reply box. Your answer is saved on the to-do. It doesn't wake the agent by itself, so the app offers the prompt to paste when you want the work to continue.
+When an agent needs a decision from you, it asks a question on the to-do. The to-do moves to **Needs you** and you get a notification with a reply box. A to-do can hold several questions; you answer each on its own and can change an answer later. The agent can go on with the rest meanwhile, and every other agent sees the answers too.
 
-### 4. Hand off unfinished work
+An answer doesn't wake an agent that has stopped, so the app offers the prompt to paste when you want the work to continue.
+
+### 4. Split work between agents
+
+"Three agents should build this: front end, back end and deployment." The agent makes a to-do for each part and links them. Whoever opens one sees the others and their status, and looks there before asking you. Links only inform; they don't block or order anything.
+
+### 5. Hand off unfinished work
 
 Out of usage halfway through? Ask your agent for a handoff. It writes down what's done, what's left and where the code is, so another agent can continue.
 
@@ -91,6 +97,8 @@ Out of usage halfway through? Ask your agent for a handoff. It writes down what'
 | **Title and notes** | For you: short and readable at a glance. |
 | **Summary** | For agents: a few sentences, so they can find the right to-do without reading them all. |
 | **Context** | For agents: Markdown with everything needed to do the work. Every version is kept. |
+| **Questions** | What agents ask you, with your answers. |
+| **Links** | The to-dos it belongs with: parent, child, comes after or before, related. |
 | **Progress** | Steps added as the work goes on. Nothing is overwritten. |
 | **Status, priority, tags** | A to-do is open, in progress, blocked (needs you), done or cancelled. |
 | **Project** | Usually one per repository, linked to its git remote so agents find the right to-dos. |
@@ -100,7 +108,7 @@ Out of usage halfway through? Ask your agent for a handoff. It writes down what'
 
 - **Mac and Windows apps**: native windows, a menu bar or tray panel, Quick Add (⌃⌥Space on Mac, Win+Alt+N on Windows) and notifications.
 - **Web page**: `todo open` shows the same list in your browser, with a command palette (⌘K or Ctrl+K).
-- **MCP server**: the tools agents use are `create_item`, `list_items`, `get_item`, `pull_item`, `update_item`, `update_context`, `add_progress`, `complete_item` and `list_projects`. Setup adds it to the agents above. In another MCP client, add a server that runs `todo mcp --agent <name>`.
+- **MCP server**: the tools agents use are `create_item`, `list_items`, `get_item`, `pull_item`, `update_item`, `update_context`, `add_progress`, `ask_question`, `answer_question`, `complete_item` and `list_projects`. Setup adds it to the agents above, with a short [guide](internal/agents/skill/SKILL.md) that teaches them to use the list well. In another MCP client, add a server that runs `todo mcp --agent <name>`.
 - **Terminal**: `todo add "Title" --summary "…"`, `todo status`, `todo setup all` and more; `todo help` lists them.
 - **REST API**: at `/api/v1` on the local server, with the access token from `config.toml`.
 
@@ -241,7 +249,7 @@ Ideas and feedback are welcome. Open an issue to discuss.
 
 ## License
 
-To-do for AI is under the [MIT license](LICENSE). The apps also contain software made by others, under their own licenses:
+To-do for AI is under the [MIT license](LICENSE). The apps also contain software made by others, under their own licenses. The full texts are in the apps, under **Settings › General › Licenses**:
 
 | Software | License | In |
 |---|---|---|

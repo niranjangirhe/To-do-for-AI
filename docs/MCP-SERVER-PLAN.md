@@ -128,7 +128,7 @@ With the stateless spec there's no session handshake, so the client's name may n
 
 ### B4. Token cost: tools that are expensive to *have*
 Every session in every agent loads the tool list and instructions, even if they're never used. Large tool sets are the main reason users remove MCP servers.
-**Solutions:** 9 tools with short descriptions; instructions under ~600 tokens; lists return summaries only, 20 at a time; `get_item` lets the agent skip parts. Measure it: a test fails if the tool list + instructions grow past a set token budget.
+**Solutions:** 11 tools (9 before 0.6) with short descriptions; instructions under ~600 tokens; lists return summaries only, 20 at a time; `get_item` lets the agent skip parts. Measure it: a test fails if the tool list + instructions grow past a set token budget.
 
 ### B5. Large context, in both directions
 - *Writing:* the agent produces context as output tokens. That's slow and costly if it rewrites the whole thing on each change.

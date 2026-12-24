@@ -86,6 +86,7 @@ final class Windows: NSObject, NSWindowDelegate {
         }
     }
 
+    var hasWindow: Bool { !open.isEmpty }
     func isKey(item id: String) -> Bool { open[.item(id)].map { $0 === NSApp.keyWindow || $0 === NSApp.mainWindow } ?? false }
     var isListKey: Bool { NSApp.isActive && Pages.shared.page == .list && open[.list].map { $0 === NSApp.keyWindow } ?? false }
     var list: NSWindow? { open[.list] }

@@ -161,3 +161,13 @@ Steps 1–2 are plain Go and useful on their own (CLI users, Windows later).
 - **Q4. Quit:** leaves the server running for agents; "Stop server" is a separate menu item.
 - **Q5. Minimum macOS:** 14 (Sonoma).
 - **Q6. Bundle ID / name:** `ai.todo-for-ai.app`, "To-do for AI".
+
+## Changes in 0.6 (2026-12-25)
+
+- **Opening the app always shows its window, in front:** setup the first time, "Welcome back" after a reinstall, else the list. Only a reply to a notification and `--background` start it quietly. The app is no longer an `LSUIElement`: macOS didn't make such an app active when it was opened, so its window could end up behind the others. It starts as an ordinary app and becomes menu-bar only when no window is open.
+- **Welcome back** (`WelcomeBack.swift`): use the existing list, or start fresh. Start fresh runs `todo reset`: it deletes the list on this Mac and forgets the online address. An online list is never deleted, and nothing is deleted without an answer.
+- **How a reinstall is recognised** (`LaunchKind.swift`): the app folder's file number and date differ from the last run, and Sparkle didn't announce an update. A newer version dragged over the old one can't be told apart, so it asks once too.
+- **Uninstall** offers "Keep my list" or "Delete everything", and says that an online list stays in the user's database.
+- **No system dialogs:** the app draws its questions itself (`Confirm.swift`; `AppDialog` on Windows). Still from others: Sparkle's update window, and what only macOS can ask (admin password, notifications, opening a downloaded app).
+- **The .dmg** has a background, an arrow and placed icons (`scripts/make-dmg.py`). It writes the Finder's layout file itself, so CI needs no extra tools, screen or permissions.
+- **Agents set up before 0.6** get an Add Guide button (`needs_guide` in `todo status --json`).
