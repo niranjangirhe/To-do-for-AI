@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -21,8 +20,6 @@ public partial class SettingsWindow : Window
         NotificationsBox.IsChecked = AppSettings.Notifications;
         QuickAddKeyBox.IsChecked = AppSettings.QuickAddKey;
         ShowQuickAddKey();
-        // The build script adds these files; a build from the IDE has none.
-        LicensesSection.Visibility = File.Exists(LicenseFile) && File.Exists(NoticesFile) ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) =>
         {
             state.Changed += Update;
@@ -88,16 +85,6 @@ public partial class SettingsWindow : Window
         if (folder == null || !Directory.Exists(folder)) return;
         Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { folder }, UseShellExecute = false });
     }
-
-    static readonly string LicenseFile = Path.Combine(AppContext.BaseDirectory, "LICENSE.txt");
-    static readonly string NoticesFile = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
-
-    void License_Click(object sender, RoutedEventArgs e) => OpenText(LicenseFile);
-    void Notices_Click(object sender, RoutedEventArgs e) => OpenText(NoticesFile);
-
-    // Notepad, not the .txt default: it is always there.
-    static void OpenText(string file) =>
-        Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { file }, UseShellExecute = false });
 
     async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await Updater.Check(userAsked: true);
 

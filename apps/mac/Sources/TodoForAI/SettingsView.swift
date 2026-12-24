@@ -117,7 +117,6 @@ private struct GeneralSettings: View {
                 }
             }
             if Updater.shared.isAvailable { UpdateSettings() }
-            LicenseSettings()
             Section {
                 LabeledContent("Remove To-do for AI from this Mac") {
                     Button("Uninstall…", role: .destructive) { showUninstall = true }
@@ -151,26 +150,6 @@ private struct UpdateSettings: View {
                 .onChange(of: automatic) { Updater.shared.checksAutomatically = automatic }
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
             Button("Check Now") { Updater.shared.checkForUpdates() }
-        }
-    }
-}
-
-/// The app's own license and those of the software inside it. The build
-/// script adds both files; `swift run` has none.
-private struct LicenseSettings: View {
-    private let license = Bundle.main.url(forResource: "LICENSE", withExtension: "txt")
-    private let notices = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "txt")
-
-    var body: some View {
-        if let license, let notices {
-            Section("Licenses") {
-                LabeledContent("To-do for AI is open source (MIT)") {
-                    Button("License") { NSWorkspace.shared.open(license) }
-                }
-                LabeledContent("Software made by others") {
-                    Button("Third-Party Notices") { NSWorkspace.shared.open(notices) }
-                }
-            }
         }
     }
 }

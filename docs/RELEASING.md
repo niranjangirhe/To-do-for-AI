@@ -21,10 +21,6 @@ git push origin v0.2.0
 
 Versions are `MAJOR.MINOR.PATCH`. The build number (`CFBundleVersion`, which Sparkle compares) is the commit count, so it always goes up.
 
-## License notices
-
-Both apps contain `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`, linked from Settings › General. The build scripts write the notices with `internal/tools/notices`, from the licenses of what is in that build. The build fails if something has no license listed, or if Postgres, Sparkle or Velopack changed version; `main.go` there says what to do.
-
 ## One-time setup: the update-signing key
 
 Sparkle accepts an update only if it is signed with the private key matching `SUPublicEDKey` in `apps/mac/Info.plist`. The key was made with Sparkle's `generate_keys --account todo-for-ai` and lives in the login Keychain of the Mac that made it.

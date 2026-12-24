@@ -72,11 +72,5 @@ Write-Host '==> app'
     -p:Version=$numeric -p:InformationalVersion=$version `
     -o $app
 
-Write-Host '==> licenses'
-# Shown by Settings > General. Fails when something in the app has no license
-# listed (internal/tools/notices).
-Copy-Item LICENSE "$app\LICENSE.txt"
-& $go run ./internal/tools/notices -platform windows -app $app -o "$app\THIRD-PARTY-NOTICES.txt"
-
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("==> {0} ({1:N0} MB)" -f "$app\TodoForAI.exe", ($size / 1MB))

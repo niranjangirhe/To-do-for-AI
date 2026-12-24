@@ -96,12 +96,6 @@ plutil -lint -s "$app/Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist"
 
 cp apps/mac/Icon/AppIcon.icns "$app/Contents/Resources/"
 
-echo "==> licenses"
-# Shown by Settings > General. Fails when something in the app has no license
-# listed (internal/tools/notices).
-cp LICENSE "$app/Contents/Resources/LICENSE.txt"
-go run ./internal/tools/notices -platform darwin -o "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
-
 sed -e "s/__VERSION__/$short_version/" -e "s/__BUILD__/$build_number/" apps/mac/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 

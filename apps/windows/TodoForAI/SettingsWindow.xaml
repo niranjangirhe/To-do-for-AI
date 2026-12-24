@@ -59,16 +59,6 @@
                             <TextBlock x:Name="VersionText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                         </DockPanel>
 
-                        <StackPanel x:Name="LicensesSection" Margin="0,0,0,18">
-                            <TextBlock Text="Licenses" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"
-                                       Text="To-do for AI is open source, under the MIT license. It includes software made by others, under their own licenses." />
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="License" Padding="14,5" Margin="0,0,8,0" Click="License_Click" />
-                                <Button Content="Third-party notices" Padding="14,5" Click="Notices_Click" />
-                            </StackPanel>
-                        </StackPanel>
-
                         <TextBlock Text="Uninstall" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"
                                    Text="Removes the app, the server task, the todo command and the To-do for AI entry in each agent. Your items are kept unless you tick the box." />
