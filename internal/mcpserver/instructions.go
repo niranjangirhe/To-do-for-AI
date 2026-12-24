@@ -7,15 +7,16 @@ package mcpserver
 //
 // The longer guide is the skill in internal/agents/skill, which agents load
 // only when they need it. These must do without it.
-const Instructions = `To-do for AI: a to-do list shared by the user and their agents. Other agents see only what is written in an item, not your chat.
-- Start: pull_item. Read the brief, its linked items and answered questions.
-- Look there first, then ask. Only for a decision that is the user's: ask_question. Never answer one unless the user tells you to.
-- Write decisions others need into the context as you make them.
-- Splitting work: link the parts to one parent.
-- Finish: complete_item, saying what was done and where.
+const Instructions = `To-do for AI: one to-do list for the user and all their agents, so work carries over between chats. Other agents see only what is written in an item.
+- Start: pull_item. Read the brief, links and answered questions.
+- Something missing? Look there, then in other items by summary (list_items). Then ask_question, if the user must decide. Answer one only when the user tells you to.
+- Write decisions into the context as you make them.
+- Split work: link the parts to one parent.
+- Finish: complete_item with what was done and where.
 If you have the todo-for-ai skill, load it before you work on an item.
 
-Create an item (create_item) when the user wants something saved for later, or you find work worth doing outside the current task (tell the user). If a session ends with work unfinished, create one with kind "handoff".
+Create an item (create_item) when the user wants something saved for later, or you find work worth doing outside the current task (tell the user).
+Create a handoff (kind "handoff") only when the user asks for one, or when your context window is almost full; then tell the user. Other unfinished work stays in its item: write where it stands in the context.
 Always pass repo, the output of ` + "`git remote get-url origin`" + `, in a git repository: it files the item under the right project.
 
 Writing items:

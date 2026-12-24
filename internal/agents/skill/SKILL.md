@@ -1,11 +1,33 @@
 ---
 name: todo-for-ai
-description: How to work well with To-do for AI, the to-do list the user shares with their agents (MCP server "todo-for-ai", item ids like td_8f2k3x). Use when starting or finishing a to-do, saving work for later, handing work off, splitting work between agents, needing something from another to-do, or wanting to ask the user a question about a to-do.
+description: What To-do for AI is for and how to work with it. It is the to-do list the user shares with their agents (MCP server "todo-for-ai", item ids like td_8f2k3x). Use when starting or finishing a to-do, saving work for later, looking for what was decided or done before, splitting work between agents, or wanting to ask the user a question about a to-do.
 ---
 
 # Working with To-do for AI
 
-The list is shared by the user and several agents. The next agent on an item sees only what is written in it, not your chat. Write for that agent.
+## What it is for
+
+One to-do list for the user and all their agents. It carries work from one chat to the next: whoever opens an item, today or in a month, in this agent or another, can go on without the user explaining it again.
+
+An item holds:
+
+- a **title** and **summary**: what and why. Lists show only these.
+- the **context**: everything needed to do the work, such as the goal, decisions and constraints
+- **links** to the items it belongs with
+- **questions** for the user, with their answers
+- the **progress** so far
+
+Use it when:
+
+- the user names an item or asks what there is to do: find it and start
+- the user wants something kept for later: save it
+- a task is too big for one chat or one agent: split it
+- you need to know what was decided or done elsewhere: look it up
+- a decision on an item is the user's: ask there
+
+Don't use it as your own checklist for the task at hand.
+
+The next agent sees only what is written in the item, not your chat. Write for that agent.
 
 ## Start
 
@@ -19,7 +41,7 @@ When something is missing, look in this order:
 
 1. this item's context and answered questions
 2. its linked items: parent, siblings, what it comes after
-3. the repository
+3. other items: `list_items` with a word or two about what you need, and `repo`. Pick the relevant ones by their summaries and `get_item` only those. Add `include_done`: finished items hold decisions too.
 
 Then, if it is still missing:
 
@@ -61,13 +83,20 @@ Create an item when the user asks for it, or when you find work worth doing outs
 - **Context:** the goal, decisions and why, what was rejected, files by path, constraints, how to tell it is done, open points. Never paste file contents or secrets.
 - Pass `repo`. If `create_item` reports a similar item that is the same thing, update that one and cancel yours.
 
-## Hand off
-
-When a session ends with work unfinished, create an item with kind `handoff`: what is done, what is left, the branch and last commit, uncommitted files, failing tests, commands to run, and traps you found. If the next agent may work in another copy of the repository, commit to a branch `wip/<item-id>`, push it and name it.
-
 ## Finish
 
 `complete_item` with a note another agent can use: what was done, where (commit, PR, files), how it was checked, and what was left out. Save leftover work as its own item first. Open questions are closed when the item is finished, so deal with them before.
+
+## Hand off, rarely
+
+Create an item with kind `handoff` only when:
+
+- the user asks for one, or
+- your context window is almost full and the work isn't finished. Then tell the user that you did, and give them the id.
+
+Otherwise, work that isn't finished stays in its own item: write where it stands in the context, and don't complete it.
+
+A handoff says what is done, what is left, the branch and last commit, uncommitted files, failing tests, commands to run, and traps you found. If the next agent works in another copy of the repository, commit to a branch `wip/<item-id>`, push it and name it.
 
 ## Example
 
