@@ -8,7 +8,8 @@ import Foundation
 /// is a new folder on disk: its file number and creation date differ. An
 /// update makes a new folder too, but then the updater says so first. A newer
 /// version dragged over the old one can't be told from a reinstall; asking
-/// is harmless then, because nothing is deleted without an answer.
+/// is harmless then, because nothing is deleted without an answer. The same
+/// goes for the first launch after 0.5, which left no trace of its copy.
 public enum LaunchKind: Equatable, Sendable {
     /// Never set up on this Mac.
     case first
@@ -19,14 +20,15 @@ public enum LaunchKind: Equatable, Sendable {
     /// - Parameters:
     ///   - setupShown: setup was finished once, by this app's settings.
     ///   - hadData: the data folder was there before this launch.
-    ///   - recorded: the copy of the app that ran last; nil before 0.6.
+    ///   - recorded: the copy of the app that ran last. Nil: that was before
+    ///     0.6, which wrote nothing down, so it counts as another copy.
     ///   - current: this copy; nil if unknown.
     ///   - updating: the updater was about to replace the app.
     ///   - isInstalled: in an Applications folder, not a download or a build.
     public static func decide(setupShown: Bool, hadData: Bool, recorded: String?, current: String?,
                               updating: Bool, isInstalled: Bool) -> LaunchKind {
         guard setupShown else { return hadData ? .reinstalled : .first }
-        guard hadData, isInstalled, !updating, let recorded, let current, recorded != current else { return .ordinary }
+        guard hadData, isInstalled, !updating, let current, recorded != current else { return .ordinary }
         return .reinstalled
     }
 

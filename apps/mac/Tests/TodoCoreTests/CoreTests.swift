@@ -424,8 +424,8 @@ struct Server {
         #expect(kind(current: "2", updating: true) == .ordinary)
         // Everything deleted: nothing to ask about.
         #expect(kind(data: false, current: "2") == .ordinary)
-        // Updated from 0.5, which recorded nothing.
-        #expect(kind(recorded: nil, current: "2") == .ordinary)
+        // 0.5 recorded nothing: deleted and installed again, it must ask.
+        #expect(kind(recorded: nil, current: "2") == .reinstalled)
         // A build folder or the disk image.
         #expect(kind(current: "2", installed: false) == .ordinary)
         #expect(kind(current: nil) == .ordinary)
