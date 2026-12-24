@@ -8,8 +8,8 @@ const CALLOUTS: { target: Target; side: Side; text: string }[] = [
   { target: 'summary', side: 'left', text: 'agents read this first' },
   { target: 'author', side: 'left', text: 'who did what: you, or which agent' },
   { target: 'status', side: 'right', text: 'open → in progress → done' },
-  { target: 'context', side: 'right', text: 'everything the next agent needs. every version kept' },
-  { target: 'progress', side: 'right', text: 'only ever added to' },
+  { target: 'context', side: 'right', text: 'everything the next agent needs' },
+  { target: 'progress', side: 'right', text: 'each step, added as it happens' },
 ]
 
 type Placed = { target: Target; side: Side; text: string; y: number; x: number }
@@ -93,25 +93,25 @@ export function Anatomy() {
             </span>
           </div>
           <div ref={set('title')}>
-            <h3 className="todo-title">add offline sync to the mobile app</h3>
-            <p className="todo-notes">do it after the v2 release</p>
+            <h3 className="todo-title">add dark mode to the app</h3>
+            <p className="todo-notes">do it next month, after the launch</p>
           </div>
 
           <div className="todo-part" ref={set('summary')}>
             <p className="todo-label">summary</p>
-            <p>Queue writes locally, reconcile on reconnect. Last write wins per field.</p>
+            <p>A dark theme for every page, with a switch in Settings.</p>
           </div>
 
           <div className="todo-part" ref={set('context')}>
             <p className="todo-label">context</p>
             <p>
-              <b>goal</b> offline edits are never lost
+              <b>goal</b> easy to read at night
               <br />
-              <b>decided</b> last write wins per field
+              <b>decided</b> dark grey, not pure black
               <br />
-              <b>ruled out</b> CRDTs, too heavy for now
+              <b>ruled out</b> a different colour per page
               <br />
-              <b>files</b> <code>src/data/store.ts</code>
+              <b>files</b> <code>src/theme.css</code>
             </p>
           </div>
 
@@ -123,7 +123,7 @@ export function Anatomy() {
               </span>{' '}
               saved it from the chat
               <br />
-              <span className="who">you</span> parked it until after v2
+              <span className="who">you</span> moved it to next month
             </p>
           </div>
         </article>
