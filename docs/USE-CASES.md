@@ -50,4 +50,4 @@ For scope and decisions, see [DESIGN.md](./DESIGN.md). For the build plan, see [
 | **Teams (coming soon).** | Signals where the product is going. |
 
 **Demo idea:** save an idea in Claude Code, then start Codex with it in one line:
-`codex "$(todo pull td_8f2k)"`
+`codex "Start the to-do td_8f2k"`
