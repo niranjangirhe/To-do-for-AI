@@ -241,4 +241,24 @@ Ideas and feedback are welcome. Open an issue to discuss.
 
 ## License
 
-[MIT](LICENSE)
+To-do for AI is under the [MIT license](LICENSE). The apps also contain software made by others, under their own licenses:
+
+| Software | License | In |
+|---|---|---|
+| [PostgreSQL](https://www.postgresql.org) | PostgreSQL License | both apps |
+| [Snowball](https://snowballstem.org) | BSD-3-Clause | both apps |
+| [OpenSSL](https://www.openssl.org) | Apache-2.0 | both apps |
+| [ICU](https://icu.unicode.org) | Unicode License | both apps |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2) | MIT | both apps |
+| [LZ4](https://github.com/lz4/lz4) (library) | BSD-2-Clause | both apps |
+| [Zstandard](https://github.com/facebook/zstd) | BSD-3-Clause | both apps |
+| [zlib](https://zlib.net) | zlib | both apps |
+| [GNU libiconv](https://www.gnu.org/software/libiconv/) | LGPL-2.1-or-later | both apps |
+| [GNU gettext](https://www.gnu.org/software/gettext/) (libintl) | LGPL-2.1-or-later | Windows |
+| [MIT Kerberos](https://web.mit.edu/kerberos/) | MIT and others | Mac |
+| [Sparkle](https://sparkle-project.org) | MIT and others | Mac |
+| [Velopack](https://velopack.io) | MIT | Windows |
+| [.NET](https://dotnet.microsoft.com) | MIT | Windows |
+| Windows SDK for .NET, Visual C++ runtime | Microsoft's terms | Windows |
+
+The Go modules are listed in [go.mod](go.mod) and the web page's packages in [package.json](apps/viewer/package.json).
