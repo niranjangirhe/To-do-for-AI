@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using TodoForAI.Core;
 
 namespace TodoForAI;
 
@@ -98,6 +99,11 @@ public sealed class AgentList : StackPanel
 {
     readonly AppState state = AppState.Shared;
 
+    /// <summary>Set during first run: a box of an agent that isn't connected
+    /// yet then only chooses, and "Set up" connects. Without it, and for an
+    /// agent that is connected, a click acts at once.</summary>
+    public AgentChoice? Choice { get; set; }
+
     public AgentList()
     {
         Loaded += (_, _) => { state.Changed += Build; Build(); };
@@ -118,10 +124,12 @@ public sealed class AgentList : StackPanel
             var agent = a;
             var detail = agent.Problem
                 ?? (!agent.Installed && !agent.Configured ? "Not installed"
-                    : agent.NeedsGuide ? "Works, but doesn’t have the guide for agents yet" : agent.ConfigPath);
+                    : agent.NeedsGuide ? "Works, but doesn’t have the guide for agents yet"
+                    : Choice != null && !agent.Configured ? Choice.Says(agent) : agent.ConfigPath);
+            var more = Colours.Text(detail, agent.Problem != null ? "NeedsBrush" : "SecondaryTextBrush", 12);
             var box = new CheckBox
             {
-                IsChecked = agent.Configured,
+                IsChecked = Choice?.IsTicked(agent) ?? agent.Configured,
                 IsEnabled = !state.Busy && (agent.Installed || agent.Configured),
                 Margin = new Thickness(0, 0, 0, 10),
                 VerticalContentAlignment = VerticalAlignment.Top,
@@ -130,14 +138,26 @@ public sealed class AgentList : StackPanel
                     Children =
                     {
                         new TextBlock { Text = agent.Name },
-                        Colours.Text(detail, agent.Problem != null ? "NeedsBrush" : "SecondaryTextBrush", 12),
+                        more,
                     },
                 },
             };
             // Its text is made of two parts, which Narrator doesn't put together.
             System.Windows.Automation.AutomationProperties.SetName(box, agent.Name);
             System.Windows.Automation.AutomationProperties.SetHelpText(box, detail);
-            box.Click += async (_, _) => await state.SetAgent(agent, box.IsChecked == true);
+            box.Click += async (_, _) =>
+            {
+                Choice?.Tick(agent, box.IsChecked == true);
+                if (Choice == null || agent.Configured)
+                {
+                    await state.SetAgent(agent, box.IsChecked == true);
+                    return;
+                }
+                if (agent.Problem != null) return;
+                // In place: a new box would lose the keyboard focus.
+                more.Text = Choice.Says(agent);
+                System.Windows.Automation.AutomationProperties.SetHelpText(box, more.Text);
+            };
             if (!agent.NeedsGuide) { Children.Add(box); continue; }
             var add = new Button
             {

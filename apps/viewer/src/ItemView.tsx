@@ -29,10 +29,10 @@ import {
   friendlyName,
   isAnswered,
   isClosed,
+  itemStatusLabel,
   openQuestions,
   questionOf,
   relationLabel,
-  statusLabel,
   statusWords,
   whoHas,
 } from './words'
@@ -366,7 +366,7 @@ function Links({ links }: { links: LinkedItem[] }) {
           <li key={l.relation + l.id}>
             <span className="links-how">{relationLabel[l.relation]}</span>
             <Link href={itemUrl(l.id, place, place.full)}>{l.title}</Link>
-            <span className="links-status">{statusLabel(l.status)}</span>
+            <span className="links-status">{itemStatusLabel(l)}</span>
           </li>
         ))}
       </ul>

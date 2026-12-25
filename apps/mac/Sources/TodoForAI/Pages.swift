@@ -14,6 +14,8 @@ final class Pages {
     private(set) var page: Page = .list
     /// Kept here so that a look at Settings doesn't start setup over.
     var setupStep: SetupStep = .computer
+    /// Agents unticked during setup: "Set Up" doesn't connect them.
+    var agentsLeftOut: Set<String> = []
     /// The choice that Settings › Your List opens with, if not the one in use.
     var listChoice: ListPlace?
     /// Where leaving Settings goes: the list, or an unfinished setup.
@@ -31,6 +33,7 @@ final class Pages {
     }
 
     func showSetup(welcomeBack: Bool = false) {
+        if page != .setup, !(page == .settings && beforeSettings == .setup) { agentsLeftOut = [] }
         if welcomeBack { setupStep = .welcomeBack; page = .setup; return }
         if page == .settings, beforeSettings == .setup { return leaveSettings() }
         if page != .setup { setupStep = .computer }

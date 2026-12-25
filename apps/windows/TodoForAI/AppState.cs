@@ -309,14 +309,13 @@ public sealed class AppState : IListWork
         : Fallback ? "Yes, through this app (Windows didn't allow a scheduled task)"
         : "No";
 
-    /// <summary>Sets up every installed agent that isn't yet. Named one by
-    /// one, not `todo setup all`, which would also rewrite agents already
-    /// set up, including one the user pointed at a server URL on purpose.</summary>
-    public async Task SetUpNewAgents()
+    /// <summary>Sets up these agents. Named one by one, not `todo setup
+    /// all`, which would also rewrite agents already set up, including one
+    /// the user pointed at a server URL on purpose.</summary>
+    public async Task SetUpAgents(IReadOnlyList<AgentStatus> agents)
     {
-        var ids = (Status?.Agents ?? []).Where(a => a.WantsSetup).Select(a => a.Agent).ToList();
-        if (ids.Count == 0) return;
-        await Perform(["setup", .. ids]);
+        if (agents.Count == 0) return;
+        await Perform(["setup", .. agents.Select(a => a.Agent)]);
         if (LastError == null) Note("Agents set up.");
     }
 

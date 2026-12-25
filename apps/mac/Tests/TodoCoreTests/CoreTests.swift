@@ -145,14 +145,17 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         {"id":"td_1","kind":"todo","title":"T","status":"in_progress","priority":"normal",
          "created_by":{"type":"agent","name":"claude-code"},"updated_by":{"type":"human","name":"n"},
          "created_at":"2026-12-24T10:00:00Z","updated_at":"2026-12-24T10:00:01.5Z","context_version":0,
-         "links":[{"relation":"parent","id":"td_2","title":"Shop","kind":"todo","status":"open"}],
+         "links":[{"relation":"parent","id":"td_2","title":"Shop","kind":"todo","status":"open"},
+                  {"relation":"after","id":"td_3","title":"API","kind":"todo","status":"in_progress","open_questions":1}],
          "questions":[
            {"id":"q_1","item_id":"td_1","question":"Which?","status":"open","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z"},
            {"id":"q_2","item_id":"td_1","question":"When?","status":"answered","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z",
             "answer":"Now","answered_by":{"type":"agent","name":"codex"},"answered_at":"2026-12-24T10:00:02Z","on_behalf":true}]}
         """#
         let i = try TodoJSON.decoder.decode(Item.self, from: Data(json.utf8))
-        #expect(i.links == [LinkedItem(relation: "parent", id: "td_2", title: "Shop")])
+        #expect(i.links == [LinkedItem(relation: "parent", id: "td_2", title: "Shop"),
+                            LinkedItem(relation: "after", id: "td_3", title: "API", status: "in_progress", openQuestions: 1)])
+        #expect(i.links?.map(\.group) == [.ready, .needs])
         #expect(i.questions?.count == 2 && i.openQuestions.map(\.id) == ["q_1"])
         #expect(i.questions?[1].onBehalf == true && i.questions?[1].answer == "Now")
         let row = try TodoJSON.decoder.decode(ItemSummary.self, from: Data(

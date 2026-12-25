@@ -331,6 +331,9 @@ private struct LinkedRow: View {
     let link: LinkedItem
     let ownWindow: Bool
 
+    /// As in the list: "Needs you" while it has an open question.
+    private var status: String { Wording.status(link.status, group: link.group) }
+
     var body: some View {
         GridRow {
             Text(Wording.relation(link.relation)).foregroundStyle(Theme.secondary).frame(width: 96, alignment: .leading)
@@ -344,9 +347,9 @@ private struct LinkedRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(Wording.relation(link.relation)): \(link.title), \(Wording.status(link.status))")
+            .accessibilityLabel("\(Wording.relation(link.relation)): \(link.title), \(status)")
             .help("Open this to-do")
-            Text(Wording.status(link.status)).foregroundStyle(Theme.secondary).gridColumnAlignment(.trailing)
+            Text(status).foregroundStyle(Theme.secondary).gridColumnAlignment(.trailing)
         }
     }
 }

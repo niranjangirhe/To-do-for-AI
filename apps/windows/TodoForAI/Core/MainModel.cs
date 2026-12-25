@@ -512,7 +512,7 @@ public sealed class MainModel : Observable
             detail.Show(item, StatusOf(item), store.Me, Now());
             // Done items leave the open list, so a missing row alone
             // doesn't mean it was deleted; loading it tells.
-            if (store.State == StoreState.Ready && (row == null || row.UpdatedAt != item.UpdatedAt)) _ = LoadOnce(detail);
+            if (store.State == StoreState.Ready && (row == null || row.UpdatedAt != item.UpdatedAt || LinksChanged(item))) _ = LoadOnce(detail);
         }
         else if (store.State == StoreState.Ready && !detail.HasProblem) _ = LoadOnce(detail);
         // The list was loaded again since, so the server is back.
@@ -522,6 +522,12 @@ public sealed class MainModel : Observable
             _ = LoadOnce(detail);
         }
     }
+
+    /// <summary>A linked to-do changed. That doesn't change this one, so
+    /// only the list tells.</summary>
+    bool LinksChanged(Item item) => (item.Links ?? []).Any(l => store.Find(l.Id) is { } r
+        ? (r.Status, r.OpenQuestions) != (l.Status, l.OpenQuestions)
+        : Wording.GroupOf(l.Status) != Group.Done);
 
     readonly HashSet<string> loading = [];
     DateTimeOffset? loadedFor;

@@ -24,10 +24,14 @@ public partial class SetupWindow : Window
     bool atList;
     /// <summary>The list's page was shown, so it has to hear of the end.</summary>
     bool openedList;
+    /// <summary>The agents that "Set up" connects.</summary>
+    readonly AgentChoice agents = new();
 
     public SetupWindow()
     {
         InitializeComponent();
+        AgentBoxes.Choice = agents;
+        agents.Changed += Update;
         Theme.Dress(this);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Loaded += (_, _) => { state.Changed += Update; list.PropertyChanged += ListChanged; Update(); };
@@ -41,7 +45,7 @@ public partial class SetupWindow : Window
         };
     }
 
-    bool AgentsToSetUp => (state.Status?.Agents ?? []).Any(a => a.WantsSetup);
+    bool AgentsToSetUp => agents.ToSetUp(state.Status?.Agents).Count > 0;
 
     bool AllDone => state.Status is { } s && s.Running && s.Cli != null && !AgentsToSetUp;
 
@@ -206,7 +210,7 @@ public partial class SetupWindow : Window
     async Task SetUp()
     {
         var settingUpAgents = AgentsToSetUp;
-        if (settingUpAgents) await state.SetUpNewAgents();
+        if (settingUpAgents) await state.SetUpAgents(agents.ToSetUp(state.Status?.Agents));
         if (state.LastError != null) return;
         if (state.Status?.Cli == null) await state.InstallCommandLineTool();
         if (settingUpAgents && state.LastError == null)

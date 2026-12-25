@@ -168,17 +168,3 @@ public sealed record InstallStatus(
     public ListStatus List => new(Place, Running, Database, Provider, OnlineAddress,
         string.IsNullOrEmpty(Problem) ? null : Problem, string.IsNullOrEmpty(ProblemDetail) ? null : ProblemDetail);
 }
-
-public sealed record AgentStatus(
-    string Agent,
-    string Name,
-    bool Installed,
-    bool Configured,
-    string ConfigPath,
-    string? Problem,
-    // Set up, but without the guide for agents (from before 0.6).
-    bool NeedsGuide = false)
-{
-    /// <summary>What Set up would do something for.</summary>
-    public bool WantsSetup => (Installed && !Configured) || NeedsGuide;
-}

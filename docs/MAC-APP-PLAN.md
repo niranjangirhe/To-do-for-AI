@@ -170,4 +170,5 @@ Steps 1–2 are plain Go and useful on their own (CLI users, Windows later).
 - **Uninstall** offers "Keep my list" or "Delete everything", and says that an online list stays in the user's database.
 - **No system dialogs:** the app draws its questions itself (`Confirm.swift`; `AppDialog` on Windows). Still from others: Sparkle's update window, and what only macOS can ask (admin password, notifications, opening a downloaded app).
 - **The .dmg** has a background, an arrow and placed icons (`scripts/make-dmg.py`). It writes the Finder's layout file itself, so CI needs no extra tools, screen or permissions.
+- **Agents in setup** start ticked if they are installed, and "Set Up" connects only the ticked ones. An agent that is already connected is disconnected at once when unticked, as in Settings. Same on Windows (`Core/Agents.cs`).
 - **Agents set up before 0.6** get an Add Guide button (`needs_guide` in `todo status --json`).

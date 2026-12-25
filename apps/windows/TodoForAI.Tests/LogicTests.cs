@@ -28,6 +28,7 @@ static class LogicTests
         Sync();
         Screens();
         Toasts();
+        SetupAgents();
         Layouts();
     }
 
@@ -38,7 +39,7 @@ static class LogicTests
         ItemQuestion Q(string id, string text, string status = "open", string? answer = null, Author? by = null, bool behalf = false) =>
             new(id, "td_1", text, status, Claude, t, answer, by, by == null ? null : t, behalf);
         Item With(string status, params ItemQuestion[] qs) => new("td_1", "todo", "T", null, null, status, "normal", null, null, null, Claude, Claude, t, t, 0, "",
-            [new(t, Claude, "Shared", "Right?")], [.. qs], [new("parent", "td_2", "Shop", "todo", "done"), new("after", "td_3", "API", "todo", "in_progress")]);
+            [new(t, Claude, "Shared", "Right?")], [.. qs], [new("parent", "td_2", "Shop", "todo", "done"), new("after", "td_3", "API", "todo", "in_progress"), new("related", "td_4", "Docs", "todo", "open", 1)]);
 
         Same(Wording.GroupOf("in_progress", 1), Group.NeedsYou);
         Same(Wording.GroupOf("in_progress", 0), Group.Running);
@@ -63,7 +64,7 @@ static class LogicTests
         Same(string.Join("|", d.Asked.Select(a => $"{a.Question} {a.Answer} {a.By} {a.CanChange}")),
             "Dark? No You answered, Just now True|Old?  Closed without an answer False");
         Same(d.AskedTitle, "Earlier questions");
-        Same(string.Join("|", d.Links), "Parent: Shop, Done|Comes after: API, Running");
+        Same(string.Join("|", d.Links), "Parent: Shop, Done|Comes after: API, Running|Related: Docs, Needs you");
         // What is being typed for one question stays while another is answered.
         var second = d.Asking[1];
         second.Reply = "EUR";
@@ -82,6 +83,36 @@ static class LogicTests
         // Finished: nothing to answer or change.
         d.Show(With("done", Q("q_3", "Dark?", "answered", "No", Person)), "done", "sam", t);
         Check(!d.IsAsking && !d.Asked.Single().CanChange);
+        // Half an answer, Mark as done, Undo: the text is still there, also
+        // while the to-do is open again but its question isn't yet.
+        d = new DetailModel("td_1");
+        var asks = With("in_progress", Q("q_1", "Stripe or Paddle?"), Q("q_3", "Dark?", "answered", "No", Person));
+        var closed = With("done", Q("q_1", "Stripe or Paddle?", "closed"), Q("q_3", "Dark?", "answered", "No", Person));
+        d.Show(asks, "in_progress", "sam", t);
+        d.Asking[0].Reply = "Stri";
+        d.Changing = "q_3";
+        d.Show(asks, "in_progress", "sam", t);
+        d.Asking[1].Reply = "No, li";
+        d.Show(asks, "done", "sam", t);
+        Check(!d.IsAsking && d.IsDone);
+        d.Show(closed, "done", "sam", t);
+        d.Show(closed, "in_progress", "sam", t);
+        d.Show(asks, "in_progress", "sam", t);
+        Same(string.Join("|", d.Asking.Select(c => $"{c.Key} {c.IsChange} {c.Reply}")), "q_1 False Stri|q_3 True No, li");
+        // The same for a blocked one without a question of its own.
+        d = new DetailModel("td_1");
+        d.Show(With("blocked"), "blocked", "sam", t);
+        d.Reply = "Ye";
+        d.Show(With("done"), "done", "sam", t);
+        d.Show(With("blocked"), "blocked", "sam", t);
+        Same(d.Reply, "Ye");
+        // Answered elsewhere: its text goes.
+        d = new DetailModel("td_1");
+        d.Show(asks, "in_progress", "sam", t);
+        d.Reply = "Stri";
+        d.Show(With("in_progress", Q("q_1", "Stripe or Paddle?", "answered", "Paddle", Person)), "in_progress", "sam", t);
+        d.Show(asks, "in_progress", "sam", t);
+        Same(d.Reply, "");
         // An answer from a notification waits for its box; without one it isn't lost.
         d = new DetailModel("td_1");
         d.KeepReply("q_2", "EUR", "Offline.");
@@ -90,6 +121,35 @@ static class LogicTests
         Check(d.Asking[1] is { Reply: "EUR", ReplyError: "Offline." } && d.Asking[0].Reply == "" && d.TakeLostReply() == null);
         d.KeepReply("q_4", "Late", "Closed.");
         Same(d.TakeLostReply(), "Late");
+    }
+
+    /// <summary>What "Set up" connects is what the first screen shows.</summary>
+    static void SetupAgents()
+    {
+        AgentStatus A(string id, bool installed, bool configured, bool needsGuide = false) => new(id, id, installed, configured, "", null, needsGuide);
+        var agents = new List<AgentStatus> { A("claude-code", true, true), A("codex", true, false), A("antigravity", false, false), A("antigravity-ide", true, true, true) };
+        var choice = new AgentChoice();
+        var changes = 0;
+        choice.Changed += () => changes++;
+        string Ticked() => string.Join(",", agents.Where(choice.IsTicked).Select(a => a.Agent));
+        string Connects() => string.Join(",", choice.ToSetUp(agents).Select(a => a.Agent));
+
+        Same(Ticked(), "claude-code,codex,antigravity-ide");
+        Same(Connects(), "codex,antigravity-ide");
+        Same(choice.Says(agents[1]), "Will be connected");
+        choice.Tick(agents[1], false);
+        Same(Ticked(), "claude-code,antigravity-ide");
+        Same(Connects(), "antigravity-ide");
+        Same(choice.Says(agents[1]), "Won’t be connected");
+        choice.Tick(agents[1], false);
+        Same(changes, 1);
+        choice.Tick(agents[1], true);
+        Same(Connects(), "codex,antigravity-ide");
+        // One that was connected and is taken off here isn't connected again.
+        choice.Tick(agents[0], false);
+        agents[0] = A("claude-code", true, false);
+        Same(Connects(), "codex,antigravity-ide");
+        Same(choice.ToSetUp(null).Count, 0);
     }
 
     static void Toasts()

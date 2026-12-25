@@ -20,6 +20,42 @@ func linksOf(t *testing.T, s *Service, id string) string {
 	return strings.Join(out, ", ")
 }
 
+// An app shows a linked item under "Needs you" while it has an open question.
+func TestLinksCountOpenQuestions(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService(t)
+	api := mustCreate(t, s, CreateInput{Title: "API", Summary: "The API.", Author: claude})
+	pages := mustCreate(t, s, CreateInput{Title: "Pages", Summary: "The pages.", Author: claude,
+		Links: []LinkInput{{Relation: RelAfter, ID: api.ID}}})
+	want := func(when string, n int) {
+		t.Helper()
+		it, err := s.Get(ctx, pages.ID, GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(it.Links) != 1 || it.Links[0].OpenQuestions != n {
+			t.Errorf("%s: links %+v, want %d open questions", when, it.Links, n)
+		}
+	}
+	want("nothing asked", 0)
+	q, err := s.Ask(ctx, api.ID, "Which currency?", claude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Ask(ctx, api.ID, "Which country?", claude); err != nil {
+		t.Fatal(err)
+	}
+	want("two asked", 2)
+	if _, err := s.Answer(ctx, q.ID, "EUR", human); err != nil {
+		t.Fatal(err)
+	}
+	want("one answered", 1)
+	if _, err := s.Complete(ctx, api.ID, "Done.", human); err != nil {
+		t.Fatal(err)
+	}
+	want("finished", 0)
+}
+
 func TestLinksShowOnBothItems(t *testing.T) {
 	ctx := context.Background()
 	s := newTestService(t)

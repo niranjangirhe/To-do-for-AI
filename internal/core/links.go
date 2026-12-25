@@ -33,6 +33,8 @@ type Link struct {
 	Title    string       `json:"title"`
 	Kind     Kind         `json:"kind"`
 	Status   Status       `json:"status"`
+	// OpenQuestions as in ItemSummary: with one, the item needs the user.
+	OpenQuestions int `json:"open_questions,omitempty"`
 }
 
 // LinkInput asks for a link from an item to the item ID.
@@ -48,7 +50,8 @@ const MaxLinksPerWrite = 50
 // what it comes after and before, then related ones. Finished ones too.
 func linksFor(ctx context.Context, q querier, id string) ([]Link, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT x.rel, i.id, i.title, i.kind, i.status
+		SELECT x.rel, i.id, i.title, i.kind, i.status,
+			(SELECT count(*) FROM todo_for_ai.questions qu WHERE qu.item_id = i.id AND qu.status = 'open')
 		FROM (
 			SELECT CASE l.type WHEN 'parent' THEN 'parent' WHEN 'after' THEN 'after' ELSE 'related' END AS rel,
 			       l.to_id AS other, l.created_at
@@ -73,7 +76,7 @@ func linksFor(ctx context.Context, q querier, id string) ([]Link, error) {
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.Relation, &l.ID, &l.Title, &l.Kind, &l.Status); err != nil {
+		if err := rows.Scan(&l.Relation, &l.ID, &l.Title, &l.Kind, &l.Status, &l.OpenQuestions); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

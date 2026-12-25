@@ -216,4 +216,9 @@ struct AgentStatus: Decodable, Sendable, Identifiable {
 
     /// What Set Up would do something for.
     var wantsSetup: Bool { (installed && !configured) || needsGuide == true }
+
+    /// Its box during setup: ticked if installed, unless the person unticked it.
+    func isTicked(leavingOut leftOut: Set<String>) -> Bool {
+        configured || (installed && !leftOut.contains(agent))
+    }
 }

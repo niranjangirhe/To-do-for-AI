@@ -137,7 +137,7 @@ private struct ComputerStep: View {
                 }
                 Section("Agents") {
                     if let agents = state.status?.agents {
-                        ForEach(agents) { AgentRow(agent: $0) }
+                        ForEach(agents) { AgentRow(agent: $0, isSetup: true) }
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -170,7 +170,7 @@ private struct ComputerStep: View {
     private func next() { Pages.shared.setupStep = .list }
 
     private var agentsToSetUp: [AgentStatus] {
-        (state.status?.agents ?? []).filter(\.wantsSetup)
+        (state.status?.agents ?? []).filter { $0.wantsSetup && $0.isTicked(leavingOut: Pages.shared.agentsLeftOut) }
     }
 
     private var allDone: Bool {

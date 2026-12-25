@@ -662,7 +662,8 @@ final class ListStore {
     /// A linked to-do, shown in the list window whatever view that is on.
     func open(_ linked: LinkedItem) {
         if rows[linked.id] == nil, details[linked.id] == nil {
-            rows[linked.id] = ItemSummary(id: linked.id, kind: linked.kind, title: linked.title, status: linked.status, updatedAt: .now)
+            rows[linked.id] = ItemSummary(id: linked.id, kind: linked.kind, title: linked.title, status: linked.status, updatedAt: .now,
+                                          openQuestions: linked.openQuestions)
         }
         justChanged = linked.id
         selection = linked.id

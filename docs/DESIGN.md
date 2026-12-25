@@ -205,7 +205,7 @@ Decided with the user on 2026-12-24. Up to 0.5 a question was just the last prog
 | What happens | Result |
 |---|---|
 | An agent asks (`ask_question`, `POST /items/{id}/questions`) | The question is `open`. The item's status doesn't change. |
-| An item has an open question | It is in "Needs you" in every app, whatever its status. Lists return `open_questions` so apps needn't fetch every item. |
+| An item has an open question | It is in "Needs you" in every app, whatever its status. Lists and `links` return `open_questions` so apps needn't fetch every item. |
 | Someone answers (`answer_question`, `POST /questions/{id}/answer`) | `answered`. Answering the last open question of a `blocked` to-do makes it `open` again; with other questions still open it stays `blocked`, and `in_progress` stays as it is. |
 | The answer is changed (answer again) | The new answer replaces the old one on the question. The earlier one stays in progress. |
 | An agent withdraws a question | `closed`, without an answer. |

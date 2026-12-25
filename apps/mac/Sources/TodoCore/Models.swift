@@ -116,14 +116,20 @@ public struct LinkedItem: Codable, Sendable, Hashable, Identifiable {
     public var title: String
     public var kind: String
     public var status: String
+    /// Questions waiting for the person. With one, the item needs them.
+    public var openQuestions: Int?
 
-    public init(relation: String, id: String, title: String, kind: String = "todo", status: String = "open") {
+    public init(relation: String, id: String, title: String, kind: String = "todo", status: String = "open",
+                openQuestions: Int? = nil) {
         self.relation = relation
         self.id = id
         self.title = title
         self.kind = kind
         self.status = status
+        self.openQuestions = openQuestions
     }
+
+    public var group: ItemGroup { ItemGroup(status: status, openQuestions: openQuestions ?? 0) }
 }
 
 /// The full record.

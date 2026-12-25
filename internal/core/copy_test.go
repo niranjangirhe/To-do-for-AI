@@ -184,7 +184,7 @@ func TestCopyIntoListWithItems(t *testing.T) {
 		t.Errorf("links of the copied item: %v, want %s", links, want)
 	}
 	got := get(items[1].ID)
-	if n := len(got.Links); len(got.Questions) != 2 || n != 3 || got.Links[n-1] != (Link{RelAfter, loose.ID, "Loose", KindTodo, StatusOpen}) {
+	if n := len(got.Links); len(got.Questions) != 2 || n != 3 || got.Links[n-1] != (Link{RelAfter, loose.ID, "Loose", KindTodo, StatusOpen, 0}) {
 		t.Errorf("the item both lists had: %d questions, links %+v", len(got.Questions), got.Links)
 	}
 }

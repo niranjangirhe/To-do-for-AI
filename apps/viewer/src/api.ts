@@ -67,6 +67,7 @@ export interface LinkedItem {
   title: string
   kind: Kind
   status: Status
+  open_questions?: number
 }
 
 export interface Item {

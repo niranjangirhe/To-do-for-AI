@@ -241,6 +241,9 @@ private struct AgentSettings: View {
 struct AgentRow: View {
     @Environment(AppState.self) private var state
     let agent: AgentStatus
+    /// During setup, the box of an agent that isn't connected yet only
+    /// chooses, and "Set Up" connects. Otherwise a click acts at once.
+    var isSetup = false
 
     var body: some View {
         HStack {
@@ -255,8 +258,8 @@ struct AgentRow: View {
 
     private var toggle: some View {
         Toggle(isOn: Binding(
-            get: { agent.configured },
-            set: { on in Task { await state.setAgent(agent, enabled: on) } }
+            get: { isOn },
+            set: { on in choose(on) }
         )) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(agent.name)
@@ -269,9 +272,22 @@ struct AgentRow: View {
         .disabled(state.busy || Instance.isSideBySide || (!agent.installed && !agent.configured))
     }
 
+    private var isOn: Bool {
+        isSetup ? agent.isTicked(leavingOut: Pages.shared.agentsLeftOut) : agent.configured
+    }
+
+    private func choose(_ on: Bool) {
+        if isSetup {
+            if on { Pages.shared.agentsLeftOut.remove(agent.agent) } else { Pages.shared.agentsLeftOut.insert(agent.agent) }
+            guard agent.configured else { return }
+        }
+        Task { await state.setAgent(agent, enabled: on) }
+    }
+
     private var detail: String {
         if let p = agent.problem { return p }
         if !agent.installed && !agent.configured { return "Not installed" }
+        if isSetup, !agent.configured { return isOn ? "Will be connected" : "Won't be connected" }
         if agent.needsGuide == true { return "Works, but doesn't have the guide for agents yet" }
         return agent.configPath
     }

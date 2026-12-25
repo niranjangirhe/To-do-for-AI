@@ -216,6 +216,13 @@ static class ServerTests
             await Agent("PATCH", $"/items/{id}", new { link = new[] { new { id = late, relation = "after" } } });
             await Until(() => m.Detail.HasLinks);
             Same(m.Detail.Links.Single().ReadAs, "Comes after: Asks late, Needs you");
+            // Its status here follows it, also for a question of its own.
+            await Agent("PATCH", $"/items/{late}", new { status = "in_progress" });
+            await Until(() => m.Detail.Links.Single().Status == "Running");
+            var asked = Qid(await Agent("POST", $"/items/{late}/questions", new { question = "This week?" }));
+            await Until(() => m.Detail.Links.Single().Status == "Needs you");
+            await Agent("POST", $"/questions/{asked}/withdraw");
+            await Until(() => m.Detail.Links.Single().Status == "Running");
             m.OpenItem(late);
             Same((m.Selected as ItemRow)?.Id, late);
             // One without a row here marks none, or a click on the marked row
@@ -243,6 +250,18 @@ static class ServerTests
             await m.Undo();
             Same((await store.Client.GetItem(id)).Status, "open");
             await Until(() => Row(id) != null && !m.Detail.IsDone);
+            // Half an answer survives Mark as done and Undo.
+            await Agent("POST", $"/items/{id}/questions", new { question = "Sugar?" });
+            await Until(() => m.Detail.Asking.Count == 1);
+            m.Detail.Reply = "Two sp";
+            await m.ToggleDone(id);
+            await Until(() => m.Detail.Item!.Status == "done" && !m.Detail.IsAsking);
+            await m.Undo();
+            await Until(() => m.Detail.IsAsking);
+            Same(m.Detail.Reply, "Two sp");
+            m.Detail.Reply = "Two spoons";
+            await m.SendReply();
+            await Until(() => Row(id)?.Group == Group.Ready);
             // Undo at once, before the first request is back.
             _ = m.ToggleDone(id);
             await m.Undo();

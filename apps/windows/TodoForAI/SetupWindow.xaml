@@ -34,7 +34,7 @@
                 <StackPanel>
                     <StackPanel x:Name="Steps" />
                     <TextBlock Text="Agents" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
-                    <local:AgentList Margin="4,0,0,0" />
+                    <local:AgentList x:Name="AgentBoxes" Margin="4,0,0,0" />
                     <local:ResultLine />
                 </StackPanel>
             </ScrollViewer>

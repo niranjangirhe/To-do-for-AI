@@ -208,21 +208,25 @@ public sealed class DetailModel(string id) : Observable
                 asking.Add(Card(null, false, Wording.AskingTitle(item), Wording.Question(item.Progress) is { } last ? Wording.QuestionText(last) : ""));
         }
         var earlier = (item.Questions ?? []).Where(x => !x.IsOpen).ToList();
-        if (Changing != null && (group == Group.Done || !earlier.Any(x => x.Id == Changing && x.IsAnswered))) Changing = null;
+        if (Changing != null && !earlier.Any(x => x.Id == Changing && x.IsAnswered)) Changing = null;
         var asked = new List<AskedRow>();
         foreach (var q in earlier)
         {
-            if (q.Id == Changing) { asking.Add(Card(q.Id, true, Wording.AskedTitle(q), q.Question.Trim(), q.Answer ?? "")); continue; }
+            if (q.Id == Changing && group != Group.Done) { asking.Add(Card(q.Id, true, Wording.AskedTitle(q), q.Question.Trim(), q.Answer ?? "")); continue; }
             var by = !q.IsAnswered ? "Closed without an answer"
                 : q.AnsweredAt is { } at ? $"{Wording.AnsweredBy(q, me)}, {Wording.StepWhen(at, now)}" : Wording.AnsweredBy(q, me);
             asked.Add(new AskedRow(q.Id, q.Question.Trim(), q.IsAnswered ? (q.Answer ?? "").Trim() : "", by, q.IsAnswered, q.IsAnswered && group != Group.Done));
         }
         Lists.Sync(Asking, asking);
-        // A card that left starts empty if its question comes back.
-        foreach (var gone in cards.Where(p => !asking.Contains(p.Value)).Select(p => p.Key).ToList()) cards.Remove(gone);
+        // A finished to-do asks nothing, but Undo asks again: what was typed
+        // waits for that. Its questions stay closed a moment longer than the
+        // to-do. Any other card that left starts empty if it comes back.
+        bool MayReturn(QuestionCard c) => group == Group.Done || (!c.IsChange && earlier.Any(q => q.Id == c.QuestionId && !q.IsAnswered));
+        foreach (var gone in cards.Where(p => !asking.Contains(p.Value) && !MayReturn(p.Value)).Select(p => p.Key).ToList()) cards.Remove(gone);
         Fill(Asked, asked);
         AskedTitle = open.Count > 0 ? "Earlier questions" : "Questions";
-        Fill(Links, (item.Links ?? []).Select(l => new LinkRow(l.Id, Wording.RelationName(l.Relation), l.Title, Wording.StatusName(l.Status))).ToList());
+        Fill(Links, (item.Links ?? []).Select(l => new LinkRow(l.Id, Wording.RelationName(l.Relation), l.Title,
+            Wording.StatusName(l.Status, Wording.GroupOf(l.Status, l.OpenQuestions)))).ToList());
 
         var steps = (item.Progress ?? []).AsEnumerable().Reverse().ToList();
         while (Steps.Count > steps.Count) Steps.RemoveAt(Steps.Count - 1);

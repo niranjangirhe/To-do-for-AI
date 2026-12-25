@@ -43,7 +43,7 @@ public sealed record ItemQuestion(
 
 /// <summary>A linked item, as seen from the item it is listed on (core.Link).
 /// Relation is "parent", "child", "sibling", "after", "before" or "related".</summary>
-public sealed record LinkedItem(string Relation, string Id, string Title, string Kind, string Status);
+public sealed record LinkedItem(string Relation, string Id, string Title, string Kind, string Status, int OpenQuestions = 0);
 
 public sealed record Author(string Type, string Name, string? SessionName = null)
 {
