@@ -26,14 +26,27 @@ The build is a static site, so `dist/` can be deployed to any static host.
 - One-time setup: in the repository, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 - With a custom domain, set `BASE_PATH=/` in the workflow.
 
+## Pages
+
+The site is one React app with a few pages: the home page, `guides/`, and one page per guide (`guides/<slug>/`). GitHub Pages serves files, so the build writes a copy of `index.html` for each page with that page's own title, description and address, plus `404.html` and `sitemap.xml` (see `pages()` in `vite.config.ts`). Links between pages don't reload the site (`src/router.ts`, `src/Link.tsx`).
+
+To add a guide: add it to `GUIDES` in `src/routes.ts`, write its sections in `src/guides/<slug>.tsx`, and give it a drawing and its sections in `src/Guides.tsx`.
+
 ## Structure
 
-- `src/App.tsx`: page sections (hero, why, free and open source, what you can do with it, what's in a to-do, the app, one list on all your computers, questions, download)
+- `src/App.tsx`: picks the page, and holds the header (sticky, with the theme switch) and the footer
+- `src/Home.tsx`: the home page's sections (hero, why, free and open source, what you can do with it, what's in a to-do, the app, one list on all your computers, up and running in five minutes, guides, questions, download)
+- `src/Guides.tsx`: the list of guides and the page a guide is shown on (contents on the side, reading progress, next guide)
+- `src/guides/`: the guides' text, one file each, and `parts.tsx` with the pieces they are written with (prompts with a copy button, chats, steps, tips, screenshots)
+- `src/routes.ts`: the pages' titles and descriptions, read by the app and by the build
+- `src/Art.tsx`: the drawings (the three steps, the guides' covers). One style: ink outlines, green for what the app adds, dotted arrows, pen notes
+- `src/Reveal.tsx`: lets content rise into place the first time it scrolls into view. It does nothing when the visitor asks for reduced motion
+- `src/Theme.tsx`: the light and dark theme switch. The page follows the system until the visitor chooses, and `index.html` sets the theme before anything is drawn
 - `src/HeroPicture.tsx`: the animated picture in the hero (one agent, your list, another agent). It loops, and stays still on the finished picture when the visitor asks for reduced motion
 - `src/Anatomy.tsx`: annotated to-do card diagram
 - `src/release.ts`: release version and download URLs (version read from `public/appcast.xml` at build time in `vite.config.ts`)
-- `src/index.css`: styles
-- `index.html`: page title and Open Graph / Twitter social preview metadata
+- `src/index.css`: styles. Colours are variables at the top, once for the light page and once for the dark one
+- `index.html`: page title and Open Graph / Twitter social preview metadata for the home page
 - `public/screenshots/`: compressed WebP screenshots of the app (captured from an isolated `TODO_FOR_AI_HOME` local list with invented example to-dos)
 - `public/og-image.png`: 1200×630 social preview image
 - `public/appcast.xml`: Mac update feed, written by the release workflow: do not edit by hand

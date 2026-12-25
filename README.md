@@ -2,7 +2,7 @@
 
 > A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later.
 
-**[Website](https://niranjangirhe.github.io/To-do-for-AI/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/To-do-for-AI/releases/latest)**
+**[Website](https://niranjangirhe.github.io/To-do-for-AI/)** · **[Guides](https://niranjangirhe.github.io/To-do-for-AI/guides/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/To-do-for-AI/releases/latest)**
 
 ![The Mac app: to-dos grouped into Needs you, Running and Ready to start, with a question from Claude Code waiting for an answer](marketing-website/public/screenshots/mac-main.webp)
 
