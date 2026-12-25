@@ -295,7 +295,15 @@ public sealed class MainModel : Observable
             GoTo(store.Find(id) is { } i && store.GroupOf(i) == Group.Done ? Group.Done : null);
             row = Entries.OfType<ItemRow>().FirstOrDefault(r => r.Id == id);
         }
-        if (row != null) Selected = row; else Open(id);
+        if (row != null) Selected = row;
+        else
+        {
+            // No row to mark. Leaving the old one marked would make a click on
+            // it do nothing, since a list box only reports a change.
+            selected = null;
+            Raise(nameof(Selected));
+            Open(id);
+        }
         DetailOpen = true;
     }
 
@@ -347,7 +355,11 @@ public sealed class MainModel : Observable
         {
             if (generation != store.Generation) return;
             if (e.Kind == ApiFailure.NotFound) Forget(d.Id);
-            else if (!d.Loaded) d.Fail(FormModel.Sentence(e.Message));
+            else if (!d.Loaded)
+            {
+                failedFor = store.LoadedAt;
+                d.Fail(FormModel.Sentence(e.Message));
+            }
         }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
         {
@@ -503,10 +515,18 @@ public sealed class MainModel : Observable
             if (store.State == StoreState.Ready && (row == null || row.UpdatedAt != item.UpdatedAt)) _ = LoadOnce(detail);
         }
         else if (store.State == StoreState.Ready && !detail.HasProblem) _ = LoadOnce(detail);
+        // The list was loaded again since, so the server is back.
+        else if (store.State == StoreState.Ready && failedFor != store.LoadedAt)
+        {
+            detail.Fail("");
+            _ = LoadOnce(detail);
+        }
     }
 
     readonly HashSet<string> loading = [];
     DateTimeOffset? loadedFor;
+    /// <summary>The list that was loaded when the open to-do couldn't be.</summary>
+    DateTimeOffset? failedFor;
 
     /// <summary>One load per item at a time, and for an item without a row
     /// one per loaded list.</summary>

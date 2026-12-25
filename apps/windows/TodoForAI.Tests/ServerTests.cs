@@ -218,6 +218,17 @@ static class ServerTests
             Same(m.Detail.Links.Single().ReadAs, "Comes after: Asks late, Needs you");
             m.OpenItem(late);
             Same((m.Selected as ItemRow)?.Id, late);
+            // One without a row here marks none, or a click on the marked row
+            // couldn't bring its to-do back.
+            var finished = await AgentItem("Finished, linked");
+            made.Add(finished);
+            await Agent("POST", $"/items/{finished}/complete", new { note = "Done." });
+            await Until(() => Row(id) != null && store.Find(finished) == null);
+            m.OpenItem(id);
+            m.OpenItem(finished);
+            Same((m.Selected, m.Detail?.Id), (null, finished));
+            m.Selected = Row(id);
+            Same(m.Detail?.Id, id);
             m.OpenItem(id);
             await store.SetStatus(id, "open");
             await Until(() => Row(id)?.Group == Group.Ready);

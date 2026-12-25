@@ -137,7 +137,10 @@ public static class Updater
         catch (Exception e)
         {
             Log("update failed: " + e);
-            if (userAsked) Tell(Core.FormModel.Sentence(e.Message), error: true);
+            // Offline, Windows' own words say nothing to a user.
+            if (userAsked) Tell(e is System.Net.Http.HttpRequestException { StatusCode: null }
+                ? "GitHub, where updates come from, can’t be reached. Check the internet connection and try again."
+                : Core.FormModel.Sentence(e.Message), error: true);
         }
     }
 

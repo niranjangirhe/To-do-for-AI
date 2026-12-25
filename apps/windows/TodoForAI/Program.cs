@@ -16,6 +16,10 @@ public static class Program
     public static void Main(string[] args)
     {
         VelopackApp.Build()
+            // An update answered with "Later" is on disk already. By default
+            // Velopack would install it at the next launch without asking,
+            // and end a copy that is running. The app asks again instead.
+            .SetAutoApplyOnStartup(false)
             // Apps & features → Uninstall. Run what Settings → Uninstall runs,
             // keeping the items (the uninstaller asks nothing). Velopack
             // allows 30 seconds and shows no window.

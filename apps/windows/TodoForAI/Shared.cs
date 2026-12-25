@@ -134,6 +134,9 @@ public sealed class AgentList : StackPanel
                     },
                 },
             };
+            // Its text is made of two parts, which Narrator doesn't put together.
+            System.Windows.Automation.AutomationProperties.SetName(box, agent.Name);
+            System.Windows.Automation.AutomationProperties.SetHelpText(box, detail);
             box.Click += async (_, _) => await state.SetAgent(agent, box.IsChecked == true);
             if (!agent.NeedsGuide) { Children.Add(box); continue; }
             var add = new Button
