@@ -18,6 +18,9 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         Theme.Dress(this);
+        // At 150% and more a small screen is lower than this; its title bar
+        // would open above the edge.
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         NotificationsBox.IsChecked = AppSettings.Notifications;
         QuickAddKeyBox.IsChecked = AppSettings.QuickAddKey;
         ShowQuickAddKey();

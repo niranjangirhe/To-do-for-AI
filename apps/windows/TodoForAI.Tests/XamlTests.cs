@@ -56,6 +56,11 @@ static partial class XamlTests
             }
         }
 
+        // At 200% a 1080p screen is only 540 units high; a taller window would
+        // open with its title bar above the edge.
+        foreach (var (name, doc) in files.Where(f => f.Value.Root!.Name.LocalName == "Window" && f.Value.Root.Attribute("Height") != null))
+            Check(File.ReadAllText(Path.Combine(root, name + ".cs")).Contains("SystemParameters.WorkArea"), name, "a window with a fixed height fits a small screen");
+
         // Keys named in code, and the names of controls and styles.
         foreach (var f in Directory.GetFiles(root, "*.cs"))
             foreach (Match m in CodeKeys().Matches(File.ReadAllText(f)))
