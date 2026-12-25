@@ -108,10 +108,10 @@ export function questionOf(it: Item): { who: string; text?: string } {
   return { who: by.type === 'agent' ? friendlyName(by.name) : 'An agent' }
 }
 
-/** Answered, and no agent has reported anything since. */
+/** Answered with nothing else asked, and no agent has reported anything since. */
 export const isAnswered = (it: Item) => {
   const p = lastStep(it)
-  return it.status === 'open' && !!p && isAnswer(p)
+  return groupOf(it) === 'ready' && !!p && isAnswer(p)
 }
 
 /** The status in the open to-do: "Answered" until an agent picks it up. */
