@@ -33,7 +33,12 @@
                             <Button x:Name="RestartButton" Content="Restart" Padding="14,5" Click="Restart_Click" />
                         </StackPanel>
 
-                        <TextBlock Text="Notifications and shortcut" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="When you sign in to Windows" Style="{StaticResource SectionTitle}" />
+                        <CheckBox x:Name="SignInBox" Content="Open To-do for AI in the tray, without a window"
+                                  Click="SignIn_Click" />
+                        <TextBlock x:Name="SignInText" Style="{StaticResource Small}" Margin="28,0,0,0" />
+
+                        <TextBlock Text="Notifications and shortcut" Style="{StaticResource SectionTitle}" Margin="0,18,0,8" />
                         <CheckBox x:Name="NotificationsBox" Content="Notify me when an agent asks something"
                                   Click="Notifications_Click" />
                         <CheckBox x:Name="QuickAddKeyBox" Content="Win Alt N opens Quick add from any app" Margin="0,4,0,0"

@@ -25,8 +25,9 @@ public sealed class AppState : IListWork
     public string? Message { get; private set; }
     public bool Busy { get; private set; }
 
-    /// <summary>The scheduled task couldn't be registered, so the app starts
-    /// at log on and keeps the server running while it is open.</summary>
+    /// <summary>The scheduled task couldn't be registered, so the server
+    /// runs while the app is open, which it is from sign-in on unless the
+    /// user turned that off (StartupEntry).</summary>
     public bool Fallback { get; private set; }
 
     /// <summary>Run with its own data folder (TODO_FOR_AI_HOME), as in
@@ -154,7 +155,7 @@ public sealed class AppState : IListWork
             if (program == null)
             {
                 // A development build without todow.exe next to todo.exe.
-                UseFallback();
+                Fallback = true;
             }
             else if (!s.Managed || !SamePath(s.ServiceExe, program))
             {
@@ -162,11 +163,10 @@ public sealed class AppState : IListWork
                 {
                     await TodoCli.Run("server", "enable", "--exe", program);
                     Fallback = false;
-                    StartupEntry.Remove();
                 }
                 catch (Exception e)
                 {
-                    UseFallback();
+                    Fallback = true;
                     LastError = "Couldn't set up the server to start at log on, so it runs while this app is open: " + e.Message;
                 }
             }
@@ -197,13 +197,6 @@ public sealed class AppState : IListWork
         cliRefreshed = true;
         try { await TodoCli.Run("cli", "install"); }
         catch (Exception e) { LastError = "Couldn't update the todo command: " + e.Message; }
-    }
-
-    void UseFallback()
-    {
-        Fallback = true;
-        if (SideBySide) return;
-        try { StartupEntry.Set(); } catch { /* the app still runs the server while open */ }
     }
 
     /// <summary>
@@ -306,7 +299,8 @@ public sealed class AppState : IListWork
     public string StartsAtLogOn =>
         Status?.Managed == true ? "Yes (scheduled task)"
         : SideBySide ? "No (this is a test copy)"
-        : Fallback ? "Yes, through this app (Windows didn't allow a scheduled task)"
+        : Fallback && StartupEntry.IsOn ? "Yes, through this app (Windows didn't allow a scheduled task)"
+        : Fallback ? "No, only when you open this app (Windows didn't allow a scheduled task)"
         : "No";
 
     /// <summary>Sets up these agents. Named one by one, not `todo setup

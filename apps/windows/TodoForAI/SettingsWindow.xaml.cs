@@ -24,6 +24,7 @@ public partial class SettingsWindow : Window
         NotificationsBox.IsChecked = AppSettings.Notifications;
         QuickAddKeyBox.IsChecked = AppSettings.QuickAddKey;
         ShowQuickAddKey();
+        ShowSignIn();
         // The build script adds these files; a build from the IDE has none.
         LicensesSection.Visibility = File.Exists(LicenseFile) && File.Exists(NoticesFile) ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) =>
@@ -32,6 +33,8 @@ public partial class SettingsWindow : Window
             Hub.Shared.YourList.Opened();
             Update();
         };
+        // It can be switched in Task Manager while this window is open.
+        Activated += (_, _) => ShowSignIn();
         // The server doesn't ask an online database by itself whether it is
         // still there (one that sleeps when unused stays asleep), so ask when
         // the user looks.
@@ -68,6 +71,27 @@ public partial class SettingsWindow : Window
     }
 
     void Notifications_Click(object sender, RoutedEventArgs e) => AppSettings.Notifications = NotificationsBox.IsChecked == true;
+
+    void SignIn_Click(object sender, RoutedEventArgs e)
+    {
+        try { StartupEntry.Set(SignInBox.IsChecked == true); }
+        catch (Exception ex)
+        {
+            Updater.Log("startup entry: " + ex);
+            AppDialog.Tell(this, "Couldn’t change this", Core.FormModel.Sentence(ex.Message));
+        }
+        ShowSignIn();
+        Update();
+    }
+
+    void ShowSignIn()
+    {
+        SignInBox.IsEnabled = StartupEntry.Available;
+        SignInBox.IsChecked = StartupEntry.IsOn;
+        SignInText.Text = !StartupEntry.Available ? "Only in the installed app."
+            : StartupEntry.IsBlocked ? "Turned off in Windows, under Startup apps. Tick this to turn it on again." : "";
+        SignInText.Visibility = SignInText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     void QuickAddKey_Click(object sender, RoutedEventArgs e)
     {

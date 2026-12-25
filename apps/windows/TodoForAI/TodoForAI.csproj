@@ -17,6 +17,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>TodoForAI</RootNamespace>
     <AssemblyName>TodoForAI</AssemblyName>
+    <!-- The name in Task Manager, also under Startup apps. -->
+    <AssemblyTitle>To-do for AI</AssemblyTitle>
     <Product>To-do for AI</Product>
     <Company>To-do for AI</Company>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>

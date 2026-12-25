@@ -59,6 +59,7 @@ public partial class App : Application
         tray = new TrayIcon();
         Hub.Shared.Start(appId);
         AppState.Shared.Start();
+        StartupEntry.Match();
         Updater.StartChecking();
         AddJumpList();
         _ = Task.Run(Hub.RemoveOldWebData);
@@ -67,7 +68,7 @@ public partial class App : Application
 
         // Opening the app always shows a window: setup the first time, the
         // question about the old list after a reinstall, else the list. Only
-        // a start at log on is quiet (StartupEntry). Launch arguments (same
+        // a start at sign-in is quiet (StartupEntry). Launch arguments (same
         // as the Mac app's) open the others.
         var shown = false;
         if (e.Args.Contains("--show-setup", StringComparer.OrdinalIgnoreCase) || !AppSettings.SetupShown)

@@ -35,6 +35,10 @@ public static class AppSettings
     /// <summary>Win+Alt+N opens Quick add from any app.</summary>
     public static bool QuickAddKey { get => Read("QuickAddKey", 1) != 0; set => Write("QuickAddKey", value ? 1 : 0); }
 
+    /// <summary>The entry that opens the app at sign-in was written once,
+    /// or the user chose; if it is missing now, it stays missing.</summary>
+    public static bool StartupEntryWritten { get => Read("StartupEntryWritten", 0) != 0; set => Write("StartupEntryWritten", value ? 1 : 0); }
+
     /// <summary>The list window's last size; 0 before it was ever closed.</summary>
     public static (double Width, double Height, bool Maximised) ListSize
     {

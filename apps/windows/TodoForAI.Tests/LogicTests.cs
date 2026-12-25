@@ -30,6 +30,20 @@ static class LogicTests
         Toasts();
         SetupAgents();
         Layouts();
+        SignIn();
+    }
+
+    /// <summary>Opening at sign-in: added once, then the user's choice.</summary>
+    static void SignIn()
+    {
+        const string ours = "\"C:\\app\\TodoForAI.exe\" --background";
+        Check(StartAtSignIn.ShouldWrite(false, null, ours), what: "the first launch adds the entry");
+        Check(!StartAtSignIn.ShouldWrite(true, null, ours), what: "a removed entry stays removed");
+        Check(StartAtSignIn.ShouldWrite(true, "\"C:\\app\\TodoForAI.exe\"", ours), what: "an entry that would open a window is corrected");
+        Check(!StartAtSignIn.ShouldWrite(false, ours, ours), what: "an entry that is right is left alone");
+        Check(!StartAtSignIn.IsBlocked(null) && !StartAtSignIn.IsBlocked([]), what: "never switched in Windows");
+        Check(!StartAtSignIn.IsBlocked([2, 0, 0]) && !StartAtSignIn.IsBlocked([6, 0, 0]), what: "on in Task Manager");
+        Check(StartAtSignIn.IsBlocked([3, 0, 0, 0, 9]) && StartAtSignIn.IsBlocked([7]), what: "off in Task Manager");
     }
 
     /// <summary>Questions as records of their own (0.6), and links.</summary>
