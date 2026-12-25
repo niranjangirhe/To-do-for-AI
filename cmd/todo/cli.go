@@ -286,7 +286,8 @@ func addToZprofile(userHome, dir string) (bool, error) {
 }
 
 // repointAgents updates agents that are set up for To-do for AI to run todo
-// (the CLI link), so moving or updating the app doesn't break them.
+// (the CLI link), so moving or updating the app doesn't break them. An entry
+// with a problem is set up again: that adds what an older version left out.
 func repointAgents(todo string) error {
 	env, err := agents.Default()
 	if err != nil {
@@ -295,7 +296,7 @@ func repointAgents(todo string) error {
 	var failed []string
 	for _, st := range env.StatusAll() {
 		// No command: the user connected the agent by URL themselves; leave it.
-		if !st.Configured || st.Command == "" || st.Command == todo {
+		if !st.Configured || st.Command == "" || (st.Command == todo && st.Problem == "") {
 			continue
 		}
 		if _, err := env.Setup(st.Agent, todo, false); err != nil {

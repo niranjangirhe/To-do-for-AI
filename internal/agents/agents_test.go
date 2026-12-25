@@ -298,25 +298,87 @@ func TestRelativePathRefused(t *testing.T) {
 	}
 }
 
-func TestAntigravityIDEHasItsOwnConfig(t *testing.T) {
-	e, home := testEnv(t)
-	agPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
-	idePath := filepath.Join(home, ".gemini", "antigravity-ide", "mcp_config.json")
-	write(t, agPath, `{}`)
-	write(t, idePath, `{}`)
+// Antigravity IDE reads the file of Antigravity. Whatever is set up or
+// removed, in either order, each of the two keeps working while it's set up.
+func TestAntigravityIDESharesAntigravitysConfig(t *testing.T) {
+	type step struct {
+		remove    bool
+		id        string
+		shared    string // agent name of the entry both apps read, "" for none
+		ag, ideOK bool   // reported as set up
+	}
+	for name, steps := range map[string][]step{
+		"IDE only": {
+			{false, AntigravityIDE, AntigravityIDE, false, true},
+			{true, AntigravityIDE, "", false, false},
+		},
+		"IDE first, Antigravity removed first": {
+			{false, AntigravityIDE, AntigravityIDE, false, true},
+			{false, Antigravity, Antigravity, true, true},
+			{true, Antigravity, AntigravityIDE, false, true},
+			{true, AntigravityIDE, "", false, false},
+		},
+		"Antigravity first, IDE removed first": {
+			{false, Antigravity, Antigravity, true, false},
+			{false, AntigravityIDE, Antigravity, true, true},
+			{true, AntigravityIDE, Antigravity, true, false},
+			{true, Antigravity, "", false, false},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, home := testEnv(t)
+			todo := filepath.Join(home, "todo")
+			write(t, todo, "")
+			sharedPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+			write(t, sharedPath, `{"mcpServers": {"other": {"command": "x"}}}`)
+			write(t, filepath.Join(home, ".gemini", "antigravity-ide", "mcp_config.json"), `{}`)
+			for i, s := range steps {
+				for _, wantChange := range []bool{true, false} { // the second time does nothing
+					var changed bool
+					var err error
+					if s.remove {
+						changed, err = e.Remove(s.id)
+					} else {
+						changed, err = e.Setup(s.id, todo, true)
+					}
+					if err != nil || changed != wantChange {
+						t.Fatalf("step %d: changed %v, %v; want %v", i, changed, err, wantChange)
+					}
+				}
+				en, err := readJSONEntry(sharedPath)
+				if err != nil || (en != nil) != (s.shared != "") || (en != nil && !en.isFor(s.shared)) {
+					t.Fatalf("step %d: shared entry %+v, %v; want %q", i, en, err, s.shared)
+				}
+				if !strings.Contains(read(t, sharedPath), `"other"`) {
+					t.Fatalf("step %d: the user's other server is gone", i)
+				}
+				for id, want := range map[string]bool{Antigravity: s.ag, AntigravityIDE: s.ideOK} {
+					if st, _ := e.Status(id); st.Configured != want || st.Problem != "" {
+						t.Fatalf("step %d: %s: %+v, want configured %v", i, id, st, want)
+					}
+				}
+			}
+		})
+	}
+}
 
-	if _, err := e.Setup(AntigravityIDE, todoBin, false); err != nil {
+// Set up by 0.6.0 or older: only the IDE's own file has the entry.
+func TestAntigravityIDESetUpByOlderVersion(t *testing.T) {
+	e, home := testEnv(t)
+	todo := filepath.Join(home, "todo")
+	write(t, todo, "")
+	cmd, args := Entry(AntigravityIDE, todo)
+	if err := writeJSONEntry(e.antigravityIDEConfig(), &entry{cmd, args}, false); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(read(t, idePath), `"antigravity-ide"`) {
-		t.Fatalf("IDE config: %s", read(t, idePath))
+	if st, _ := e.Status(AntigravityIDE); !st.Configured || !strings.Contains(st.Problem, "todo setup antigravity-ide") {
+		t.Fatalf("status = %+v", st)
 	}
-	if strings.Contains(read(t, agPath), ServerName) {
-		t.Fatal("setting up the IDE changed Antigravity's config")
+	if changed, err := e.Setup(AntigravityIDE, todo, false); err != nil || !changed {
+		t.Fatalf("changed %v, %v", changed, err)
 	}
-	st, _ := e.Status(Antigravity)
-	if st.Configured {
-		t.Fatal("Antigravity reported as set up")
+	if st, _ := e.Status(AntigravityIDE); !st.Configured || st.Problem != "" {
+		t.Fatalf("status after setup = %+v", st)
 	}
 }
 

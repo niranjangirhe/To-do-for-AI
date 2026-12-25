@@ -214,7 +214,7 @@ var ErrUnknown = fmt.Errorf("unknown agent (supported: %s)", strings.Join(IDs, "
 func (e Env) Status(id string) (Status, error) {
 	e = e.withDefaults()
 	st := Status{Agent: id, Name: DisplayName(id)}
-	var cur *entry
+	var cur, shared *entry
 	var err error
 	switch id {
 	case ClaudeCode:
@@ -229,10 +229,13 @@ func (e Env) Status(id string) (Status, error) {
 		st.ConfigPath = e.antigravityConfig()
 		st.Installed = e.antigravityInstalled()
 		cur, err = readJSONEntry(st.ConfigPath)
+		if cur.isFor(AntigravityIDE) {
+			cur = nil // there for the IDE only; see ideSetup
+		}
 	case AntigravityIDE:
-		st.ConfigPath = e.antigravityIDEConfig()
+		st.ConfigPath = e.antigravityConfig()
 		st.Installed = e.antigravityIDEInstalled()
-		cur, err = readJSONEntry(st.ConfigPath)
+		cur, shared, err = e.ideEntries()
 	default:
 		return st, fmt.Errorf("%q: %w", id, ErrUnknown)
 	}
@@ -250,6 +253,8 @@ func (e Env) Status(id string) (Status, error) {
 			st.Problem = fmt.Sprintf("connects to a server URL instead of the `todo mcp` bridge, so it won't start the server when needed; `todo setup %s` switches it to the bridge", id)
 		} else if _, err := os.Stat(cur.Command); err != nil {
 			st.Problem = fmt.Sprintf("%s doesn't exist; run `todo setup %s` again", cur.Command, id)
+		} else if id == AntigravityIDE && shared == nil {
+			st.Problem = fmt.Sprintf("%s has no entry for To-do for AI, and Antigravity IDE reads that file; run `todo setup %s` again", st.ConfigPath, id)
 		} else if sk, err := e.skillState(id); err == nil && sk == skillMissing {
 			st.NeedsGuide = true
 		}
@@ -289,6 +294,10 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("install the agent guide in %s: %w", e.skillDir(id), err)
 	}
+	if id == AntigravityIDE {
+		changed, err := e.ideSetup(want)
+		return changed || skill, err
+	}
 	if st.Configured && st.Command == want.Command && slices.Equal(st.Args, want.Args) {
 		return skill, nil
 	}
@@ -300,7 +309,7 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 		return true, writeJSONEntry(st.ConfigPath, &want, true)
 	case Codex:
 		return true, writeCodexEntry(st.ConfigPath, &want)
-	case Antigravity, AntigravityIDE:
+	case Antigravity:
 		return true, writeJSONEntry(st.ConfigPath, &want, false)
 	}
 	return false, fmt.Errorf("%q: %w", id, ErrUnknown)
@@ -318,6 +327,9 @@ func (e Env) Remove(id string) (changed bool, err error) {
 }
 
 func (e Env) removeEntry(id string) (changed bool, err error) {
+	if id == AntigravityIDE {
+		return e.ideRemove()
+	}
 	st, err := e.Status(id)
 	if err != nil {
 		return false, err
@@ -336,8 +348,13 @@ func (e Env) removeEntry(id string) (changed bool, err error) {
 		return true, writeJSONEntry(st.ConfigPath, nil, true)
 	case Codex:
 		return true, writeCodexEntry(st.ConfigPath, nil)
-	case Antigravity, AntigravityIDE:
-		return true, writeJSONEntry(st.ConfigPath, nil, false)
+	case Antigravity:
+		// The IDE reads this file too: hand the entry over while it is set up.
+		ide, _, err := e.ideEntries()
+		if err != nil {
+			return false, err
+		}
+		return true, writeJSONEntry(st.ConfigPath, ide, false)
 	}
 	return false, fmt.Errorf("%q: %w", id, ErrUnknown)
 }
@@ -422,11 +439,68 @@ func (e Env) antigravityInstalled() bool {
 		e.exists(filepath.Join(e.HomeDir, ".gemini", "antigravity"))
 }
 
-// Antigravity IDE is a separate app from Antigravity, with its own data
-// folder ~/.gemini/antigravity-ide/ holding its own mcp_config.json (found
-// on Windows, 2026-12-22; not yet confirmed with a save-and-pull test).
+// Antigravity IDE is a separate app from Antigravity, but it starts the same
+// agy.exe with Antigravity's data folder, so it reads antigravityConfig()
+// (seen on Windows, 2026-12-25). Its own file, below, was for older versions.
+// We write both. Our entry in its own file says that the IDE is set up. The
+// shared file has one entry, with Antigravity's name when both are set up.
 func (e Env) antigravityIDEConfig() string {
 	return filepath.Join(e.HomeDir, ".gemini", "antigravity-ide", "mcp_config.json")
+}
+
+// isFor reports whether en runs the bridge under agent id's name.
+func (en *entry) isFor(id string) bool {
+	return en != nil && slices.Equal(en.Args, []string{"mcp", "--agent", id})
+}
+
+// ideEntries returns our entry in the IDE's own file and in the file it
+// shares with Antigravity; nil where there is none.
+func (e Env) ideEntries() (own, shared *entry, err error) {
+	if own, err = readJSONEntry(e.antigravityIDEConfig()); err != nil {
+		return nil, nil, err
+	}
+	shared, err = readJSONEntry(e.antigravityConfig())
+	return own, shared, err
+}
+
+// ideSetup writes want to the IDE's own file, and to the shared file unless
+// Antigravity's entry is there.
+func (e Env) ideSetup(want entry) (changed bool, err error) {
+	own, shared, err := e.ideEntries()
+	if err != nil {
+		return false, err
+	}
+	same := func(en *entry) bool {
+		return en != nil && en.Command == want.Command && slices.Equal(en.Args, want.Args)
+	}
+	if (shared == nil || shared.isFor(AntigravityIDE)) && !same(shared) {
+		if err := writeJSONEntry(e.antigravityConfig(), &want, false); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if !same(own) {
+		return true, writeJSONEntry(e.antigravityIDEConfig(), &want, false)
+	}
+	return changed, nil
+}
+
+// ideRemove undoes ideSetup. Antigravity's entry stays.
+func (e Env) ideRemove() (changed bool, err error) {
+	own, shared, err := e.ideEntries()
+	if err != nil {
+		return false, err
+	}
+	if shared.isFor(AntigravityIDE) {
+		if err := writeJSONEntry(e.antigravityConfig(), nil, false); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if own != nil {
+		return true, writeJSONEntry(e.antigravityIDEConfig(), nil, false)
+	}
+	return changed, nil
 }
 
 func (e Env) antigravityIDEInstalled() bool {
