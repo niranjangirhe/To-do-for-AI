@@ -386,10 +386,8 @@ func windowsSideBySide() bool {
 // deletes the folder; nothing else.
 func uninstallSideBySide(ctx context.Context, home string, deleteData bool) error {
 	fmt.Println("TODO_FOR_AI_HOME is set: agent entries, the todo command and the scheduled task are left alone.")
-	if cfg, err := config.Load(home); err == nil {
-		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
-			return err
-		}
+	if err := stopForUninstall(ctx, home); err != nil {
+		return err
 	}
 	if !deleteData {
 		fmt.Printf("Your items are kept in %s.\n", home)
@@ -403,6 +401,21 @@ func uninstallSideBySide(ctx context.Context, home string, deleteData bool) erro
 	}
 	fmt.Printf("✓  deleted %s\n", home)
 	return nil
+}
+
+// stopForUninstall stops the server and database of this data folder. It
+// only looks at settings that exist: config.Load writes new ones when there
+// are none, and Windows runs `todo uninstall` once more after the app has
+// deleted everything, which would bring the folder back.
+func stopForUninstall(ctx context.Context, home string) error {
+	if _, err := os.Stat(config.Path(home)); err != nil {
+		return localpg.Stop(ctx, home)
+	}
+	cfg, err := config.Load(home)
+	if err != nil {
+		return nil
+	}
+	return stopServerAndDatabase(ctx, home, cfg)
 }
 
 func uninstallCmd(ctx context.Context, home string, args []string) error {
@@ -446,9 +459,7 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		// Stop the server cleanly first: ending the task ends the server and
 		// its Postgres at once (job object), which is safe but skips a clean
 		// database shutdown.
-		if cfg, err := config.Load(home); err == nil {
-			stopServerAndDatabase(ctx, home, cfg)
-		}
+		stopForUninstall(ctx, home)
 		// Then the task, so nothing starts the server again or holds todow.exe.
 		removed, err := disableService()
 		switch {
@@ -458,11 +469,9 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 			fmt.Printf("✓  removed the scheduled task %q\n", taskName())
 		}
 	}
-	if cfg, err := config.Load(home); err == nil {
-		// Wait, Postgres too: Windows won't delete files that are open.
-		if err := stopServerAndDatabase(ctx, home, cfg); err != nil {
-			problems = append(problems, err.Error())
-		}
+	// Wait, Postgres too: Windows won't delete files that are open.
+	if err := stopForUninstall(ctx, home); err != nil {
+		problems = append(problems, err.Error())
 	}
 
 	if runtime.GOOS == "windows" {
@@ -538,6 +547,9 @@ func removeDataFolder(home string) error {
 	abs, err := filepath.Abs(home)
 	if err != nil {
 		return err
+	}
+	if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
 	userHome, _ := os.UserHomeDir()
 	_, cfgErr := os.Stat(config.Path(abs))
