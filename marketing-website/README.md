@@ -22,9 +22,10 @@ The build is a static site, so `dist/` can be deployed to any static host.
 
 `.github/workflows/deploy-website.yml` builds and deploys the site on every push to `main` that changes `marketing-website/`, and can also be run by hand from the Actions tab.
 
-- GitHub Pages serves the site at `https://<owner>.github.io/<repo>/`, so the workflow builds with `BASE_PATH=/<repo>/`. Locally the base stays `/`.
+- The site's address is <https://fetchup.dev/>, also written in `SITE_URL` (`src/routes.ts`) and `index.html`. The domain is set in **Settings → Pages → Custom domain**; a `CNAME` file is not used with this kind of deploy.
+- The workflow asks GitHub Pages for the site's base path and builds with it: `/` on the custom domain, `/<repo>/` without one. After changing the domain, run the workflow again.
+- The old address, `https://niranjangirhe.github.io/To-do-for-AI/`, redirects to the new one. Installed Mac apps still read `appcast.xml` there, so keep that file at the root of the site and don't rename the repository without checking the redirect.
 - One-time setup: in the repository, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-- With a custom domain, set `BASE_PATH=/` in the workflow.
 
 ## Pages
 

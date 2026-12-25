@@ -30,10 +30,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: marketing-website/package-lock.json
+      # Knows whether Pages uses the custom domain ("") or /<repo>.
+      - uses: actions/configure-pages@v6
+        id: pages
       - run: npm ci
       - run: npm run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: marketing-website/dist

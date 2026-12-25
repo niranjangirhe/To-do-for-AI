@@ -86,7 +86,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
-  // GitHub Pages serves the site from /<repo>/, so the deploy workflow sets
-  // BASE_PATH=/To-do-for-AI/. Locally it stays at the root.
+  // The site is at the root of fetchup.dev, and locally too. Without a custom
+  // domain GitHub Pages serves it from /<repo>/, and the deploy workflow sets
+  // BASE_PATH to whichever is in use.
   base: process.env.BASE_PATH ?? '/',
 })

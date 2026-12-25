@@ -3,7 +3,7 @@
  * because the build (vite.config.ts) reads it too: it writes one HTML file per
  * page, so every guide has its own address, title and social preview.
  */
-export const SITE_URL = 'https://niranjangirhe.github.io/To-do-for-AI/'
+export const SITE_URL = 'https://fetchup.dev/'
 export const HOME_TITLE = 'To-do for AI: the to-do list you share with your AI agents'
 export const HOME_DESCRIPTION =
   'Plan something with Claude Code or Codex and save it as a to-do with the whole plan inside. Any agent can do the work later. Free and open source, for Mac and Windows.'
