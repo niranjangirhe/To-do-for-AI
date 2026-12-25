@@ -1,0 +1,6 @@
+# Compiled into todo (go:embed): the same bytes on every computer. Git for
+# Windows checks files out with CRLF by default, which would end up in the
+# agent guide and the database migrations.
+internal/agents/skill/SKILL.md  text eol=lf
+internal/store/migrations/*.sql text eol=lf
+internal/tools/notices/licenses/*.txt text eol=lf
