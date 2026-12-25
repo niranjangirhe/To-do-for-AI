@@ -5,7 +5,7 @@ A release is one tag push. The **Release** workflow (`.github/workflows/release.
 1. builds `To-do for AI.app` (universal, with Postgres inside) with the tag's version,
 2. makes `To-do-for-AI-<version>.dmg` (drag to Applications), `To-do-for-AI-<version>-mac.zip` (what Sparkle installs) and `SHA256SUMS.txt`,
 3. signs the zip for Sparkle and creates the GitHub release with those files,
-4. writes the update feed, `marketing-website/public/appcast.xml`, commits it to `main`, and redeploys the website so the feed is live at <https://niranjangirhe.github.io/To-do-for-AI/appcast.xml>.
+4. writes the update feed, `marketing-website/public/appcast.xml`, commits it to `main`, and redeploys the website so the feed is live at <https://fetchup.dev/appcast.xml>.
 
 Installed apps check that feed once a day and on **Check for Updates…** in the menu.
 

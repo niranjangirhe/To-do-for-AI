@@ -30,7 +30,7 @@
 	<true/>
 	<!-- Sparkle updates (scripts/release.sh publishes the feed). -->
 	<key>SUFeedURL</key>
-	<string>https://niranjangirhe.github.io/To-do-for-AI/appcast.xml</string>
+	<string>https://fetchup.dev/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>WT7VL9DSU45q44MYpeWQOh2JrdLzFJ4r1t/Gz0sKy58=</string>
 	<key>SUEnableAutomaticChecks</key>
