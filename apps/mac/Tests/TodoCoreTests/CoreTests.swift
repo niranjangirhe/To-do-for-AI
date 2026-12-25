@@ -484,3 +484,31 @@ struct Server {
         #expect(try object(t) == ["host": "h", "user": "u", "database": "", "password": "p", "port": 6543])
     }
 }
+
+@Suite struct OpenAtLoginRules {
+    @Test func onByDefaultOnce() {
+        #expect(OpenAtLogin.shouldRegister(decidedBefore: false, state: .off))
+        // Removed in Settings or in System Settings: it stays off.
+        #expect(!OpenAtLogin.shouldRegister(decidedBefore: true, state: .off))
+        for before in [true, false] {
+            #expect(!OpenAtLogin.shouldRegister(decidedBefore: before, state: .on))
+            #expect(!OpenAtLogin.shouldRegister(decidedBefore: before, state: .blocked))
+        }
+    }
+
+    @Test func triesAgainOnlyIfItFailed() {
+        #expect(!OpenAtLogin.isDecided(before: false, state: .off))
+        #expect(OpenAtLogin.isDecided(before: false, state: .on))
+        #expect(OpenAtLogin.isDecided(before: false, state: .blocked))
+        #expect(OpenAtLogin.isDecided(before: true, state: .off))
+    }
+
+    @Test func onlyALoginOpensQuietly() {
+        let oapp = OpenAtLogin.fourCharCode("oapp"), lgit = OpenAtLogin.fourCharCode("lgit")
+        #expect(oapp == 0x6F61_7070)
+        #expect(OpenAtLogin.isLogin(event: oapp, propertyData: lgit))
+        #expect(!OpenAtLogin.isLogin(event: oapp, propertyData: nil))
+        #expect(!OpenAtLogin.isLogin(event: OpenAtLogin.fourCharCode("rapp"), propertyData: lgit))
+        #expect(!OpenAtLogin.isLogin(event: nil, propertyData: nil))
+    }
+}

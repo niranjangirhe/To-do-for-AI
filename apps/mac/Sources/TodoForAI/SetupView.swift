@@ -180,13 +180,12 @@ private struct ComputerStep: View {
 
     /// Agents first, so the CLI step points them at the link it makes.
     private func setUp() async {
-        let settingUpAgents = !agentsToSetUp.isEmpty
-        if settingUpAgents { await state.setUp(agentsToSetUp) }
+        let agents = agentsToSetUp
+        if !agents.isEmpty { await state.setUp(agents) }
         guard state.lastError == nil else { return }
         if state.status?.cli == nil { await state.installCommandLineTool() }
-        if settingUpAgents, state.lastError == nil {
-            state.note("Restart your agents (Claude Code, Codex, Antigravity) to load To-do for AI.",
-                       appending: true)
+        if !agents.isEmpty, state.lastError == nil {
+            state.note("Restart \(agents.map(\.name).formatted(.list(type: .and))) to load To-do for AI.", appending: true)
         }
     }
 }

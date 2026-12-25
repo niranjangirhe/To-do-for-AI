@@ -129,6 +129,7 @@ final class Windows: NSObject, NSWindowDelegate {
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        Updater.shared.windowOpened()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

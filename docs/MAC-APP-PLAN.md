@@ -21,7 +21,7 @@ The approved look is in `docs/UI-DESIGN.md`. In short:
 
 **First run:** a page of the main window, in two steps. First *"To-do for AI is set up"* with a check per step (data folder, server running, agents connected, `todo` command installed, notifications). Then *where your list should be kept*: on this Mac (one click), or online, with the connection fields right there. It switches at once if the list in use is empty, and otherwise asks whether to bring its to-dos along. Until this is finished, setup comes back at the next launch. An empty list on this Mac also offers "Use an Online List…". Each step that needs a permission asks there, not by surprise later.
 
-**Settings:** a page of the main window, with Back to where you were (`Pages.swift`). Your List (on this Mac, or in an online database), Agents (on/off per agent), Start at login, Command-line tool (installed at …), Uninstall….
+**Settings:** a page of the main window, with Back to where you were (`Pages.swift`). Your List (on this Mac, or in an online database), Agents (on/off per agent), Open at login, Command-line tool (installed at …), Uninstall….
 
 ---
 
@@ -45,6 +45,7 @@ That also covers PLAN Phase 6's `todo setup <agent>`. The app's Swift code stays
 - The app bundles `Contents/Library/LaunchAgents/ai.todo-for-ai.server.plist`, which runs the **bundled** binary: `Contents/MacOS/todo serve --quiet`, with `KeepAlive` (restart if it crashes) and `RunAtLoad`.
 - The app registers it with `SMAppService.agent(plistName:)` on first run. macOS shows it under *Login Items* ("To-do for AI"), and the user can turn it off there.
 - **Benefit:** the server runs at login **without the app open**, and launchd restarts it if it dies. The app is only a remote control for it.
+- **The app opens at login too**, in the menu bar only, through a login item of its own (`LoginItem.swift`, since 0.6; see "Changes in 0.6").
 - **Upgrades:** a new app version has a new bundled binary. On launch the app asks launchd to restart the agent; the new server runs migrations on open (already the case). Data stays in `~/Library/Application Support/todo-for-ai/`.
 
 ### D3. Agents: **the `todo mcp` bridge in each agent's own config**
@@ -164,9 +165,16 @@ Steps 1–2 are plain Go and useful on their own (CLI users, Windows later).
 
 ## Changes in 0.6 (2026-12-25)
 
-- **Opening the app always shows its window, in front:** setup the first time, "Welcome back" after a reinstall, else the list. Only a reply to a notification and `--background` start it quietly. The app is no longer an `LSUIElement`: macOS didn't make such an app active when it was opened, so its window could end up behind the others. It starts as an ordinary app and becomes menu-bar only when no window is open.
+- **Opening the app always shows its window, in front:** setup the first time, "Welcome back" after a reinstall, else the list. Only a reply to a notification, logging in and `--background` start it quietly. The app is no longer an `LSUIElement`: macOS didn't make such an app active when it was opened, so its window could end up behind the others. It starts as an ordinary app and becomes menu-bar only when no window is open.
 - **Welcome back** (`WelcomeBack.swift`): use the existing list, or start fresh. Start fresh runs `todo reset`: it deletes the list on this Mac and forgets the online address. An online list is never deleted, and nothing is deleted without an answer.
 - **How a reinstall is recognised** (`LaunchKind.swift`): the app folder's file number and date differ from the last run, and Sparkle didn't announce an update. A newer version dragged over the old one can't be told apart, so it asks once too, and so does the first launch after 0.5, which recorded nothing.
+- **The app opens at login** (`LoginItem.swift`, rules in `TodoCore/OpenAtLogin.swift`), on by default, as decided by the user on 2026-12-25. Before, only the server did.
+  - It is `SMAppService.mainApp`, registered once and remembered (`openAtLoginDecided`). If it is gone later, someone removed it, and the app doesn't add it again; only the switch in Settings › General does. Switched off in System Settings (`.requiresApproval`), the page says so with a button to Login Items, because an app can't lift that itself.
+  - A login launch is recognised by its Apple event (`oapp` with `lgit`), as `mainApp` can't pass `--background`. No window and no Dock icon then; an unanswered "Welcome back" waits until the window is opened.
+  - `disableRelaunchOnLogin` keeps "Reopen windows when logging back in" from opening the app a second way, with a window or against the switch.
+  - Update checks start a minute after a login launch, when the network is there. Sparkle puts an update found right after its start in front of everything, so without a window the app keeps it until the window is opened (`Updater.swift`).
+  - Only the installed app registers (in an Applications folder), never a test copy, a build or the disk image. Uninstalling removes the login item and the memory of it.
+- **⌘Return sends the answer being written; a click on To-do › Mark as Done doesn't.** Both did, so the click sent half-typed answers.
 - **Uninstall** offers "Keep my list" or "Delete everything", and says that an online list stays in the user's database.
 - **No system dialogs:** the app draws its questions itself (`Confirm.swift`; `AppDialog` on Windows). Still from others: Sparkle's update window, and what only macOS can ask (admin password, notifications, opening a downloaded app).
 - **The .dmg** has a background, an arrow and placed icons (`scripts/make-dmg.py`). It writes the Finder's layout file itself, so CI needs no extra tools, screen or permissions.

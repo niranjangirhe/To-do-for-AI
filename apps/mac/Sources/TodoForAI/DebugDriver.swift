@@ -20,6 +20,7 @@ import TodoCore
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
 ///     filter group <needs|running|ready|done|->   filter project <id|none|->
+///     ax <window>                  its controls with their names for VoiceOver
 ///     reopen                       as when the app is opened again from the Finder
 ///     panel | quickadd | reply <to-do> <question|-> <text>
 @MainActor
@@ -157,6 +158,28 @@ final class DebugDriver {
             NSApp.appearance = NSAppearance(named: a[1] == "dark" ? .darkAqua : .aqua)
             try? await Task.sleep(for: .milliseconds(500))
             return "ok"
+        case "ax":  // <window>: the controls and their names, as VoiceOver gets them
+            guard let w = window(a[1]) else { return "no window" }
+            // SwiftUI builds its elements only once something asks for them.
+            NSApp.perform(Selector(("accessibilitySetValue:forAttribute:")), with: true as NSNumber, with: "AXEnhancedUserInterface")
+            try? await Task.sleep(for: .milliseconds(500))
+            var found: [String] = []
+            // SwiftUI's elements answer the messages without declaring the protocol.
+            func get(_ e: NSObject, _ name: String) -> Any? {
+                e.responds(to: Selector(name)) ? e.perform(Selector(name))?.takeUnretainedValue() : nil
+            }
+            func walk(_ e: NSObject, _ depth: Int) {
+                guard depth < 60 else { return }
+                let role = get(e, "accessibilityRole") as? String ?? ""
+                if ["AXCheckBox", "AXButton", "AXTextField", "AXTextArea", "AXPopUpButton", "AXRadioButton"].contains(role) {
+                    let name = [get(e, "accessibilityLabel"), get(e, "accessibilityTitle"), (get(e, "accessibilityTitleUIElement") as? NSObject).flatMap { get($0, "accessibilityValue") }]
+                        .compactMap { $0 as? String }.first { !$0.isEmpty }
+                    found.append("\(role) \(name ?? "NO NAME") (\(type(of: e)))")
+                }
+                for c in get(e, "accessibilityChildren") as? [NSObject] ?? [] { walk(c, depth + 1) }
+            }
+            walk(w, 0)
+            return "\n  " + found.joined(separator: "\n  ")
         case "panel": StatusItem.shared.show(); return "ok"
         case "reopen": return "\(NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: true) ?? true)"
         case "quickadd": QuickAdd.shared.show(); return "ok"
@@ -164,7 +187,7 @@ final class DebugDriver {
             return "\(await ListStore.shared.answer(a[1], question: a[2] == "-" ? nil : a[2], a[3...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
-            return "page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
+            return "keyboardNavigation=\(NSApp.isFullKeyboardAccessEnabled) page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
         default: return "unknown command"
         }
     }

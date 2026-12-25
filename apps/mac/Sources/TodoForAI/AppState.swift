@@ -342,6 +342,11 @@ final class AppState {
         } catch {
             result.problems.append("Couldn't remove the server from Login Items: \(error.localizedDescription)")
         }
+        do {
+            try await LoginItem.shared.remove()
+        } catch {
+            result.problems.append("Couldn't remove the app from Login Items: \(error.localizedDescription)")
+        }
 
         // Needs an admin password on most Macs, which `todo` can't ask for.
         do {

@@ -13,6 +13,13 @@ enum Installation {
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("todo-for-ai")
     }
 
+    /// In an Applications folder, not a download, a disk image or a build.
+    static var isInstalled: Bool {
+        let app = Bundle.main.bundleURL
+        let folder = app.deletingLastPathComponent().standardizedFileURL.path
+        return app.pathExtension == "app" && (folder == "/Applications" || folder == NSHomeDirectory() + "/Applications")
+    }
+
     /// Call once at launch, before `todo` runs: it makes the data folder.
     static func check() -> LaunchKind {
         let defaults = UserDefaults.standard
@@ -22,13 +29,12 @@ enum Installation {
         #else
         if Instance.isSideBySide { return .ordinary }
         #endif
-        let folder = Bundle.main.bundleURL.deletingLastPathComponent().standardizedFileURL.path
         let kind = LaunchKind.decide(
             setupShown: defaults.bool(forKey: SetupView.shownKey),
             hadData: FileManager.default.fileExists(atPath: dataFolder.appendingPathComponent("config.toml").path),
             recorded: defaults.string(forKey: copyKey), current: LaunchKind.copyID(of: Bundle.main.bundleURL),
             updating: defaults.bool(forKey: updatingKey),
-            isInstalled: folder == "/Applications" || folder == NSHomeDirectory() + "/Applications")
+            isInstalled: isInstalled)
         // Until the question is answered, the next launch asks again.
         if kind != .reinstalled { remember() }
         return kind

@@ -73,11 +73,12 @@ private struct GeneralSettings: View {
             if Instance.isSideBySide {
                 Text(Instance.explanation).foregroundStyle(.secondary)
             }
+            LoginSettings()
             NotificationSettings()
             QuickAddSettings()
             Section("Server") {
                 LabeledContent("Status", value: state.statusLine)
-                LabeledContent("Starts at login") {
+                LabeledContent("Server starts at login") {
                     HStack {
                         Text(loginText)
                         Button("Login Items…") { state.allowInLoginItems() }
@@ -172,6 +173,36 @@ private struct LicenseSettings: View {
                 }
             }
         }
+    }
+}
+
+/// The app's own login item. The server's is under Server.
+private struct LoginSettings: View {
+    private var item: LoginItem { .shared }
+
+    var body: some View {
+        Section("When you log in") {
+            Toggle(isOn: Binding(get: { item.state == .on }, set: { on in Task { await item.set(on) } })) {
+                Text("Open To-do for AI in the menu bar")
+                Text(LoginItem.isAvailable || Instance.isSideBySide ? "Without a window. The server doesn’t need this to start."
+                     : "Move To-do for AI to the Applications folder to use this.")
+            }
+            .disabled(!LoginItem.isAvailable)
+            if item.state == .blocked {
+                LabeledContent {
+                    Button("Login Items…") { ServerService.openLoginItemsSettings() }
+                } label: {
+                    Label("Turned off for this app in System Settings", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.needs)
+                }
+            } else if let problem = item.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.needs)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .task { item.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in item.check() }
     }
 }
 

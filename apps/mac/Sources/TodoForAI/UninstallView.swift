@@ -27,7 +27,7 @@ struct UninstallSheet: View {
             Text("Uninstall To-do for AI?").font(.headline)
             VStack(alignment: .leading, spacing: 4) {
                 Text("This removes:")
-                Text("• the server and its Login Items entry")
+                Text("• the server, and both entries in Login Items")
                 Text("• To-do for AI from Claude Code, Codex and Antigravity")
                 Text("• the todo command (an admin password may be needed)")
                 Text("• the app, which goes to the Trash")

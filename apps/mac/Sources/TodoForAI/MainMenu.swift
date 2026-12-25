@@ -207,8 +207,9 @@ final class MainMenu: NSObject, NSMenuItemValidation {
 
     @objc private func toggleDone() {
         guard let id = Windows.shared.currentItem else { return }
-        // While an answer is being written, ⌘Return sends it.
-        if let focus = store.replyFocus, focus.item == id, !(store.replies[focus.question ?? id] ?? "").isEmpty {
+        // While an answer is being written, ⌘Return sends it. A click on the
+        // menu item does what it says.
+        if NSApp.currentEvent?.type == .keyDown, let focus = store.replyFocus, focus.item == id, !(store.replies[focus.question ?? id] ?? "").isEmpty {
             Task { _ = await store.sendAnswer(id, question: focus.question) }
         } else {
             store.toggleDone(id)
