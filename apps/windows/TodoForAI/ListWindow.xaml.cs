@@ -194,6 +194,13 @@ public partial class ListWindow : Window
         });
     }
 
+    /// <summary>Older activity is loaded shortly before its end is
+    /// reached.</summary>
+    void Rows_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentHeight > e.ViewportHeight && e.VerticalOffset + e.ViewportHeight > e.ExtentHeight - 400) Run(main.MoreActivity);
+    }
+
     void Rows_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Rows.SelectedItem == null) KeepRow();
@@ -297,7 +304,7 @@ public partial class ListWindow : Window
 
     void Rows_KeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.None || Rows.SelectedItem is not ItemRow row) return;
+        if (Keyboard.Modifiers != ModifierKeys.None || Rows.SelectedItem is not ListEntry { IsHeader: false }) return;
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
@@ -327,7 +334,7 @@ public partial class ListWindow : Window
     /// choose. The check box handles its own clicks.</summary>
     void Rows_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (narrow && Ui.Above<ListBoxItem>(e.OriginalSource)?.DataContext is ItemRow row && main.Selected == row) main.DetailOpen = true;
+        if (narrow && Ui.Above<ListBoxItem>(e.OriginalSource)?.DataContext is ListEntry { IsHeader: false } row && main.Selected == row) main.DetailOpen = true;
     }
 
     /// <summary>In a narrow window the pane closes once a view is picked;
@@ -358,7 +365,7 @@ public partial class ListWindow : Window
     void Rows_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var byKeyboard = e.CursorLeft < 0 && e.CursorTop < 0;
-        if (main.Detail == null || (!byKeyboard && Ui.Above<ListBoxItem>(e.OriginalSource)?.DataContext is not ItemRow))
+        if (main.Detail == null || (!byKeyboard && Ui.Above<ListBoxItem>(e.OriginalSource)?.DataContext is not ListEntry { IsHeader: false }))
         {
             e.Handled = true;
             return;
@@ -428,10 +435,15 @@ public partial class ListWindow : Window
     }
     void ReloadDetail_Click(object sender, RoutedEventArgs e) => Run(main.ReloadDetail);
     void ContextToggle_Click(object sender, RoutedEventArgs e) { if (main.Detail is { } d) d.ContextOpen = !d.ContextOpen; }
+    void ShowMoreText_Click(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.DataContext is LongRow row) row.Expanded = !row.Expanded; }
+    void ShowMoreNotes_Click(object sender, RoutedEventArgs e) { if (main.Detail is { } d) d.NotesExpanded = !d.NotesExpanded; }
+    void ShowMoreSteps_Click(object sender, RoutedEventArgs e) { if (main.Detail is { } d) d.StepsExpanded = !d.StepsExpanded; }
+    void History_Click(object sender, RoutedEventArgs e) => main.ShowHistory();
     void TryAgain_Click(object sender, RoutedEventArgs e) => main.TryAgain();
     void State_Click(object sender, RoutedEventArgs e) => main.StateAction();
     void StateLink_Click(object sender, RoutedEventArgs e) => main.StateLinkAction();
     void Settings_Click(object sender, RoutedEventArgs e) { main.NavOpen = false; AppWindows.ShowSettings(); }
+    void Sync_Click(object sender, RoutedEventArgs e) { main.NavOpen = false; AppWindows.ShowSettings(SettingsTab.YourList); }
     void Toast_Click(object sender, RoutedEventArgs e) => main.ToastAction();
 
     void More_Click(object sender, RoutedEventArgs e)

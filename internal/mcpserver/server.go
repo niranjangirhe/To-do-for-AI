@@ -86,8 +86,14 @@ func toolError(err error) error {
 	if errors.As(err, &ve) || errors.Is(err, core.ErrNotFound) {
 		return err
 	}
+	if errors.Is(err, store.ErrNewerSchema) {
+		return errors.New(store.Explain(err, "").Message + " Tell the user")
+	}
 	if store.IsUnavailable(err) {
 		return errors.New("the database that keeps the to-do list can't be reached right now. Retry once in a few seconds; if it fails again, tell the user")
+	}
+	if store.IsFull(err) {
+		return errors.New(store.FullMessage + " Tell the user")
 	}
 	return fmt.Errorf("internal error: %v. Retry once; if it fails again, tell the user To-do for AI reported an error", err)
 }

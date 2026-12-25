@@ -47,7 +47,8 @@ sealed class FakeLists : IListWork
     public Task<DatabaseAnswer> TestDatabase(ListPlace p, DatabaseTarget? t) => Do("test " + p, t);
     public Task<DatabaseAnswer> CountNew(ListPlace p, DatabaseTarget? t) => Do("count " + p, t);
     public Task<DatabaseAnswer> CopyFrom(ListPlace p, DatabaseTarget? t, bool dryRun) => Do((dryRun ? "look " : "copy ") + p, t);
-    public Task<DatabaseAnswer> UseDatabase(ListPlace p, DatabaseTarget? t) => Move("use " + p, t, () => p == ListPlace.Online
+    public Task<DatabaseAnswer> UseDatabase(ListPlace p, DatabaseTarget? t, bool leaveUnsent, bool upgrade) =>
+        Move("use " + p + (leaveUnsent ? " anyway" : "") + (upgrade ? " upgrading" : ""), t, () => p == ListPlace.Online
         ? new ListStatus(p, true, "db.example.com", "Neon", t!.Address)
         : new ListStatus(p, true, OnlineAddress: Now.OnlineAddress));
     public Task StartServer() { Calls.Add("start"); return Task.CompletedTask; }
@@ -68,6 +69,8 @@ static class YourListTests
         await InSetup();
         await Failures();
         await CopyFailsAfterSwitch();
+        await UnsentChanges();
+        SyncCard();
         await ChangeSaved();
         await Offer();
         await CopySection();
@@ -270,6 +273,30 @@ static class YourListTests
             Check(m.HasQuestion && m.Current == ListPlace.ThisPc);
         }
 
+        // An older version made the list: says so, also with nothing to
+        // leave behind.
+        f = new FakeLists();
+        m = f.Open();
+        m.Choose(ListPlace.Online);
+        m.Target.Address = Address;
+        f.Answers["test Online"] = new(true, Items: 3, Upgrade: true);
+        await m.AskIfNeeded();
+        Check(m.HasQuestion && m.Question!.Upgrades && m.Current == ListPlace.ThisPc);
+        Check(m.Question!.UpgradeText.Contains("older versions can’t open it"));
+        m.Cancel();
+        f.Answers["count Online"] = new(false, Message: "older");
+        await m.AskIfNeeded();
+        Check(m.Question!.Nothing.Contains("switch first") && !m.Question.CanBring);
+        f.Take();
+        await m.Go();
+        Same(f.Take(), "use Online upgrading");
+        f = new FakeLists();
+        m = f.Open();
+        m.Choose(ListPlace.Online);
+        m.Target.Address = Address;
+        await m.Ask();
+        Check(!m.Question!.Upgrades);
+
         // Settings and setup are both open: closing one keeps the other's.
         m.Cancel();
         m.Opened();
@@ -447,6 +474,70 @@ static class YourListTests
         await go;
         m.Opened();
         Check(m.HasMoved && m.Moved!.Text.Contains("They are safe in") && m.Current == ListPlace.Online);
+    }
+
+    /// <summary>Changes that aren't online: the switch waits for a yes.</summary>
+    static async Task UnsentChanges()
+    {
+        var f = new FakeLists { Now = new ListStatus(ListPlace.Online, true, "db.example.com", "Neon", Address) };
+        var m = f.Open();
+        m.Choose(ListPlace.ThisPc);
+        f.Answers["use ThisPc"] = new DatabaseAnswer(false, Code: "unsent", Message: "3 changes made on this computer aren’t online yet.");
+        await m.Ask();
+        f.Take();
+        await m.Go();
+        Same(f.Take(), "use ThisPc");
+        Same(m.Current, ListPlace.Online);
+        Check(m.Result is { IsGood: false, HasButton: true, CanPress: true, Button: "Switch anyway" } r && r.Text.StartsWith("3 changes"));
+        await m.Result!.Press();
+        Check(f.Take().StartsWith("use ThisPc anyway"));
+        Same(m.Current, ListPlace.ThisPc);
+        Check(!m.HasResult);
+    }
+
+    static void SyncCard()
+    {
+        static SyncState Read(string json) => System.Text.Json.JsonSerializer.Deserialize<SyncState>(json, Api.Json)!;
+        var now = DateTimeOffset.Parse("2026-12-25T12:00:00Z");
+        var s = new SyncModel(new TodoStore()) { Now = () => now };
+        var m = new YourListModel(new FakeLists(), () => false, s);
+        m.SetStatus(new ListStatus(ListPlace.Online, true, "db.example.com", "Neon", Address), false);
+        Check(!m.ShowsSync && !s.HasLine && !s.IsOn && !s.CanSync);
+        Same(m.StatusNotice.Text, "Connected to db.example.com.");
+
+        s.Show(Read("""{"on":true,"state":"synced","waiting":0,"synced_at":"2026-12-25T11:59:50Z","needs_you":[]}"""));
+        Check(m.ShowsSync && !s.HasLine && s.CanSync && s.CanDownload && !s.IsTrouble);
+        Same(s.Heading, "Synced just now");
+        Same(m.StatusNotice.Text, "It is kept at db.example.com.");
+
+        s.Show(Read("""{"on":true,"state":"offline","waiting":3,"line":"Offline. 3 changes will sync later.","problem":"No answer.","needs_you":[]}"""));
+        Same(s.Line, "Offline. 3 changes will sync later.");
+        Same((s.Heading, s.Text), (s.Line, "No answer."));
+        Check(s.CanSync && !s.CanDownload && !s.IsTrouble && s.LineIcon == Icon.Offline);
+        s.Show(Read("""{"on":true,"state":"update","waiting":0,"line":"Update To-do for AI to sync.","needs_you":[]}"""));
+        Check(s.IsTrouble && !s.CanDownload && s.Tone == "NeedsYou");
+
+        const string two = """
+            {"on":true,"state":"synced","waiting":0,"needs_you":[
+              {"id":"td_1","reason":"deleted","item_id":"td_1","title":"Book","message":"It was deleted.","can_restore":true,"can_try_again":false,
+               "changes":[{"what":"Changed the title","text":"Book","author":{"type":"human","name":"sam"},"at":"2026-12-25T10:00:00.123456Z"},
+                          {"what":"Started it","author":{"type":"agent","name":"codex"},"at":"2026-12-25T10:01:00Z"}]},
+              {"id":"X","reason":"too_long","message":"Too long.","can_restore":false,"can_try_again":true,"changes":[]}]}
+            """;
+        s.Show(Read(two));
+        Same(s.Line, "2 changes need you");
+        Check(s.IsTrouble && s.HasChanges && s.Changes.Count == 2);
+        var c = s.Changes[0];
+        Same(c.Written, "Changed the title:\nBook\n\nStarted it");
+        Check(c.CanRestore && !c.CanTryAgain && c.HasTitle && c.AsksNothing && !s.Changes[1].HasTitle && s.Changes[1].CanTryAgain);
+        c.AskDiscard();
+        Check(c.Asks && !c.CanRestore);
+        s.Show(Read(two)); // the same again: the question stays
+        Check(ReferenceEquals(s.Changes[0], c) && c.Asks);
+        c.Keep();
+        Check(c.CanRestore);
+        m.SetStatus(new ListStatus(ListPlace.ThisPc, true), false);
+        Check(!m.ShowsSync);
     }
 
     static void Questions()

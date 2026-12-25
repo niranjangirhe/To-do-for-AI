@@ -68,9 +68,13 @@
                           ToolTip="{Binding CheckLabel}" AutomationProperties.Name="{Binding CheckLabel}" />
                 <StackPanel Grid.Column="1">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" MaxHeight="21"
-                               Foreground="{DynamicResource SecondaryTextBrush}"
-                               Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
+                    <DockPanel>
+                        <TextBlock Text="{Binding Id}" FontFamily="{StaticResource CodeFont}" FontSize="12" VerticalAlignment="Center"
+                                   Margin="0,0,8,0" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" MaxHeight="21"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
+                    </DockPanel>
                     <Grid Margin="0,2,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -92,7 +96,38 @@
             </Grid>
         </DataTemplate>
 
-        <!-- One progress step -->
+        <!-- The Activity view: what happened to all to-dos -->
+        <DataTemplate DataType="{x:Type core:ActivityRow}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0"
+                         Fill="{DynamicResource DotBrush}" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding What}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="19" MaxHeight="38"
+                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Chat}" FontSize="12" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Visibility="{Binding HasChat, Converter={StaticResource Show}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12" Margin="14,2,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- "Show more" under text and lists that are cut off -->
+        <Style x:Key="MoreButton" TargetType="Button" BasedOn="{StaticResource LinkButton}">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Margin" Value="-8,2,0,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
         <!-- One question with its reply box -->
         <DataTemplate x:Key="QuestionTemplate" DataType="{x:Type core:QuestionCard}">
             <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="16,14,16,16"
@@ -127,9 +162,32 @@
         <!-- A question that was answered, or closed without an answer -->
         <DataTemplate x:Key="AskedTemplate" DataType="{x:Type core:AskedRow}">
             <StackPanel Margin="0,4,0,8">
-                <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" Margin="0,2,0,0"
-                           Visibility="{Binding HasAnswer, Converter={StaticResource Show}}" />
+                <!-- Cut to five lines when long. -->
+                <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="20">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding QuestionCut}" Value="True">
+                                    <Setter Property="MaxHeight" Value="100" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="20" Margin="0,2,0,0"
+                           Visibility="{Binding HasAnswer, Converter={StaticResource Show}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding AnswerCut}" Value="True">
+                                    <Setter Property="MaxHeight" Value="100" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button Style="{StaticResource MoreButton}" Content="{Binding MoreLabel}" Click="ShowMoreText_Click"
+                        Visibility="{Binding IsLong, Converter={StaticResource Show}}" />
                 <WrapPanel>
                     <TextBlock Text="{Binding By}" FontSize="13" VerticalAlignment="Center" Margin="0,2,4,0"
                                Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -147,16 +205,23 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding How}" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
-                <Button Grid.Column="1" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Click="Linked_Click"
-                        AutomationProperties.Name="{Binding ReadAs}" ToolTip="Open this to-do">
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                </Button>
-                <TextBlock Grid.Column="2" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0"
+                <TextBlock Text="{Binding How}" VerticalAlignment="Top" Margin="0,7,0,0" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <StackPanel Grid.Column="1">
+                    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Click="Linked_Click"
+                            AutomationProperties.Name="{Binding ReadAs}" ToolTip="Open this to-do">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    </Button>
+                    <!-- Under the title, which starts after the button's padding. -->
+                    <TextBlock Text="{Binding Added}" FontSize="13" TextWrapping="Wrap" Margin="12,-4,0,5"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Visibility="{Binding HasAdded, Converter={StaticResource Show}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Status}" VerticalAlignment="Top" Margin="12,7,0,0"
                            Foreground="{DynamicResource SecondaryTextBrush}" />
             </Grid>
         </DataTemplate>
 
+        <!-- One line of the progress -->
         <DataTemplate x:Key="StepTemplate" DataType="{x:Type core:StepRow}">
             <Grid Margin="0,4,0,4">
                 <Grid.ColumnDefinitions>
@@ -177,12 +242,28 @@
                     </Ellipse.Style>
                 </Ellipse>
                 <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="13"
+                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding What, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding By, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" /></TextBlock>
+                    <TextBlock Text="{Binding Chat}" FontSize="12" TextWrapping="Wrap" Margin="0,1,0,0"
                                Foreground="{DynamicResource SecondaryTextBrush}"
-                               Visibility="{Binding HasNote, Converter={StaticResource Show}}" />
+                               Visibility="{Binding HasChat, Converter={StaticResource Show}}" />
+                    <!-- Cut to five lines when long. -->
+                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="18" Margin="0,2,0,0" FontSize="13"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Visibility="{Binding HasNote, Converter={StaticResource Show}}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NoteCut}" Value="True">
+                                        <Setter Property="MaxHeight" Value="90" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button Style="{StaticResource MoreButton}" Content="{Binding MoreLabel}" Click="ShowMoreText_Click"
+                            Visibility="{Binding IsLong, Converter={StaticResource Show}}" />
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding By}" FontSize="12" Margin="14,2,0,0"
+                <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12" Margin="14,2,0,0"
                            Foreground="{DynamicResource SecondaryTextBrush}" />
             </Grid>
         </DataTemplate>
@@ -302,6 +383,96 @@
             </Border>
         </DataTemplate>
 
+        <!-- One line of a version of the notes for the agent -->
+        <DataTemplate x:Key="DiffTemplate" DataType="{x:Type core:DiffLine}">
+            <Border Padding="14,1.5" AutomationProperties.Name="{Binding ReadAs}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsAdded}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsRemoved}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource AskBackBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <TextBlock Text="{Binding Mark}" Width="18" FontFamily="{StaticResource CodeFont}" FontSize="13" VerticalAlignment="Top" />
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" FontSize="13">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRemoved}" Value="True">
+                                        <Setter Property="TextDecorations" Value="Strikethrough" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="VersionTemplate" DataType="{x:Type core:VersionRow}">
+            <StackPanel Margin="0,3">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding By}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding By}"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type core:HistoryModel}">
+            <Border Style="{StaticResource Dialog}" MaxWidth="760" MaxHeight="560">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PaneBrush}" CornerRadius="0,0,7,7"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,16"
+                            KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
+                        <DockPanel LastChildFill="False">
+                            <CheckBox DockPanel.Dock="Left" Content="Show what changed" VerticalAlignment="Center"
+                                      IsChecked="{Binding ChangesOnly}" IsEnabled="{Binding CanCompare}" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource StandardButton}" Content="Close" MinWidth="96"
+                                    Click="CancelDialog_Click" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" Margin="24,20,24,12"
+                               AutomationProperties.HeadingLevel="Level1" />
+                    <Grid KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Local">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ListBox Style="{StaticResource PlainList}" Padding="12,0,8,12" ItemsSource="{Binding Versions}"
+                                 SelectedItem="{Binding Selected, Mode=TwoWay}" ItemTemplate="{StaticResource VersionTemplate}"
+                                 AutomationProperties.Name="Versions" />
+                        <Border Grid.Column="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,1,0,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding Problem}" Style="{StaticResource FieldError}" Margin="14,10"
+                                           Visibility="{Binding HasProblem, Converter={StaticResource Show}}" />
+                                <!-- Only the lines on screen are drawn: there can be thousands. -->
+                                <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource DiffTemplate}"
+                                              VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True"
+                                              AutomationProperties.Name="The notes in this version">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" Padding="0,10"
+                                                          PanningMode="VerticalOnly">
+                                                <ItemsPresenter />
+                                            </ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                </ItemsControl>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
         <DataTemplate DataType="{x:Type core:CopyDialog}">
             <Border Style="{StaticResource Dialog}">
                 <DockPanel>
@@ -387,6 +558,21 @@
                             <TextBlock Text="Settings" Margin="13,0,0,0"
                                        Visibility="{Binding NavCompact, Converter={StaticResource Hide}}" />
                         </StackPanel>
+                    </Button>
+                    <!-- Only while changes aren't online, or need the user -->
+                    <Button DockPanel.Dock="Bottom" Style="{StaticResource BaseButton}" Height="NaN" MinHeight="36" Margin="0,8,0,0" Padding="12,6"
+                            HorizontalContentAlignment="Left" Click="Sync_Click"
+                            AutomationProperties.Name="{Binding Sync.Line}" ToolTip="{Binding Sync.Line}"
+                            Visibility="{Binding Sync.HasLine, Converter={StaticResource Show}}">
+                        <DockPanel>
+                            <local:Glyph DockPanel.Dock="Left" DataContext="{Binding Sync}" d:DataContext="{d:DesignInstance core:SyncModel}"
+                                         Kind="{Binding LineIcon}" Style="{StaticResource ToneGlyph}" VerticalAlignment="Top" />
+                            <Border Margin="13,0,0,0" Visibility="{Binding NavCompact, Converter={StaticResource Hide}}">
+                                <TextBlock DataContext="{Binding Sync}" d:DataContext="{d:DesignInstance core:SyncModel}"
+                                           Text="{Binding Line}" TextWrapping="Wrap" Style="{StaticResource ToneText}"
+                                           AutomationProperties.LiveSetting="Polite" local:Ui.Announce="{Binding Line}" />
+                            </Border>
+                        </DockPanel>
                     </Button>
                     <ListBox x:Name="NavList" Style="{StaticResource PlainList}"
                              ItemsSource="{Binding Nav}" SelectedItem="{Binding CurrentNav, Mode=TwoWay}"
@@ -548,7 +734,7 @@
                                          ItemContainerStyle="{StaticResource EntryRow}" SelectionChanged="Rows_SelectionChanged"
                                          AutomationProperties.Name="To-dos"
                                          MouseLeftButtonUp="Rows_MouseLeftButtonUp" KeyDown="Rows_KeyDown"
-                                         ContextMenuOpening="Rows_ContextMenuOpening">
+                                         ContextMenuOpening="Rows_ContextMenuOpening" ScrollViewer.ScrollChanged="Rows_ScrollChanged">
                                     <ListBox.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Copy prompt" InputGestureText="Ctrl+Shift+C" Click="CopyPrompt_Click" />
@@ -580,6 +766,18 @@
                                     <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"
                                                AutomationProperties.HeadingLevel="Level2" />
                                     <TextBlock Text="{Binding Meta}" Style="{StaticResource Secondary}" Margin="0,4,0,0" />
+                                    <!-- Looked up most: the ID to copy, priority, tags and the last change -->
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock Text="{Binding Id}" FontFamily="{StaticResource CodeFont}" FontSize="13" Margin="0,6,0,0"
+                                                   VerticalAlignment="Top" />
+                                        <Button Style="{StaticResource LinkButton}" Width="28" Height="28" Padding="0" Margin="3,0,7,0" VerticalAlignment="Top"
+                                                Click="CopyId_Click" AutomationProperties.Name="Copy ID" ToolTip="Copy ID">
+                                            <local:Glyph Kind="Copy" IconSize="14" />
+                                        </Button>
+                                        <TextBlock Text="{Binding Facts}" Style="{StaticResource Secondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Changed}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                                               Visibility="{Binding HasChanged, Converter={StaticResource Show}}" />
                                     <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="21"
                                                Visibility="{Binding HasSummary, Converter={StaticResource Show}}" />
 
@@ -613,8 +811,20 @@
                                                 Visibility="{Binding HasNotes, Converter={StaticResource Show}}">
                                             <StackPanel>
                                                 <TextBlock Text="Notes" Style="{StaticResource SectionTitle}" />
-                                                <RichTextBox Style="{StaticResource ReadOnlyText}" local:Ui.Markdown="{Binding Notes}"
-                                                             AutomationProperties.Name="Notes" />
+                                                <!-- Cut to the height of five lines when long. -->
+                                                <RichTextBox local:Ui.Markdown="{Binding Notes}" AutomationProperties.Name="Notes">
+                                                    <RichTextBox.Style>
+                                                        <Style TargetType="RichTextBox" BasedOn="{StaticResource ReadOnlyText}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding NotesCut}" Value="True">
+                                                                    <Setter Property="MaxHeight" Value="105" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </RichTextBox.Style>
+                                                </RichTextBox>
+                                                <Button Style="{StaticResource MoreButton}" Content="{Binding NotesLabel}" Click="ShowMoreNotes_Click"
+                                                        Visibility="{Binding NotesLong, Converter={StaticResource Show}}" />
                                             </StackPanel>
                                         </Border>
 
@@ -641,6 +851,8 @@
                                                 <TextBlock Text="Progress" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
                                                 <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource StepTemplate}"
                                                               Focusable="False" AutomationProperties.Name="Progress" />
+                                                <Button Style="{StaticResource MoreButton}" Content="{Binding StepsLabel}" Click="ShowMoreSteps_Click" Margin="10,2,0,0"
+                                                        Visibility="{Binding HasMoreSteps, Converter={StaticResource Show}}" />
                                             </StackPanel>
                                         </Border>
 
@@ -656,19 +868,11 @@
                                                 <RichTextBox Style="{StaticResource ReadOnlyText}" Margin="0,2,11,16" local:Ui.Markdown="{Binding ShownContext}"
                                                              Visibility="{Binding ContextOpen, Converter={StaticResource Show}}"
                                                              AutomationProperties.Name="Notes for the agent" />
+                                                <StackPanel Visibility="{Binding ContextOpen, Converter={StaticResource Show}}">
+                                                    <Button Style="{StaticResource MoreButton}" Content="{Binding EarlierLabel}" Margin="-8,-8,0,12" Click="History_Click"
+                                                            Visibility="{Binding HasEarlierVersions, Converter={StaticResource Show}}" />
+                                                </StackPanel>
                                             </StackPanel>
-                                        </Border>
-
-                                        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,6,5,6">
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Copy ID" Click="CopyId_Click" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Id}" FontFamily="{StaticResource CodeFont}" FontSize="13"
-                                                           VerticalAlignment="Center" Margin="12,0,4,0" />
-                                                <WrapPanel VerticalAlignment="Center">
-                                                    <TextBlock Margin="0,0,20,0"><Run Text="Priority" Foreground="{DynamicResource SecondaryTextBrush}" /><Run Text=" " /><Run Text="{Binding Priority, Mode=OneWay}" /></TextBlock>
-                                                    <TextBlock TextWrapping="Wrap" Visibility="{Binding HasTags, Converter={StaticResource Show}}"><Run Text="Tags" Foreground="{DynamicResource SecondaryTextBrush}" /><Run Text=" " /><Run Text="{Binding Tags, Mode=OneWay}" /></TextBlock>
-                                                </WrapPanel>
-                                            </DockPanel>
                                         </Border>
                                     </StackPanel>
                                 </StackPanel>

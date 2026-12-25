@@ -343,24 +343,20 @@ public sealed class AppState : IListWork
 
     /// <summary>`todo` tests the list first, restarts the server, and goes
     /// back if the list doesn't open.</summary>
-    public Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target) =>
-        Switch(() => Database(["config", "set", "database", Name(place)], target));
+    public Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target, bool leaveUnsent, bool upgrade) =>
+        Switch(() => Database(["config", "set", "database", Name(place), .. leaveUnsent ? ["--leave-unsent"] : Array.Empty<string>(),
+            .. upgrade ? ["--upgrade"] : Array.Empty<string>()], target));
 
     /// <summary>An empty list on this PC in place of the one before (`todo
-    /// reset`). An online list isn't deleted, only its address. Returns what
-    /// went wrong, or null.</summary>
-    public async Task<string?> StartFresh()
+    /// reset`). An online list isn't deleted, only its address. It refuses
+    /// while changes made here aren't online (IsUnsent), unless told to
+    /// discard them.</summary>
+    public async Task<DatabaseAnswer> StartFresh(bool discardUnsent = false)
     {
-        var a = await Switch(async () =>
-        {
-            await databaseTurn.WaitAsync();
-            try { await TodoCli.Run("reset", "--yes"); return new DatabaseAnswer(true); }
-            catch (Exception e) { return DatabaseAnswer.Failed(e.Message); }
-            finally { databaseTurn.Release(); }
-        });
+        var a = await Switch(() => Database(["reset", "--yes", .. discardUnsent ? ["--discard-unsent"] : Array.Empty<string>()], null));
         // The same address, but another list.
         if (a.Ok) ListCopied?.Invoke();
-        return a.Ok ? null : a.Message;
+        return a;
     }
 
     public async Task<DatabaseAnswer> CopyFrom(ListPlace place, DatabaseTarget? target, bool dryRun)
@@ -405,6 +401,16 @@ public sealed class AppState : IListWork
         if (LastError == null) Note("Installed: run todo in any new terminal.");
     }
 
+    /// <summary>Sends what isn't online yet. Says what is left and would be
+    /// lost with the data on this PC, or null.</summary>
+    public async Task<string?> UnsentWarning()
+    {
+        SetBusy(true);
+        // `todo uninstall` checks again, and says so if this didn't work.
+        try { return (await Database(["sync"], null)) is { Ok: true, Message.Length: > 0 } a ? a.Message : null; }
+        finally { SetBusy(false); }
+    }
+
     /// <summary>
     /// Settings → Uninstall. `todo uninstall` stops the server and its
     /// database, removes the scheduled task, agent entries and the todo
@@ -412,13 +418,14 @@ public sealed class AppState : IListWork
     /// app removes itself (Velopack) and quits. Returns the problems that
     /// kept it from finishing; the app stays when there are any.
     /// </summary>
-    public async Task<List<string>> Uninstall(bool deleteData)
+    public async Task<List<string>> Uninstall(bool deleteData, bool discardUnsent = false)
     {
         timer.Stop();
         SetBusy(true);
         var problems = new List<string>();
         var args = new List<string> { "uninstall" };
         if (deleteData) args.AddRange(["--delete-data", "--yes"]);
+        if (discardUnsent) args.Add("--discard-unsent");
         try
         {
             await TodoCli.Run(args);

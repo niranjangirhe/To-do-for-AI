@@ -73,6 +73,13 @@ struct MainView: View {
 
     /// Where the sidebar has it, for the screens without one.
     private var settings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SyncLine().fixedSize()
+            settingsButton
+        }
+    }
+
+    private var settingsButton: some View {
         Button { Windows.shared.showSettings() } label: {
             Label("Settings", systemImage: "gearshape")
                 .foregroundStyle(Theme.secondary)
@@ -97,7 +104,10 @@ struct MainView: View {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 190, ideal: 224, max: 300)
         } content: {
-            ListPane()
+            Group {
+                // A search looks through everything, from here too.
+                if store.scope == .activity, !store.isSearching { ActivityPane() } else { ListPane() }
+            }
                 .navigationSplitViewColumnWidth(min: 280, ideal: 366, max: 520)
         } detail: {
             Group {

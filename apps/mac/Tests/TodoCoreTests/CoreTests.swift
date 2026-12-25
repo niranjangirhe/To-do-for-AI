@@ -145,18 +145,23 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         {"id":"td_1","kind":"todo","title":"T","status":"in_progress","priority":"normal",
          "created_by":{"type":"agent","name":"claude-code"},"updated_by":{"type":"human","name":"n"},
          "created_at":"2026-12-24T10:00:00Z","updated_at":"2026-12-24T10:00:01.5Z","context_version":0,
-         "links":[{"relation":"parent","id":"td_2","title":"Shop","kind":"todo","status":"open"},
+         "links":[{"relation":"parent","id":"td_2","title":"Shop","kind":"todo","status":"open",
+                   "created_by":{"type":"agent","name":"codex"},"created_at":"2026-12-24T10:00:00Z"},
                   {"relation":"after","id":"td_3","title":"API","kind":"todo","status":"in_progress","open_questions":1}],
          "questions":[
            {"id":"q_1","item_id":"td_1","question":"Which?","status":"open","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z"},
            {"id":"q_2","item_id":"td_1","question":"When?","status":"answered","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z",
-            "answer":"Now","answered_by":{"type":"agent","name":"codex"},"answered_at":"2026-12-24T10:00:02Z","on_behalf":true}]}
+            "answer":"Now","answered_by":{"type":"agent","name":"codex"},"answered_at":"2026-12-24T10:00:02Z","on_behalf":true},
+           {"id":"q_3","item_id":"td_1","question":"Old?","status":"closed","asked_by":{"type":"agent","name":"codex"},"asked_at":"2026-12-24T10:00:00Z",
+            "closed_at":"2026-12-24T10:00:03Z"}]}
         """#
         let i = try TodoJSON.decoder.decode(Item.self, from: Data(json.utf8))
-        #expect(i.links == [LinkedItem(relation: "parent", id: "td_2", title: "Shop"),
+        let codex = Author(type: "agent", name: "codex"), ten = TodoJSON.parseDate("2026-12-24T10:00:00Z")
+        #expect(i.updatedBy?.name == "n" && i.questions?.last?.closedAt == ten?.addingTimeInterval(3))
+        #expect(i.links == [LinkedItem(relation: "parent", id: "td_2", title: "Shop", createdBy: codex, createdAt: ten),
                             LinkedItem(relation: "after", id: "td_3", title: "API", status: "in_progress", openQuestions: 1)])
         #expect(i.links?.map(\.group) == [.ready, .needs])
-        #expect(i.questions?.count == 2 && i.openQuestions.map(\.id) == ["q_1"])
+        #expect(i.questions?.count == 3 && i.openQuestions.map(\.id) == ["q_1"])
         #expect(i.questions?[1].onBehalf == true && i.questions?[1].answer == "Now")
         let row = try TodoJSON.decoder.decode(ItemSummary.self, from: Data(
             #"{"id":"td_1","kind":"todo","title":"T","status":"open","priority":"normal","updated_at":"2026-12-24T10:00:00Z","open_questions":2}"#.utf8))
@@ -172,6 +177,8 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         #expect(Wording.progress(entry("created"), kind: "handoff").text == "Created this handoff")
         #expect(Wording.progress(entry("pulled", "was already in_progress")) == ("Started", nil))
         #expect(Wording.progress(entry("picked up")).text == "Picked up")
+        #expect(Wording.progress(entry("synced")).text == "Synced")
+        #expect(entry("synced").isAutomatic)
         #expect(Wording.progress(entry("done", Wording.doneNote)) == ("Marked as done", nil))
         #expect(Wording.progress(entry("done", "Commit abc.")) == ("Marked as done", "Commit abc."))
         #expect(Wording.progress(entry("answer", "Yes")) == ("Answered", "Yes"))
@@ -215,6 +222,60 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         #expect(try ago("2026-12-22T14:00:20Z") == "Just now")
         let morning = try #require(TodoJSON.parseDate("2026-12-22T10:58:00Z"))
         #expect(Wording.timeline(morning, now: now, calendar: c).contains("10:58"))
+    }
+}
+
+/// The Progress section. The same cases as in the Windows app's LogicTests.
+@Suite struct Timeline {
+    private func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+    private func step(_ s: Double, _ name: String) -> ProgressEntry { ProgressEntry(at: at(s), author: claude, step: name) }
+
+    @Test func changesToTheNotesAreSortedIn() {
+        var i = item("open", [step(0, "created"), step(10, "pulled"), step(20, "Built"), step(20, "Built"), step(30, "done")])
+        i.contextVersions = [.init(version: 1, author: claude, createdAt: t0), .init(version: 2, author: me, createdAt: at(15)),
+                             .init(version: 3, author: claude, createdAt: at(30))]
+        #expect(i.timeline.map { Wording.progress($0).text }
+            == ["Marked as done", "Changed the notes for the agent", "Built", "Built", "Changed the notes for the agent", "Started", "Created this to-do"])
+        #expect(Set(i.timeline.map(\.id)).count == 7)
+        // An entry keeps its id when newer ones come, also a repeated one.
+        let before = i.timeline.map(\.id)
+        i.progress?.append(step(40, "Built"))
+        #expect(Array(i.timeline.map(\.id).dropFirst()) == before)
+    }
+
+    @Test func firstNotesWrittenLaterAreAChange() {
+        var i = item("open", [step(0, "created")])
+        #expect(i.timeline.count == 1)
+        i.contextVersions = [.init(version: 1, author: claude, createdAt: t0)]
+        #expect(i.timeline.count == 1)
+        i.contextVersions = [.init(version: 1, author: claude, createdAt: at(5))]
+        #expect(i.timeline.map(\.isContext) == [true, false])
+    }
+
+    @Test func words() {
+        #expect(Wording.chat(claude) == nil)
+        #expect(Wording.chat(Author(type: "agent", name: "codex", sessionName: " Fix sync ")) == "Chat: Fix sync")
+        #expect(Wording.facts(priority: "high", tags: []) == "High priority")
+        #expect(Wording.facts(priority: "normal", tags: ["a", "b"]) == "Normal priority · Tags: a, b")
+        #expect(!Wording.isLong(String(repeating: "x", count: 400)) && Wording.isLong(String(repeating: "x", count: 401)))
+        #expect(!Wording.isLong(String(repeating: "x\r\n", count: 6)) && Wording.isLong(String(repeating: "x\r\n", count: 7)))
+        #expect([Wording.more(false), Wording.more(true)] == ["Show more", "Show less"])
+        func a(_ type: String, _ step: String?) -> Activity {
+            Activity(at: t0, author: claude, itemId: "td_1", itemTitle: "T", itemKind: "handoff", type: type, step: step)
+        }
+        #expect(Wording.activity(a("context", nil), me: "") == "Changed the notes for the agent by Claude Code")
+        #expect(Wording.activity(a("progress", "created"), me: "") == "Created this handoff by Claude Code")
+    }
+
+    @Test func activityKeepsOlderPages() {
+        func a(_ range: Range<Int>) -> [Activity] {
+            range.reversed().map { Activity(at: at(Double($0)), author: claude, itemId: "td_1", itemTitle: "T", itemKind: "todo", type: "progress", step: "\($0)") }
+        }
+        #expect(Activity.merge(newest: a(150..<250), into: a(0..<248)) == a(0..<250))
+        // More than a page is new: what lies between isn't known.
+        #expect(Activity.merge(newest: a(150..<250), into: a(0..<120)) == a(150..<250))
+        // Less than a page is everything there is.
+        #expect(Activity.merge(newest: a(0..<5), into: a(0..<9)) == a(0..<5))
     }
 }
 
@@ -510,5 +571,33 @@ struct Server {
         #expect(!OpenAtLogin.isLogin(event: oapp, propertyData: nil))
         #expect(!OpenAtLogin.isLogin(event: OpenAtLogin.fourCharCode("rapp"), propertyData: lgit))
         #expect(!OpenAtLogin.isLogin(event: nil, propertyData: nil))
+    }
+}
+
+@Suite struct Sync {
+    private func state(_ json: String) throws -> SyncState { try TodoJSON.decoder.decode(SyncState.self, from: Data(json.utf8)) }
+
+    @Test func words() throws {
+        let off = try state(#"{"on":false,"state":"synced","waiting":0,"needs_you":[]}"#)
+        #expect(off.shortLine == nil)
+        let now = Date.now
+        let fine = try state(#"{"on":true,"state":"synced","waiting":0,"synced_at":"\#(now.formatted(.iso8601))","needs_you":[]}"#)
+        #expect(fine.shortLine == nil && fine.heading(now: now) == "Synced just now" && !fine.isTrouble && fine.canDownload)
+        let offline = try state(#"{"on":true,"state":"offline","waiting":3,"line":"Offline. 3 changes will sync later.","problem":"No answer","needs_you":[]}"#)
+        #expect(offline.shortLine == "Offline. 3 changes will sync later." && offline.heading() == offline.line && !offline.isTrouble && !offline.canDownload)
+        let old = try state(#"{"on":true,"state":"update","waiting":0,"line":"Update To-do for AI to sync.","needs_you":[]}"#)
+        #expect(old.isTrouble && !old.canDownload)
+    }
+
+    @Test func whatNeedsYou() throws {
+        let s = try state(#"""
+        {"on":true,"state":"synced","waiting":0,"needs_you":[{"id":"td_1","reason":"deleted","item_id":"td_1","title":"Book","message":"It was deleted.",
+         "changes":[{"what":"Changed the title","text":"Book","author":{"type":"human","name":"sam"},"at":"2026-12-25T10:00:00.123456Z"},
+                    {"what":"Started it","author":{"type":"agent","name":"codex"},"at":"2026-12-25T10:01:00Z"}],
+         "can_restore":true,"can_try_again":false}]}
+        """#)
+        #expect(s.shortLine == "1 change needs you" && s.isTrouble)
+        #expect(s.needsYou[0].allText == "Book" && s.needsYou[0].canRestore && s.needsYou[0].changes.count == 2)
+        #expect(SyncState.needsYouLine(2) == "2 changes need you")
     }
 }

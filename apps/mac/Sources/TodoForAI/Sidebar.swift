@@ -20,6 +20,10 @@ struct Sidebar: View {
                     .badge(count)
                     .tag(ListScope.group(g))
                 }
+                Label { Text(ListScope.activity.title) } icon: {
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.secondary)
+                }
+                .tag(ListScope.activity)
             }
             Section {
                 ForEach(store.projects) { p in
@@ -52,6 +56,7 @@ struct Sidebar: View {
             }
             .buttonStyle(.plain)
             .help("Settings (⌘,)")
+            SyncLine()
             agents
         }
     }

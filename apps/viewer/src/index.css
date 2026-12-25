@@ -384,6 +384,39 @@ kbd {
 .banner .icon {
   color: var(--needs);
 }
+/* Nothing is wrong: changes are saved here and wait for a connection. */
+.banner.calm {
+  background: var(--card);
+  border-color: var(--line);
+}
+.banner.calm .icon {
+  color: var(--ink-2);
+}
+.menu-sync::before {
+  content: '· ';
+}
+.sync-change {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.sync-change ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.sync-change time {
+  color: var(--ink-2);
+}
+.sync-change blockquote {
+  margin: 4px 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  max-height: 9em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .banner p {
   max-width: 820px;
   font-size: 15px;

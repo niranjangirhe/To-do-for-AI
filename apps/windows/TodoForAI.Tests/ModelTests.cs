@@ -27,7 +27,7 @@ static class ModelTests
         var shell = new FakeShell();
         var m = new MainModel(store, shell);
         Same(m.Screen, Screen.Loading);
-        Same(m.Nav.Count, 5);
+        Same(string.Join(",", m.Nav), "Overview,Needs you,Running,Ready to start,Done,Activity");
         store.ConnectTo(new Endpoint("http://127.0.0.1:9", "x"));
         await Until(() => store.State == StoreState.Unreachable);
         Same(m.Screen, Screen.Loading); // `todo status` hasn't answered yet

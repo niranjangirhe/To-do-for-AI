@@ -31,6 +31,129 @@ static class LogicTests
         SetupAgents();
         Layouts();
         SignIn();
+        Timeline();
+        Activity();
+        Diffs();
+    }
+
+    /// <summary>The Progress section. The same cases as in the Mac app's
+    /// CoreTests.</summary>
+    static void Timeline()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset At(double s) => t0.AddSeconds(s);
+        ProgressEntry P(double s, string step, string? note = null, Author? by = null) => new(At(s), by ?? Claude, step, note);
+        var item = I("open", P(0, "created"), P(10, "pulled"), P(20, "Built"), P(20, "Built"), P(30, "done")) with
+        {
+            CreatedAt = t0,
+            UpdatedAt = At(30),
+            UpdatedBy = Codex,
+            ContextVersion = 3,
+            Tags = ["a", "b"],
+            ContextVersions = [new(1, Claude, t0), new(2, Person, At(15)), new(3, Claude, At(30))],
+        };
+        var d = new DetailModel("td_1");
+        d.Show(item, "open", "sam", At(60 * 60 * 24 * 2));
+        Same(string.Join("|", d.Steps.Select(s => s.What)),
+            "Marked as done|Changed the notes for the agent|Built|Built|Changed the notes for the agent|Started|Created this to-do");
+        Same(d.Steps[4].By, "by you");
+        Same(d.Steps[0].When, "2 days ago");
+        Same(d.Facts, "Normal priority · Tags: a, b");
+        Same(d.Changed, "Last changed by Codex, 2 days ago");
+        Same(d.EarlierLabel, "Earlier versions (2)");
+        Check(d.HasEarlierVersions && !d.HasMoreSteps);
+
+        // Notes that came with the to-do aren't a change; first ones written later are.
+        d.Show(item with { ContextVersion = 1, ContextVersions = [new(1, Claude, t0)] }, "open", "sam", t0);
+        Check(d.Steps.Count == 5 && !d.HasEarlierVersions);
+        d.Show(item with { ContextVersion = 1, ContextVersions = [new(1, Claude, At(5))] }, "open", "sam", t0);
+        Same(d.Steps[4].What, "Changed the notes for the agent");
+
+        // Ten are shown, with no button; with eleven there is one.
+        var many = Enumerable.Range(0, 10).Select(n => P(n, "Step " + n)).ToArray();
+        d = new DetailModel("td_1");
+        d.Show(I("open", many), "open", "sam", t0);
+        Check(d.Steps.Count == 10 && !d.HasMoreSteps);
+        many = [.. many, P(10, "Step 10", new string('x', 401), Claude with { SessionName = " Fix sync " })];
+        d.Show(I("open", many), "open", "sam", t0);
+        Check(d.Steps.Count == 10 && d.HasMoreSteps && d.Steps[0].What == "Step 10" && d.StepsLabel == "Show more");
+        d.StepsExpanded = true;
+        Check(d.Steps.Count == 11 && d.StepsLabel == "Show less");
+        // What was opened stays open when something new comes.
+        var row = d.Steps[0];
+        Same(row.Chat, "Chat: Fix sync");
+        Check(row is { IsLong: true, NoteCut: true, MoreLabel: "Show more" });
+        row.Expanded = true;
+        Check(row is { IsLong: true, NoteCut: false, MoreLabel: "Show less" });
+        d.Show(I("open", [.. many, P(11, "Step 11")]), "open", "sam", t0);
+        Check(d.Steps.Count == 12 && d.Steps[1] == row && row is { Expanded: true, IsNewest: false } && d.Steps[0].IsNewest);
+
+        Check(!Wording.IsLong(new string('x', 400)) && Wording.IsLong(new string('x', 401)));
+        Check(!Wording.IsLong(string.Concat(Enumerable.Repeat("x\r\n", 6))) && Wording.IsLong(string.Concat(Enumerable.Repeat("x\r\n", 7))));
+        Check(!Wording.IsLong(string.Concat(Enumerable.Repeat("😀", 400))), what: "an emoji counts once");
+        Same(Wording.StepText(P(0, "created"), "handoff"), "Created this handoff");
+
+        // Links say who added them; a sibling has nobody.
+        d.Show(item with { Links = [new("after", "td_2", "API", "todo", "open", 0, Codex, t0), new("sibling", "td_3", "Pages", "todo", "open")] }, "open", "sam", t0);
+        Same(string.Join("|", d.Links.Select(l => l.Added)), "Added by Codex, Just now|");
+
+        // The user's notes and an answer.
+        d.Show(item with { Notes = new string('n', 401), Questions = [new("q_1", "td_1", "Short?", "answered", Claude, t0, new string('a', 401), Person, t0)] }, "open", "sam", t0);
+        Check(d is { NotesLong: true, NotesCut: true });
+        d.NotesExpanded = true;
+        Check(!d.NotesCut && d.NotesLabel == "Show less");
+        Check(d.Asked.Single() is { IsLong: true, QuestionCut: false, AnswerCut: true });
+    }
+
+    static void Activity()
+    {
+        List<ActivityEntry> A(int from, int to) => Enumerable.Range(from, to - from).Reverse()
+            .Select(n => new ActivityEntry(DateTimeOffset.UnixEpoch.AddSeconds(n), Claude, "td_1", "T", "todo", "progress", n.ToString())).ToList();
+        Check(ActivityEntry.Merge(A(150, 250), A(0, 248)).SequenceEqual(A(0, 250)));
+        // More than a page is new: what lies between isn't known.
+        Check(ActivityEntry.Merge(A(150, 250), A(0, 120)).SequenceEqual(A(150, 250)));
+        // Less than a page is everything there is.
+        Check(ActivityEntry.Merge(A(0, 5), A(0, 9)).SequenceEqual(A(0, 5)));
+        Same(Wording.ActivityText(new(DateTimeOffset.UnixEpoch, Claude, "td_1", "T", "todo", "context", Version: 2)), "Changed the notes for the agent");
+        Same(Wording.ActivityText(new(DateTimeOffset.UnixEpoch, Claude, "td_1", "T", "handoff", "progress", "created")), "Created this handoff");
+    }
+
+    static void Diffs()
+    {
+        static string D(string a, string b) => string.Join("|", DiffLine.Between(a, b).Select(l => l.Mark + l.Text));
+        Same(D("", ""), "");
+        Same(D("", "a\nb"), "+a|+b");
+        Same(D("a\nb", ""), "−a|−b");
+        Same(D("a\nb\nc", "a\nb\nc"), "a|b|c");
+        Same(D("a\nb\nc", "a\nx\nc\nd"), "a|−b|+x|c|+d");
+        Same(D("a\r\nb", "a\nb"), "a|b");
+        // Any two texts: both come back out of it, and nothing shorter exists
+        // than what a slow, simple way finds.
+        var random = new Random(7);
+        for (var i = 0; i < 400; i++)
+        {
+            string Any() => string.Join("\n", Enumerable.Range(0, random.Next(1, 12)).Select(_ => "abcd"[random.Next(4)]));
+            string a = Any(), b = Any();
+            var lines = DiffLine.Between(a, b);
+            Same(string.Join("\n", lines.Where(l => !l.IsAdded).Select(l => l.Text)), a);
+            Same(string.Join("\n", lines.Where(l => !l.IsRemoved).Select(l => l.Text)), b);
+            Same(lines.Count(l => l.Change == LineChange.Same), Common(a.Split('\n'), b.Split('\n')));
+        }
+        // Two long texts with nothing in common don't take forever.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var long1 = string.Join("\n", Enumerable.Range(0, 20000));
+        var long2 = string.Join("\n", Enumerable.Range(20000, 20000));
+        Same(DiffLine.Between(long1, long2).Count, 40000);
+        Check(clock.ElapsedMilliseconds < 3000, clock.ElapsedMilliseconds + " ms");
+
+        static int Common(string[] a, string[] b)
+        {
+            var best = new int[a.Length + 1, b.Length + 1];
+            for (var i = 1; i <= a.Length; i++)
+                for (var j = 1; j <= b.Length; j++)
+                    best[i, j] = a[i - 1] == b[j - 1] ? best[i - 1, j - 1] + 1 : Math.Max(best[i - 1, j], best[i, j - 1]);
+            return best[a.Length, b.Length];
+        }
     }
 
     /// <summary>Opening at sign-in: added once, then the user's choice.</summary>
@@ -79,6 +202,9 @@ static class LogicTests
             "Dark? No You answered, Just now True|Old?  Closed without an answer False");
         Same(d.AskedTitle, "Earlier questions");
         Same(string.Join("|", d.Links), "Parent: Shop, Done|Comes after: API, Running|Related: Docs, Needs you");
+        d.Show(item with { Questions = [Q("q_4", "Old?", "closed") with { ClosedAt = t.AddMinutes(-5) }] }, "in_progress", "sam", t);
+        Same(d.Asked.Single().By, "Closed without an answer, 5 min ago");
+        d.Show(item, "in_progress", "sam", t);
         // What is being typed for one question stays while another is answered.
         var second = d.Asking[1];
         second.Reply = "EUR";
@@ -242,7 +368,7 @@ static class LogicTests
         Same(Wording.StatusName("cancelled"), "Cancelled");
         Same(Wording.Prompt("td_abc"), "Start the to-do td_abc");
         Same(Wording.AgentName("claude-code"), "Claude Code");
-        Same(Wording.AgentName("my_bot-two"), "My bot two");
+        Same(Wording.AgentName("my_bot-two"), "my_bot-two"); // as on the Mac
         Same(Wording.ForName("codex", "sam"), "Codex");
         Same(Wording.ForName("Sam", "sam"), "Me");
         Same(Wording.ForName("Priya", "sam"), "Priya");
@@ -252,7 +378,7 @@ static class LogicTests
         Same(FormModel.Sentence("at most 20 tags"), "At most 20 tags.");
         foreach (var (step, note, want) in new[]
         {
-            ("created", "", "Created this to-do"), ("pulled", "", "Started"), ("picked up", "", "Picked up"),
+            ("created", "", "Created this to-do"), ("pulled", "", "Started"), ("picked up", "", "Picked up"), ("synced", "", "Synced"),
             ("done", "x", "Marked as done"), ("answer", "Yes", "Answered"), ("status", "in_progress → blocked", "Asked for you"),
             ("status", "done → open", "Moved to ready to start"), ("converted", "todo → handoff", "Turned into a handoff"),
             ("converted", "handoff → todo", "Turned into a to-do"), ("Tests pass", "", "Tests pass"),

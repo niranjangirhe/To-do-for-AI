@@ -15,28 +15,42 @@ import (
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
 const resetUsage = `Usage:
-  todo reset [--yes]   start over with an empty list on this computer
+  todo reset [--yes] [--discard-unsent] [--json]   start over with an empty list on this computer
 
-Deletes the list on this computer and forgets the online database's address.
+Deletes the list on this computer with all backups, and forgets the online
+database's address.
 A list in an online database isn't touched: it stays there, and can be used
 again with its address. Agents stay set up.
+Refuses if changes made on this computer aren't in the online list yet and
+can't be sent now; --discard-unsent deletes them.
 `
 
 func resetCmd(ctx context.Context, home string, args []string) error {
 	flags := flag.NewFlagSet("reset", flag.ExitOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, resetUsage) }
 	yes := flags.Bool("yes", false, "don't ask to confirm")
+	discard := flags.Bool("discard-unsent", false, "also delete changes that aren't online yet")
+	asJSON := flags.Bool("json", false, "print JSON")
 	flags.Parse(args)
 
 	cfg, err := config.Load(home)
 	if err != nil {
 		return err
 	}
+	if !*discard {
+		if err := refuseToLose(ctx, home, cfg); err != nil {
+			if !*asJSON {
+				err = fmt.Errorf("%w To delete them, add --discard-unsent", err)
+			}
+			return fail(*asJSON, err, "")
+		}
+	}
 	if !*yes {
-		fmt.Printf("This deletes the list in %s. It can't be undone.\n%sType \"delete\" to confirm: ", localpg.Dir(home), onlineStays(cfg))
+		fmt.Printf("This deletes the list in %s and all backups. It can't be undone.\n%sType \"delete\" to confirm: ", localpg.Dir(home), onlineStays(cfg))
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if strings.TrimSpace(line) != "delete" {
 			return errors.New("cancelled; nothing was changed")
@@ -44,7 +58,12 @@ func resetCmd(ctx context.Context, home string, args []string) error {
 	}
 	stays := onlineStays(cfg)
 	if err := startFresh(ctx, home, cfg); err != nil {
-		return err
+		return fail(*asJSON, err, "")
+	}
+	if *asJSON {
+		return printJSON(struct {
+			OK bool `json:"ok"`
+		}{true})
 	}
 	fmt.Println("✓  started an empty list on this computer")
 	fmt.Print(stays)
@@ -95,6 +114,9 @@ func startFresh(ctx context.Context, home string, cfg *config.Config) error {
 	}
 	if err := os.RemoveAll(old); err != nil {
 		return fmt.Errorf("the new list is ready, but the old one couldn't be deleted from %s: %w", old, err)
+	}
+	if err := os.RemoveAll(store.BackupDir(home)); err != nil {
+		return fmt.Errorf("the new list is ready, but the backups of the old one couldn't be deleted: %w", err)
 	}
 	return nil
 }

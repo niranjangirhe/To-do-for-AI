@@ -18,6 +18,7 @@ import { Inline, Loading, Menu, Notice, type MenuEntry } from './bits'
 import { ago, fullTime } from './format'
 import { Icon } from './icons'
 import { useClock, useLive, useQuery } from './live'
+import { SyncWords } from './Sync'
 import { setTheme, themes, useTheme } from './theme'
 import { focusWhenOpen } from './focus'
 import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views, type Filters } from './urls'
@@ -136,6 +137,7 @@ function ListHead() {
     <>
       <span className={live ? 'dot dot-live' : 'dot'} />
       {problem ? 'Not connected' : live ? 'Connected' : 'Connecting'}
+      <SyncWords />
       <span className="menu-user clip">{me}</span>
     </>
   )

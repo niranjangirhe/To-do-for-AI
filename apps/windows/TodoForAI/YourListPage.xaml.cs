@@ -93,6 +93,15 @@ public partial class YourListPage : UserControl
     void Use_Click(object sender, RoutedEventArgs e) => Begin(sender, isSetup ? model.AskIfNeeded : model.Ask);
     void Copy_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Copy.Press);
 
+    void SyncNow_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Sync.SyncNow);
+    void Download_Click(object sender, RoutedEventArgs e) => Begin(sender, model.Sync.DownloadAgain);
+    static SyncChangeModel? ChangeOf(object sender) => ((FrameworkElement)sender).DataContext as SyncChangeModel;
+    void AskDiscard_Click(object sender, RoutedEventArgs e) => ChangeOf(sender)?.AskDiscard();
+    void KeepChange_Click(object sender, RoutedEventArgs e) => ChangeOf(sender)?.Keep();
+    void Discard_Click(object sender, RoutedEventArgs e) { if (ChangeOf(sender) is { } c) Begin(sender, c.Discard); }
+    void TryChange_Click(object sender, RoutedEventArgs e) { if (ChangeOf(sender) is { } c) Begin(sender, c.TryAgain); }
+    void Restore_Click(object sender, RoutedEventArgs e) { if (ChangeOf(sender) is { } c) Begin(sender, c.Restore); }
+
     void Begin(object button, Func<Task> work)
     {
         pressed = (UIElement)button;

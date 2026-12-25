@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
 )
@@ -83,7 +86,7 @@ func TestCheck(t *testing.T) {
 		VALUES ('td_1', 'todo', 't', 'open', '{}', '{}', now(), now())`); err != nil {
 		t.Fatal(err)
 	}
-	if r, err = Check(ctx, address); err != nil || !r.HasList || r.Items != 1 {
+	if r, err = Check(ctx, address); err != nil || !r.HasList || r.Items != 1 || r.Upgrade {
 		t.Fatalf("with a list: %+v, %v", r, err)
 	}
 
@@ -115,6 +118,12 @@ func TestCheck(t *testing.T) {
 		}
 	}
 
+	if _, err := db.pool.ExecContext(ctx, "UPDATE todo_for_ai.schema_version SET version = version - 1"); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Check(ctx, address); err != nil || !r.Upgrade {
+		t.Errorf("older list: %+v, %v", r, err)
+	}
 	if _, err := db.pool.ExecContext(ctx, "UPDATE todo_for_ai.schema_version SET version = 9999"); err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +139,19 @@ func TestSupabaseDirectAddress(t *testing.T) {
 	}
 	p := Explain(context.DeadlineExceeded, "postgres://u:p@db.abc.supabase.co/postgres")
 	if p.Code != "no_answer" || !strings.Contains(p.Message, "Session pooler") {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestFull(t *testing.T) {
+	full := fmt.Errorf("save: %w", &pgconn.PgError{Code: "53100", Message: "could not extend file because project size limit (512 MB) has been exceeded"})
+	if !IsFull(full) || IsUnavailable(full) || IsFull(nil) {
+		t.Error("not recognised")
+	}
+	if p := Explain(full, "postgres://u:p@ep-x.eu.aws.neon.tech/db"); p.Code != "full" || !strings.Contains(p.Message, "Your Neon database is full") {
+		t.Errorf("%+v", p)
+	}
+	if p := Explain(full, "postgres://u:p@localhost/db"); p.Code != "full" || !strings.Contains(p.Message, "disk") {
 		t.Errorf("%+v", p)
 	}
 }

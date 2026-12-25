@@ -50,7 +50,9 @@ final class Windows: NSObject, NSWindowDelegate {
     func showActivity() {
         show(.activity, title: "Activity", size: NSSize(width: 480, height: 560), minSize: NSSize(width: 380, height: 300),
              style: [.titled, .closable, .miniaturizable, .resizable]) {
-            ActivityView().tint(Theme.accent)
+            ActivityView { Windows.shared.showList(selecting: $0.itemId) }
+                .frame(minWidth: 380, minHeight: 300)
+                .tint(Theme.accent)
         }
     }
 

@@ -3,8 +3,10 @@ package core
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // CreateInput is everything needed to create an item.
@@ -27,6 +29,8 @@ type CreateInput struct {
 type CreateResult struct {
 	Item    *Item         `json:"item"`
 	Similar []ItemSummary `json:"similar,omitempty"`
+	// NotOnline: a handoff that is only on this computer so far.
+	NotOnline bool `json:"not_online,omitempty"`
 }
 
 // Create adds a new item. The first progress entry ("created") is added
@@ -75,18 +79,21 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 	}
 
 	var id, projectID string
-	err = s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	from, op, err := s.change(ctx, "create", "", in.Author, in, func(tx querier, op *Op) ([]Event, error) {
 		var touched []string
 		err := func() error {
-			projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo)
+			projectID, err = s.resolveProject(ctx, tx, in.ProjectID, in.Repo, op)
 			if err != nil {
 				return err
 			}
-			id, err = uniqueItemID(ctx, tx)
-			if err != nil {
+			var already bool
+			id, already, err = op.newID(ctx, tx, "td", `SELECT count(*) FROM todo_for_ai.items WHERE id = ?`,
+				`SELECT count(*) FROM todo_for_ai.items WHERE id = ? AND created_at = ?`)
+			if err != nil || already {
 				return err
 			}
-			now := s.now()
+			op.Item = id
+			now := op.At
 			ver := 0
 			if strings.TrimSpace(in.Context) != "" {
 				ver = 1
@@ -117,7 +124,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 			if err := s.addProgressTx(ctx, tx, id, now, in.Author, "created", ""); err != nil {
 				return err
 			}
-			if touched, err = changeLinks(ctx, tx, id, in.Links, nil, in.Author, now); err != nil {
+			if touched, err = s.changeLinks(ctx, tx, id, in.Links, nil, op); err != nil {
 				return err
 			}
 			return syncSearch(ctx, tx, id)
@@ -131,30 +138,26 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*CreateResult, er
 		return nil, err
 	}
 
-	item, err := s.Get(ctx, id, GetOptions{})
+	item, err := s.getItem(ctx, from, id, GetOptions{})
 	if err != nil {
 		return nil, err
 	}
-	similar, err := s.findSimilar(ctx, in.Title+" "+in.Summary, projectID, id)
+	similar, err := s.findSimilar(ctx, from, in.Title+" "+in.Summary, projectID, id)
 	if err != nil {
 		return nil, err
 	}
-	return &CreateResult{Item: item, Similar: similar}, nil
+	res := &CreateResult{Item: item, Similar: similar}
+	if in.Kind == KindHandoff && op.inCopy && in.Author.Type == AuthorAgent {
+		// Somebody on another device may be about to pick it up.
+		wait, cancel := context.WithTimeout(ctx, handoffWait)
+		defer cancel()
+		res.NotOnline = !s.copy.Sent(wait, op.ID)
+	}
+	return res, nil
 }
 
-func uniqueItemID(ctx context.Context, tx querier) (string, error) {
-	for range 5 {
-		id := newID("td", 6)
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM todo_for_ai.items WHERE id = ?`, id).Scan(&n); err != nil {
-			return "", err
-		}
-		if n == 0 {
-			return id, nil
-		}
-	}
-	return "", invalid("", "could not generate a unique item id; retry")
-}
+// handoffWait is how long a new handoff waits to be in the online list.
+const handoffWait = 3 * time.Second
 
 // GetOptions chooses which heavy parts of an item to load.
 type GetOptions struct {
@@ -173,7 +176,7 @@ const itemColumns = `
 
 // Get returns one item.
 func (s *Service) Get(ctx context.Context, id string, opt GetOptions) (*Item, error) {
-	return s.getItem(ctx, s.db.Reader(), id, opt)
+	return s.getItem(ctx, s.reader(), id, opt)
 }
 
 func (s *Service) getItem(ctx context.Context, q querier, id string, opt GetOptions) (*Item, error) {
@@ -293,7 +296,7 @@ type ListResult struct {
 // List returns item summaries, newest change first.
 func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	res := &ListResult{Items: []ItemSummary{}}
-	r := s.db.Reader()
+	r := s.reader()
 
 	where := []string{"1=1"}
 	args := []any{}
@@ -432,14 +435,15 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err := validateAuthor(in.Author); err != nil {
 		return nil, err
 	}
-	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	from, _, err := s.change(ctx, "update", id, in.Author, in, func(tx querier, op *Op) ([]Event, error) {
 		var touched []string
 		err := func() error {
 			cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 			if err != nil {
 				return err
 			}
-			now := s.now()
+			op.meets(cur)
+			now := op.At
 			sets := []string{}
 			args := []any{}
 			set := func(col string, v any) {
@@ -493,7 +497,7 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 				if in.Repo != nil {
 					repo = *in.Repo
 				}
-				resolved, err := s.resolveProject(ctx, tx, pid, repo)
+				resolved, err := s.resolveProject(ctx, tx, pid, repo, op)
 				if err != nil {
 					return err
 				}
@@ -503,8 +507,21 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 					set("project_id", resolved)
 				}
 			}
-			if in.Status != nil && *in.Status != cur.Status {
-				st := *in.Status
+			st := cur.Status
+			if in.Status != nil {
+				st = *in.Status
+			}
+			if op.replay {
+				st = fitStatus(cur.Kind, st)
+				if cur.Status.Closed() && !st.Closed() && !op.Closed {
+					// Finished on another device, and here nobody knew.
+					if err := s.noteSynced(ctx, tx, cur.ID, op, fmt.Sprintf("Set to %s on another device while this was already %s. It stays %s.", st, cur.Status, cur.Status)); err != nil {
+						return err
+					}
+					st = cur.Status
+				}
+			}
+			if st != cur.Status {
 				if err := validStatus(cur.Kind, st); err != nil {
 					return err
 				}
@@ -537,11 +554,11 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 					return err
 				}
 			}
-			if touched, err = changeLinks(ctx, tx, cur.ID, in.Link, in.Unlink, in.Author, now); err != nil {
+			if touched, err = s.changeLinks(ctx, tx, cur.ID, in.Link, in.Unlink, op); err != nil {
 				return err
 			}
 
-			set("updated_at", dbTime(now))
+			set("updated_at", dbTime(op.stamp(cur)))
 			sets = append(sets, "updated_by = ?::jsonb")
 			args = append(args, authorJSON(in.Author))
 			args = append(args, cur.ID)
@@ -558,7 +575,7 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id, GetOptions{})
+	return s.getItem(ctx, from, id, GetOptions{})
 }
 
 // Delete removes an item and its history.
@@ -567,7 +584,8 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		return err
 	}
 	id = strings.TrimSpace(id)
-	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	_, _, err := s.change(ctx, "delete", id, a, nil, func(tx querier, op *Op) ([]Event, error) {
+		op.Item = id
 		// Its links go with it, so the items they led to change too.
 		touched, err := stringsOf(ctx, tx, `
 			SELECT to_id FROM todo_for_ai.links WHERE from_id = ?
@@ -579,7 +597,7 @@ func (s *Service) Delete(ctx context.Context, id string, a Author) error {
 		if err != nil {
 			return nil, err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n, _ := res.RowsAffected(); n == 0 && !op.replay {
 			return nil, notFound("item", id)
 		}
 		return s.linkEvents(s.event(EventItemDeleted, id, a), touched, a), nil

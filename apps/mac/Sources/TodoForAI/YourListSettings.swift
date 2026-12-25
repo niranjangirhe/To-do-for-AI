@@ -17,6 +17,7 @@ struct YourListSettings: View {
     var body: some View {
         Form {
             Section { StatusRow() }
+            if current == .online { SyncSection() }
             Section("Where to keep your list") {
                 ForEach(ListPlace.allCases) { place in
                     PlaceRow(place: place, selected: choice == place, inUse: state.status != nil && current == place) { choice = place }
@@ -133,6 +134,8 @@ struct Move: Identifiable {
     let to: ListPlace
     var items: Int?
     var provider: String?
+    /// An older version made that list; using it here changes it.
+    var upgrade = false
     /// How many to-dos could come along. nil: it is the same
     /// place, with another address.
     var new: Result<DatabaseAnswer, DatabaseProblem>?
@@ -188,7 +191,7 @@ struct OutcomeLine: View {
     }
 }
 
-private struct DetailsButton: View {
+struct DetailsButton: View {
     let text: String
     @State private var isShown = false
 
@@ -249,7 +252,10 @@ struct StatusRow: View {
         if let p = s.problem { return p + (s.place == .online ? " It keeps trying, and nothing was lost." : "") }
         switch s.place {
         case .thisMac: return "Only this computer can use it."
-        case .online: return "Connected to \(s.database ?? "")."
+        case .online:
+            // With a copy it works without a connection too.
+            let on = ListStore.shared.sync?.on == true
+            return on ? "It is kept at \(s.database ?? "")." : "Connected to \(s.database ?? "")."
         }
     }
 }
@@ -354,6 +360,12 @@ struct ConfirmMove: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
             text(there)
+            if move.upgrade {
+                Label("An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this Mac first.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.needs)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if newCount > 0 {
                 VStack(spacing: 8) {
                     option(true, bringTitle, bringText)
@@ -432,6 +444,8 @@ struct ConfirmMove: View {
         switch move.new {
         case nil: "Nothing is copied by switching. The list you use now stays as it is."
         case .success(let a): (a.skipped ?? 0) > 0 ? "Everything in \(fromPhrase) is already there, so there is nothing to copy." : "Your current list has no to-dos to bring along."
+        // Lists can only be compared once both are up to date.
+        case .failure where move.upgrade: "Your to-dos stay in \(fromPhrase). To bring them along, switch first, then use Advanced: copy to-dos from another list."
         case .failure: "Your to-dos in \(fromPhrase) can’t be read right now, so they can’t come along. They stay there, and you can copy them later."
         }
     }

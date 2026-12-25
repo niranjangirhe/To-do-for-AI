@@ -28,6 +28,7 @@ static class ServerTests
         agentHttp.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + endpoint.Token);
         agentHttp.DefaultRequestHeaders.Add("X-Todo-Author", "agent:claude-code");
         await Client();
+        await Activity();
         await Window();
         await Paging();
     }
@@ -82,6 +83,79 @@ static class ServerTests
         catch (ApiException e) { Same(e.Kind, kind); return e; }
         Check(false, "expected " + kind);
         return null;
+    }
+
+    /// <summary>What happened to all to-dos, in the list's place.</summary>
+    static async Task Activity()
+    {
+        var store = new TodoStore { FirstRetry = TimeSpan.FromMilliseconds(50) };
+        var m = new MainModel(store, new FakeShell());
+        ActivityRow First() => (ActivityRow)m.Entries[0];
+        var id = "";
+        try
+        {
+            m.SetServer(new ServerInfo(true, true, false, false, null));
+            store.ConnectTo(endpoint);
+            await Until(() => m.Detail?.Loaded == true);
+            var before = m.Detail;
+            id = await AgentItem("Has a history", null);
+            m.CurrentNav = m.Nav.Single(n => n.Kind == NavKind.Activity);
+            await Until(() => m.Entries.Count > 0 && First().Title == "Has a history");
+            Same((m.ViewTitle, m.ShowsFilter, m.EmptyText, First().What), ("Activity", false, "", "Created this to-do by Claude Code"));
+            Check(m.Detail == before && m.Selected == null, "what was open stays");
+            // By itself, and what is chosen stays chosen.
+            m.Selected = First();
+            await Until(() => m.Detail?.Id == id && m.Detail.Loaded);
+            var chosen = m.Selected;
+            await Agent("PUT", $"/items/{id}/context", new { context = "First notes", mode = "replace" });
+            await Until(() => First().What == "Changed the notes for the agent by Claude Code");
+            Check(m.Selected == chosen && m.Entries[1] == chosen);
+            await Until(() => m.Detail.Steps[0].What == "Changed the notes for the agent");
+            // The next pages, until there are no more; every entry once.
+            for (var i = 0; i < 130; i++) await Agent("POST", $"/items/{id}/progress", new { step = "Step " + i, note = "" });
+            await store.Refresh();
+            await Until(() => First().What == "Step 129 by Claude Code");
+            // Asked for during a refresh, a page still comes.
+            var had = m.Entries.Count;
+            await Agent("POST", $"/items/{id}/progress", new { step = "Meanwhile", note = "" });
+            var refresh = store.Refresh();
+            await Task.WhenAll(m.MoreActivity(), refresh);
+            await Until(() => m.Entries.Count > had + 1);
+            bool AtEnd() => ((ActivityRow)m.Entries[^1]).What.StartsWith("Created") && m.Entries.Count >= 133;
+            for (var i = 0; i < 100 && !AtEnd(); i++) { await m.MoreActivity(); await Task.Delay(20); }
+            // Everything there is, in order and once.
+            var every = new List<ActivityEntry>();
+            for (DateTimeOffset? at = null; ;)
+            {
+                var page = await store.Client!.Activity(at);
+                var more = page.Where(a => !every.Exists(e => e.Key == a.Key)).ToList();
+                if (more.Count == 0) break;
+                every.AddRange(more);
+                at = every[^1].At;
+            }
+            await Until(() => m.Entries.Count == every.Count);
+            Same(string.Join("|", m.Entries.OfType<ActivityRow>().Select(r => r.ItemId)), string.Join("|", every.Select(a => a.ItemId)));
+            Same(m.Entries.OfType<ActivityRow>().Count(r => r.ItemId == id), 133);
+            var all = m.Entries.Count;
+            await Agent("POST", $"/items/{id}/progress", new { step = "Last", note = "" });
+            await Until(() => First().What == "Last by Claude Code");
+            Same(m.Entries.Count, all + 1);
+            // A search looks through the to-dos; ending it comes back here.
+            m.SearchText = "history";
+            await Until(() => m.Entries.OfType<ItemRow>().Any(r => r.Id == id));
+            m.SearchText = "";
+            await Until(() => m.Entries.Count > 0 && m.Entries[0] is ActivityRow);
+            m.OpenItem(id);
+            Check(m.Selected is ItemRow row && row.Id == id && m.CurrentNav == m.Nav[0]);
+            // Deleted: its history goes with it.
+            m.CurrentNav = m.Nav.Single(n => n.Kind == NavKind.Activity);
+            await Until(() => m.Entries.Count > 0 && m.Entries[0] is ActivityRow);
+        }
+        finally
+        {
+            if (id != "") await store.Client!.Delete(id);
+            store.Close();
+        }
     }
 
     static async Task Window()
@@ -326,6 +400,24 @@ static class ServerTests
             Same((saved.Title, saved.Summary, saved.Notes, saved.Priority, saved.For, saved.Context), ("Edited", "The agent's words.", "Line 1\nLine 2", "high", store.Me, "My notes"));
             Same(string.Join(",", saved.Tags!), "one,two");
             await Until(() => m.Detail.Title == "Edited" && m.Detail.HasContext);
+            // The changes to the notes for the agent are in the progress, and
+            // the versions can be read.
+            await Until(() => m.Detail.Item!.ContextVersion == 2 && m.Detail.Steps.Count(x => x.What == "Changed the notes for the agent") == 2);
+            Check(m.Detail.Changed.StartsWith("Last changed by you, "), m.Detail.Changed);
+            Same(m.Detail.Facts, "High priority · Tags: one, two");
+            m.ShowHistory();
+            var history = (HistoryModel)m.Dialog!;
+            await history.Loading;
+            Same(string.Join("|", history.Versions.Select(v => v.Title)), "Version 2|Version 1");
+            Same(string.Join("|", history.Lines.Select(l => l.Mark + l.Text)), "−Agent notes|+My notes");
+            history.ChangesOnly = false;
+            await history.Loading;
+            Same(string.Join("|", history.Lines.Select(l => l.Mark + l.Text)), "My notes");
+            history.Selected = history.Versions[1];
+            await history.Loading;
+            Check(!history.CanCompare && history.Lines.Single().Text == "Agent notes" && !history.HasProblem, history.Problem);
+            m.Escape();
+            Check(!m.HasDialog);
             // Back to no project, no tags, any agent.
             m.EditItem();
             edit = (FormModel)m.Dialog!;

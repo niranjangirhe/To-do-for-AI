@@ -89,9 +89,12 @@ public struct ItemQuestion: Codable, Sendable, Hashable, Identifiable {
     public var answeredAt: Date?
     /// An agent gave the answer because the person told it to.
     public var onBehalf: Bool?
+    /// When it was closed without an answer.
+    public var closedAt: Date?
 
     public init(id: String, itemId: String, question: String, status: String = "open", askedBy: Author, askedAt: Date,
-                answer: String? = nil, answeredBy: Author? = nil, answeredAt: Date? = nil, onBehalf: Bool? = nil) {
+                answer: String? = nil, answeredBy: Author? = nil, answeredAt: Date? = nil, onBehalf: Bool? = nil,
+                closedAt: Date? = nil) {
         self.id = id
         self.itemId = itemId
         self.question = question
@@ -102,6 +105,7 @@ public struct ItemQuestion: Codable, Sendable, Hashable, Identifiable {
         self.answeredBy = answeredBy
         self.answeredAt = answeredAt
         self.onBehalf = onBehalf
+        self.closedAt = closedAt
     }
 
     public var isOpen: Bool { status == "open" }
@@ -118,15 +122,20 @@ public struct LinkedItem: Codable, Sendable, Hashable, Identifiable {
     public var status: String
     /// Questions waiting for the person. With one, the item needs them.
     public var openQuestions: Int?
+    /// Who linked the two, and when. Nil for a sibling: nobody links those.
+    public var createdBy: Author?
+    public var createdAt: Date?
 
     public init(relation: String, id: String, title: String, kind: String = "todo", status: String = "open",
-                openQuestions: Int? = nil) {
+                openQuestions: Int? = nil, createdBy: Author? = nil, createdAt: Date? = nil) {
         self.relation = relation
         self.id = id
         self.title = title
         self.kind = kind
         self.status = status
         self.openQuestions = openQuestions
+        self.createdBy = createdBy
+        self.createdAt = createdAt
     }
 
     public var group: ItemGroup { ItemGroup(status: status, openQuestions: openQuestions ?? 0) }
@@ -145,6 +154,8 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var tags: [String]?
     public var `for`: String?
     public var createdBy: Author
+    /// Who made the last change.
+    public var updatedBy: Author?
     public var createdAt: Date
     public var updatedAt: Date
     public var contextVersion: Int
@@ -152,6 +163,9 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var progress: [ProgressEntry]?
     public var questions: [ItemQuestion]?
     public var links: [LinkedItem]?
+    /// Who changed the notes for the agent, and when. From a request of its
+    /// own (APIClient.itemWithHistory); nil until then.
+    public var contextVersions: [ContextVersion]?
 
     /// The questions that wait for the person, oldest first.
     public var openQuestions: [ItemQuestion] { (questions ?? []).filter(\.isOpen) }
@@ -171,6 +185,12 @@ public struct ContextVersion: Codable, Sendable, Hashable, Identifiable {
     public var author: Author
     public var createdAt: Date
     public var id: Int { version }
+
+    public init(version: Int, author: Author, createdAt: Date) {
+        self.version = version
+        self.author = author
+        self.createdAt = createdAt
+    }
 }
 
 /// One line of the activity feed.
@@ -195,6 +215,9 @@ public struct ChangeEvent: Codable, Sendable, Hashable {
     public var type: String
     public var itemId: String?
     public var questionId: String?
+
+    /// Not the list, but how it is synced: see SyncState.
+    public static let syncChanged = "sync.changed"
 }
 
 // MARK: Requests. The server refuses unknown fields; nil ones are left out.

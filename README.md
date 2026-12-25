@@ -126,6 +126,7 @@ From a terminal, the same is done with these commands (they read the address fro
 ```sh
 todo config test database online --stdin   # changes nothing
 todo config set database online --stdin    # tests, saves and restarts the server
+todo sync                                  # exchange changes with the online list now
 todo config set database local             # back to this computer
 todo copy --from local --dry-run           # what would be copied into the list in use
 todo copy --from local
@@ -139,7 +140,8 @@ About an online list:
 - On Supabase, use the **Session pooler** address; the direct one needs IPv6.
 - It is a separate list. Switching never deletes anything, and copies to-dos only if you choose that. If the new list doesn't open, the old setting is put back.
 - **Copying happens once**; it doesn't keep two lists in step. Either everything is copied or nothing. Only to-dos that aren't there yet are copied: one copied before is recognised even if it was edited since, and so is one that says exactly the same (title, summary, notes, status, project and context). What is already there stays as it is.
-- If the database can't be reached, the app and `todo status` say so and the server keeps trying. It never falls back to the local list.
+- The app keeps a copy of it on each computer, so it is as fast as a local list and also works without a connection. What you change is sent in the background, and what waits is shown at the bottom left. If a to-do you changed was deleted on another device meanwhile, the app asks whether to restore it. `todo sync` exchanges changes right away. This copy is not the list "Only on this Mac": that one stays separate.
+- A new version can change how the list is stored. Older versions then can't open it, so update the app on all your devices. A backup is saved first, in `backups/` in the data folder.
 - Changes made on another device show up by themselves while you use the list. After about five quiet minutes some databases (Neon) go to sleep, and the live connection ends so that they can; you see what changed when you return to the list. That goes for notifications too. Every device needs a version that does this.
 - On Supabase, live changes need the Session pooler address (port 5432), not the transaction pooler (port 6543).
 - Anyone with the address can read and change the whole list, so this is for one person's devices.

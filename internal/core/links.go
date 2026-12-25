@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -35,6 +37,10 @@ type Link struct {
 	Status   Status       `json:"status"`
 	// OpenQuestions as in ItemSummary: with one, the item needs the user.
 	OpenQuestions int `json:"open_questions,omitempty"`
+	// CreatedBy and CreatedAt say who linked the two, and when. Nil for a
+	// sibling: nobody links those.
+	CreatedBy *Author    `json:"created_by,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
 }
 
 // LinkInput asks for a link from an item to the item ID.
@@ -51,17 +57,18 @@ const MaxLinksPerWrite = 50
 func linksFor(ctx context.Context, q querier, id string) ([]Link, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT x.rel, i.id, i.title, i.kind, i.status,
-			(SELECT count(*) FROM todo_for_ai.questions qu WHERE qu.item_id = i.id AND qu.status = 'open')
+			(SELECT count(*) FROM todo_for_ai.questions qu WHERE qu.item_id = i.id AND qu.status = 'open'),
+			x.created_by, CASE WHEN x.created_by IS NULL THEN NULL ELSE x.created_at END
 		FROM (
 			SELECT CASE l.type WHEN 'parent' THEN 'parent' WHEN 'after' THEN 'after' ELSE 'related' END AS rel,
-			       l.to_id AS other, l.created_at
+			       l.to_id AS other, l.created_at, l.created_by
 			FROM todo_for_ai.links l WHERE l.from_id = ?
 			UNION ALL
 			SELECT CASE l.type WHEN 'parent' THEN 'child' WHEN 'after' THEN 'before' ELSE 'related' END,
-			       l.from_id, l.created_at
+			       l.from_id, l.created_at, l.created_by
 			FROM todo_for_ai.links l WHERE l.to_id = ?
 			UNION ALL
-			SELECT 'sibling', s.from_id, s.created_at
+			SELECT 'sibling', s.from_id, s.created_at, NULL::jsonb
 			FROM todo_for_ai.links mine
 			JOIN todo_for_ai.links s ON s.to_id = mine.to_id AND s.type = 'parent' AND s.from_id <> mine.from_id
 			WHERE mine.from_id = ? AND mine.type = 'parent'
@@ -76,8 +83,14 @@ func linksFor(ctx context.Context, q querier, id string) ([]Link, error) {
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.Relation, &l.ID, &l.Title, &l.Kind, &l.Status, &l.OpenQuestions); err != nil {
+		var by sql.NullString
+		var at sql.NullTime
+		if err := rows.Scan(&l.Relation, &l.ID, &l.Title, &l.Kind, &l.Status, &l.OpenQuestions, &by, &at); err != nil {
 			return nil, err
+		}
+		if by.Valid && at.Valid {
+			a, t := parseAuthor(by.String), at.Time.UTC()
+			l.CreatedBy, l.CreatedAt = &a, &t
 		}
 		out = append(out, l)
 	}
@@ -179,13 +192,13 @@ func removeLink(ctx context.Context, tx querier, itemID, other string) error {
 
 // changeLinks applies link changes to an item and returns the other items
 // they touched, so that views showing those can refresh.
-func changeLinks(ctx context.Context, tx querier, itemID string, link []LinkInput, unlink []string, a Author, at time.Time) ([]string, error) {
+func (s *Service) changeLinks(ctx context.Context, tx querier, itemID string, link []LinkInput, unlink []string, op *Op) ([]string, error) {
 	if len(link)+len(unlink) > MaxLinksPerWrite {
 		return nil, invalid("links", "at most %d link changes at a time", MaxLinksPerWrite)
 	}
 	var touched []string
 	for _, other := range unlink {
-		if err := removeLink(ctx, tx, itemID, other); err != nil {
+		if err := removeLink(ctx, tx, itemID, other); err != nil && !(op.replay && refused(err)) {
 			return nil, err
 		}
 		touched = append(touched, strings.TrimSpace(other))
@@ -200,13 +213,29 @@ func changeLinks(ctx context.Context, tx querier, itemID string, link []LinkInpu
 		asked[id] = in.Relation
 	}
 	for _, in := range link {
-		other, err := addLink(ctx, tx, itemID, in, a, at)
+		other, err := addLink(ctx, tx, itemID, in, op.Author, op.At)
+		if op.replay && refused(err) {
+			why := "it was deleted on another device"
+			if !errors.Is(err, ErrNotFound) {
+				why = "with the links made on another device it would go in a circle"
+			}
+			if err := s.noteSynced(ctx, tx, itemID, op, fmt.Sprintf("The link to %s (%s) was left out: %s.", in.ID, in.Relation, why)); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		touched = append(touched, other)
 	}
 	return touched, nil
+}
+
+// refused is whether err is about the change, not about the database.
+func refused(err error) bool {
+	var ve *ValidationError
+	return errors.As(err, &ve) || errors.Is(err, ErrNotFound)
 }
 
 // linkEvents says that the items on the other side of changed links changed.

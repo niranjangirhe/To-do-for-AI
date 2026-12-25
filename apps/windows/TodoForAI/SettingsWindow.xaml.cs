@@ -139,7 +139,11 @@ public partial class SettingsWindow : Window
         if (!AppDialog.Ask(this, deleteData ? "Uninstall and delete everything?" : "Uninstall To-do for AI?", text,
                 deleteData ? "Uninstall and delete" : "Uninstall", enterConfirms: false))
             return;
-        var problems = await state.Uninstall(deleteData);
+        var unsent = deleteData ? await state.UnsentWarning() : null;
+        if (unsent != null && !AppDialog.Ask(this, "Delete changes that aren’t online?", unsent + " This can’t be undone.",
+                "Delete everything anyway", enterConfirms: false))
+            return;
+        var problems = await state.Uninstall(deleteData, discardUnsent: unsent != null);
         if (problems.Count > 0) AppDialog.Tell(this, "Uninstall didn’t finish", string.Join("\n", problems));
     }
 

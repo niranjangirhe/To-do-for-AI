@@ -3,7 +3,7 @@ import Foundation
 /// Names as people know them. The one map of agent ids to product names.
 public enum Names {
     private static let known: [String: String] = [
-        "claude-code": "Claude Code", "claude": "Claude", "codex": "Codex",
+        "claude-code": "Claude Code", "claude": "Claude", "claude-desktop": "Claude", "codex": "Codex",
         "antigravity": "Antigravity", "antigravity-ide": "Antigravity IDE",
         "gemini": "Gemini", "gemini-cli": "Gemini CLI", "cursor": "Cursor",
         "chatgpt": "ChatGPT", "copilot": "Copilot", "github-copilot": "GitHub Copilot",
@@ -100,6 +100,7 @@ public enum Wording {
         case "created": return (kind == "handoff" ? "Created this handoff" : "Created this to-do", nil)
         case "pulled": return ("Started", nil)
         case "picked up": return ("Picked up", nil)
+        case "synced": return ("Synced", kept)
         case "done": return ("Marked as done", kept == doneNote ? nil : kept)
         case "answer": return ("Answered", kept)
         case "question": return ("Asked a question", kept)
@@ -124,6 +125,43 @@ public enum Wording {
         default: "Changed the status"
         }
     }
+
+    /// One line of the Progress section: a step, or a change to the notes
+    /// for the agent.
+    public static func progress(_ e: TimelineEntry, kind: String = "todo") -> (text: String, note: String?) {
+        e.isContext ? (contextChanged, nil) : progress(e.entry, kind: kind)
+    }
+
+    public static let contextChanged = "Changed the notes for the agent"
+
+    /// One line of the activity of all to-dos: "Started by Claude Code".
+    public static func activity(_ a: Activity, me: String) -> String {
+        let what = a.type == "context" ? contextChanged : progress(a.entry, kind: a.itemKind).text
+        return "\(what) \(Names.by(a.author, me: me))"
+    }
+
+    /// The chat something was done in; nil when it isn't known.
+    public static func chat(_ a: Author) -> String? {
+        let name = (a.sessionName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : "Chat: \(name)"
+    }
+
+    /// Beside the ID: "High priority · Tags: a, b".
+    public static func facts(priority p: String, tags: [String]) -> String {
+        "\(priority(p)) priority" + (tags.isEmpty ? "" : " · Tags: " + tags.joined(separator: ", "))
+    }
+
+    // MARK: Long text. The same limits as on Windows (Core/Wording.cs).
+
+    /// Progress shows this many entries until asked for more.
+    public static let progressShown = 10
+
+    /// Too long to show in full unasked: it is cut to five lines.
+    public static func isLong(_ s: String) -> Bool {
+        s.unicodeScalars.count > 400 || s.unicodeScalars.filter { $0 == "\n" }.count > 6
+    }
+
+    public static func more(_ expanded: Bool) -> String { expanded ? "Show less" : "Show more" }
 
     // MARK: Times
 

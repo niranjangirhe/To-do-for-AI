@@ -27,6 +27,9 @@ public sealed class TodoStore
     public DateTimeOffset? LoadedAt { get; private set; }
     public string Me { get; private set; } = "";
     public IReadOnlyList<Project> Projects { get; private set; } = [];
+    /// <summary>How the online list and its copy on this PC are synced; null
+    /// before that is known.</summary>
+    public SyncState? Sync { get; private set; }
     public Endpoint? Endpoint => client?.Endpoint;
     public ApiClient? Client => client;
 
@@ -102,7 +105,7 @@ public sealed class TodoStore
         halfAnswered.Clear();
         open = []; done = []; found = null; Projects = []; Me = "";
         progress.Clear(); pending.Clear();
-        DoneLoaded = false; LoadedAt = null; Problem = null;
+        DoneLoaded = false; LoadedAt = null; Problem = null; Sync = null;
         State = StoreState.Loading;
         Open();
         Changed?.Invoke();
@@ -159,7 +162,8 @@ public sealed class TodoStore
                     // away): try again soon instead of waiting for a change.
                     if (State != StoreState.Ready) throw new ApiException(ApiFailure.Server, Problem ?? "");
                     wait = FirstRetry;
-                }, () => _ = Refresh(), stopping);
+                    await LoadSync();
+                }, () => _ = Refresh(), () => _ = LoadSync(), stopping);
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested)
             {
@@ -189,6 +193,28 @@ public sealed class TodoStore
     }
 
     // Loading
+
+    /// <summary>Goes up with each request, so that a slow answer doesn't
+    /// replace a newer one.</summary>
+    int syncAsked;
+
+    public async Task LoadSync()
+    {
+        var c = client;
+        if (c == null || stop == null) return;
+        var asked = ++syncAsked;
+        try
+        {
+            var now = await c.Sync(stop.Token);
+            if (c != client || asked != syncAsked) return;
+            Sync = now;
+        }
+        catch (Exception e) when (e is ApiException or OperationCanceledException or ObjectDisposedException)
+        {
+            return; // Refresh says when the server is away
+        }
+        Changed?.Invoke();
+    }
 
     /// <summary>Loads the list again. One load at a time: a call during one
     /// makes it run once more, and waits for that.</summary>

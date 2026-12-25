@@ -127,10 +127,36 @@ export interface ChangeEvent {
     | 'question.asked'
     | 'question.answered'
     | 'question.closed'
+    | 'list.changed'
+    | 'sync.changed'
   item_id?: string
   question_id?: string
   author: Author
   at: string
+}
+
+/** How the online list and its copy on this computer are synced. */
+export interface SyncState {
+  /** False for a list that is only on this computer. */
+  on: boolean
+  state: 'synced' | 'syncing' | 'offline' | 'first' | 'update' | 'problem' | 'direct'
+  waiting: number
+  line?: string
+  problem?: string
+  synced_at?: string
+  needs_you: SyncChange[]
+}
+
+/** Changes that couldn't be made in the online list. */
+export interface SyncChange {
+  id: string
+  reason: string
+  item_id?: string
+  title?: string
+  message: string
+  changes: { what: string; text?: string; author: Author; at: string }[]
+  can_restore: boolean
+  can_try_again: boolean
 }
 
 /** The browser isn't signed in (no session cookie, or it expired). */
@@ -266,6 +292,13 @@ export const answerQuestion = (questionId: string, answer: string) =>
   api<Question>(`/questions/${encodeURIComponent(questionId)}/answer`, 'POST', { answer })
 export const replaceContext = (id: string, context: string) =>
   api<Item>(itemPath(id) + '/context', 'PUT', { context, mode: 'replace' })
+
+const changePath = (id: string, act: string) => `/sync/changes/${encodeURIComponent(id)}/${act}`
+export const getSync = () => api<SyncState>('/sync')
+export const syncNow = () => api<SyncState>('/sync', 'POST')
+export const retryChange = (id: string) => api<SyncState>(changePath(id, 'retry'), 'POST')
+export const discardChange = (id: string) => api<SyncState>(changePath(id, 'discard'), 'POST')
+export const restoreChange = (id: string) => api<Item>(changePath(id, 'restore'), 'POST').then(getSync)
 
 export const getMe = () => api<{ author: { name: string } }>('/me').then((r) => r.author.name)
 

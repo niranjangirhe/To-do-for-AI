@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -549,6 +550,37 @@ func TestEventsAndActivity(t *testing.T) {
 	page, _ := s.Activity(ctx, ActivityFilter{Before: acts[1].At, Limit: 2})
 	if len(page) != 2 || page[0].Type != "context" {
 		t.Errorf("paged activity = %+v", page)
+	}
+}
+
+// The first version of the context is part of creating the item, unless the
+// item was created without one.
+func TestActivityShowsAFirstContextWrittenLater(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService(t)
+	with := mustCreate(t, s, CreateInput{Title: "With", Summary: "Has notes.", Context: "v1", Author: claude})
+	without := mustCreate(t, s, CreateInput{Title: "Without", Summary: "Has none yet.", Author: claude})
+	for _, id := range []string{with.ID, without.ID} {
+		if _, err := s.UpdateContext(ctx, id, "more", "append", nil, codex); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]string{with.ID: "context 2|created 0", without.ID: "context 1|created 0"} {
+		acts, err := s.Activity(ctx, ActivityFilter{ItemID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, a := range acts {
+			what := a.Step
+			if a.Type == "context" {
+				what = a.Type
+			}
+			got = append(got, fmt.Sprintf("%s %d", what, a.Version))
+		}
+		if strings.Join(got, "|") != want {
+			t.Errorf("activity = %v, want %s", got, want)
+		}
 	}
 }
 

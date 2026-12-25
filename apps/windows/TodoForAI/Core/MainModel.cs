@@ -65,10 +65,14 @@ public sealed class MainModel : Observable
         this.shell = shell;
         foreach (var (group, icon) in new (Group?, Icon)[] { (null, Icon.Overview), (Group.NeedsYou, Icon.Ask), (Group.Running, Icon.Running), (Group.Ready, Icon.Ready), (Group.Done, Icon.Done) })
             Nav.Add(new NavEntry(group == null ? "Overview" : Wording.GroupName(group.Value)) { Kind = NavKind.View, Group = group, Icon = icon });
+        Nav.Add(new NavEntry("Activity") { Kind = NavKind.Activity, Icon = Icon.Clock });
         current = Nav[0];
+        Sync = new SyncModel(store);
         store.Changed += Update;
         Update();
     }
+
+    public SyncModel Sync { get; }
 
     public TodoStore Store => store;
 
@@ -125,11 +129,14 @@ public sealed class MainModel : Observable
 
     /// <summary>The status on screen; null is everything open.</summary>
     Group? ShownGroup => current.IsProject ? statusFilter : current.Group;
+    /// <summary>What happened to all to-dos, in the list's place. A search
+    /// looks through the to-dos, from here too.</summary>
+    bool ShowsActivity => current.Kind == NavKind.Activity && !IsSearching;
     NavEntry? ShownProject => current.IsProject ? current : projectFilter;
 
     public bool IsFiltered => statusFilter != null || projectFilter != null;
     /// <summary>A search looks through everything.</summary>
-    public bool ShowsFilter => !IsSearching && (current.IsProject || store.Projects.Count > 0);
+    public bool ShowsFilter => !IsSearching && !ShowsActivity && (current.IsProject || store.Projects.Count > 0);
     public string FilterLabel => current.IsProject
         ? "Status: " + (statusFilter is { } g ? Wording.GroupName(g) : "All open")
         : "Project: " + (projectFilter?.Label ?? "All");
@@ -253,7 +260,7 @@ public sealed class MainModel : Observable
     // The list
 
     public ObservableCollection<ListEntry> Entries { get; } = [];
-    ItemRow? selected;
+    ListEntry? selected;
     bool syncing;
 
     /// <summary>After every look at Entries, so the window can keep the
@@ -270,15 +277,16 @@ public sealed class MainModel : Observable
         set
         {
             if (syncing) return;
-            if (value is not ItemRow row) return;
-            if (!Set(ref selected, row)) return;
-            Open(row.Id);
+            if (value?.Opens is not { } id) return;
+            if (!Set(ref selected, value)) return;
+            Open(id);
         }
     }
 
     void SelectFirst()
     {
-        if (narrow || Entries.Count == 0) return;
+        // Beside the activity, what was open stays until another is chosen.
+        if (narrow || Entries.Count == 0 || ShowsActivity) return;
         if (selected != null && Entries.Contains(selected)) return;
         Selected = Entries.OfType<ItemRow>().FirstOrDefault();
     }
@@ -346,7 +354,7 @@ public sealed class MainModel : Observable
         var generation = store.Generation;
         try
         {
-            var item = await c.GetItem(d.Id);
+            var item = await c.GetItemWithHistory(d.Id, d.Item?.ContextVersions);
             if (generation != store.Generation) return;
             d.Show(item, StatusOf(item), store.Me, Now());
             SayLost(d);
@@ -380,7 +388,7 @@ public sealed class MainModel : Observable
     {
         details.Remove(id);
         rows.Remove(id);
-        if (selected?.Id == id) { selected = null; Raise(nameof(Selected)); }
+        if (selected?.Opens == id) { selected = null; Raise(nameof(Selected)); }
         if (detail?.Id != id) return;
         Detail = null;
         DetailOpen = false;
@@ -399,6 +407,9 @@ public sealed class MainModel : Observable
             generationShown = store.Generation;
             rows.Clear();
             details.Clear();
+            activityRows.Clear();
+            activity = [];
+            (activityEnd, moreWanted, activityFor, activityProblem) = (false, false, null, "");
             selected = null;
             Detail = null;
             DetailOpen = false;
@@ -436,7 +447,7 @@ public sealed class MainModel : Observable
         foreach (var n in Nav)
             if (n.Kind == NavKind.View && n.Group is { } g and not Group.Done)
                 n.Show(n.Label, counted ? open.Count(i => store.GroupOf(i) == g) : 0);
-        var want = Nav.Where(n => n.Kind == NavKind.View).ToList();
+        var want = Nav.Where(n => n.Kind is NavKind.View or NavKind.Activity).ToList();
         if (store.Projects.Count > 0)
         {
             want.Add(separator);
@@ -458,8 +469,94 @@ public sealed class MainModel : Observable
         Raise(nameof(CurrentNav));
     }
 
+    // Activity. Newest first, a page at a time.
+
+    List<ActivityEntry> activity = [];
+    readonly Dictionary<string, ActivityRow> activityRows = [];
+    bool activityEnd, activityBusy, moreWanted;
+    string activityProblem = "";
+    /// <summary>The list the newest page was loaded with: a change to any
+    /// to-do loads the list again, and then this page too.</summary>
+    DateTimeOffset? activityFor;
+
+    async Task LoadActivity(bool older)
+    {
+        // The end was reached during another request: right after it, as
+        // nobody scrolls there a second time.
+        if (activityBusy) moreWanted |= older;
+        if (activityBusy || store.Client is not { } c || (older && (activityEnd || activity.Count == 0))) return;
+        activityBusy = true;
+        if (older) moreWanted = false;
+        var generation = store.Generation;
+        var loaded = store.LoadedAt;
+        try
+        {
+            var page = await c.Activity(older ? activity[^1].At : null);
+            if (generation != store.Generation) { } // of the list before
+            else if (older)
+            {
+                var have = activity.Select(a => a.Key).ToHashSet();
+                activity = [.. activity, .. page.Where(a => have.Add(a.Key))];
+                activityEnd = page.Count < ActivityEntry.Page;
+            }
+            else
+            {
+                var merged = ActivityEntry.Merge(page, activity);
+                // What was loaded before is still there, and so is its end.
+                activityEnd = page.Count < ActivityEntry.Page || (activityEnd && merged.Count > page.Count);
+                (activity, activityFor, activityProblem) = (merged, loaded, "");
+            }
+        }
+        catch (ApiException e)
+        {
+            if (generation == store.Generation && !older)
+                (activityFor, activityProblem) = (loaded, FormModel.Sentence(e.Message)); // again with the next list, not at once
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // Paused, or another server was chosen meanwhile.
+            if (generation == store.Generation) return;
+        }
+        finally { activityBusy = false; }
+        Update();
+        if (moreWanted && !activityBusy)
+        {
+            moreWanted = false;
+            await MoreActivity();
+        }
+    }
+
+    /// <summary>The end of the list is in sight.</summary>
+    public Task MoreActivity() => ShowsActivity ? LoadActivity(older: true) : Task.CompletedTask;
+
+    void UpdateActivity()
+    {
+        var now = Now();
+        var want = new List<ListEntry>();
+        foreach (var a in activity)
+        {
+            if (!activityRows.TryGetValue(a.Key, out var row)) activityRows[a.Key] = row = new ActivityRow(a.ItemId);
+            row.Show(a.ItemTitle, $"{Wording.ActivityText(a)} {Wording.By(a.Author, store.Me)}", Wording.Chat(a.Author), Wording.StepWhen(a.At, now));
+            want.Add(row);
+        }
+        ShowEntries(want);
+        EmptyText = Entries.Count > 0 ? "" : activityProblem.Length > 0 ? activityProblem : activityFor == null ? "Loading…" : "Nothing has happened yet.";
+        if (store.State == StoreState.Ready && activityFor != store.LoadedAt) _ = LoadActivity(older: false);
+    }
+
+    void ShowEntries(List<ListEntry> want)
+    {
+        syncing = true;
+        try { Lists.Sync(Entries, want, selected); }
+        finally { syncing = false; }
+        // The list box drops a selection whose row it lost sight of.
+        Raise(nameof(Selected));
+        RowsChanged?.Invoke();
+    }
+
     void UpdateRows()
     {
+        if (ShowsActivity) { UpdateActivity(); return; }
         var now = Now();
         IEnumerable<ItemSummary> items =
             IsSearching ? (store.Search == searchText.Trim() ? store.Found ?? [] : [])
@@ -477,13 +574,7 @@ public sealed class MainModel : Observable
             want.Add(header);
             foreach (var i in members) want.Add(Row(i, g, now));
         }
-        syncing = true;
-        try { Lists.Sync(Entries, want, selected); }
-        finally { syncing = false; }
-        // The list box drops a selection whose row it lost sight of.
-        Raise(nameof(Selected));
-        RowsChanged?.Invoke();
-
+        ShowEntries(want);
         EmptyText = Entries.Count > 0 ? ""
             : IsSearching ? (store.Search != searchText.Trim() || store.Found == null ? "Searching…" : "Nothing matches your search.")
             : ShownGroup == Group.Done && !store.DoneLoaded ? "Loading…"
@@ -593,7 +684,7 @@ public sealed class MainModel : Observable
         var hasCopy = store.LoadedAt != null;
         // An empty view of a list that has items somewhere is only that
         // view's "Nothing here right now".
-        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || ShownGroup == Group.Done;
+        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || ShownGroup == Group.Done || ShowsActivity;
         var now = Decide(store.State, hasCopy, hasItems, server);
         var problem = FormModel.Sentence(store.Problem ?? "");
         (StateIcon, StateTitle, StateText, StateButton, StateLink) = now switch
@@ -668,7 +759,8 @@ public sealed class MainModel : Observable
     // Commands
 
     object? dialog;
-    /// <summary>A FormModel, ConfirmDialog or CopyDialog over the window.</summary>
+    /// <summary>A FormModel, ConfirmDialog, CopyDialog or HistoryModel over
+    /// the window.</summary>
     public object? Dialog { get => dialog; private set { if (Set(ref dialog, value)) Raise(nameof(HasDialog)); } }
     public bool HasDialog => dialog != null;
 
@@ -746,6 +838,13 @@ public sealed class MainModel : Observable
     {
         if (Dialog is FormModel) return;
         Dialog = new FormModel(store, ShownProject?.ProjectId);
+    }
+
+    /// <summary>The earlier versions of the notes for the agent.</summary>
+    public void ShowHistory()
+    {
+        if (detail?.Item is not { ContextVersions: { Count: > 0 } versions } || store.Client is not { } c) return;
+        Dialog = new HistoryModel(c, detail.Id, versions, store.Me, Now());
     }
 
     public void EditItem()

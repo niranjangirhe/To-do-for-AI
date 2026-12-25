@@ -23,6 +23,9 @@ const (
 	// EventListChanged: anything may have changed, such as after a copy or
 	// while the connection to the other devices was down.
 	EventListChanged EventType = "list.changed"
+	// EventSyncChanged: not the list, but how the exchange with the online
+	// one is going. See GET /api/v1/sync.
+	EventSyncChanged EventType = "sync.changed"
 )
 
 // Event is published after every committed write, also one by another device
@@ -104,7 +107,9 @@ func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEnt
 	if limit > 200 {
 		limit = 200
 	}
-	where := []string{"1=1"}
+	// The first version of the context is part of creating the item, which has
+	// a step of its own, unless it was written later.
+	where := []string{"(a.version <> 1 OR a.at <> i.created_at)"}
 	args := []any{}
 	if f.ItemID != "" {
 		where = append(where, "a.item_id = ?")
@@ -123,13 +128,12 @@ func (s *Service) Activity(ctx context.Context, f ActivityFilter) ([]ActivityEnt
 		args = append(args, dbTime(f.Before))
 	}
 	args = append(args, limit)
-	rows, err := s.db.Reader().QueryContext(ctx, `
+	rows, err := s.reader().QueryContext(ctx, `
 		SELECT a.at, a.author, a.item_id, i.title, i.kind, a.type, a.step, a.note, a.version
 		FROM (
 			SELECT at, author, item_id, 'progress' AS type, step, note, 0 AS version, id AS seq FROM todo_for_ai.progress
 			UNION ALL
-			-- version 1 on create is already shown by the "created" step
-			SELECT created_at, author, item_id, 'context' AS type, '' AS step, '' AS note, version, 0::bigint FROM todo_for_ai.context_versions WHERE version > 1
+			SELECT created_at, author, item_id, 'context' AS type, '' AS step, '' AS note, version, 0::bigint FROM todo_for_ai.context_versions
 		) a
 		JOIN todo_for_ai.items i ON i.id = a.item_id
 		WHERE `+strings.Join(where, " AND ")+`

@@ -1,7 +1,7 @@
 import SwiftUI
 import TodoCore
 
-/// One to-do: the question, progress, notes for the agent and details.
+/// One to-do: its ID and details, the question, progress and notes for the agent.
 struct DetailView: View {
     let id: String
     /// In a window of its own: a linked to-do then opens in another one.
@@ -49,6 +49,7 @@ struct DetailView: View {
             Text(meta(row, item))
                 .foregroundStyle(Theme.secondary)
                 .padding(.top, 8)
+            facts(row, item)
             if let s = row.summary, !s.isEmpty {
                 Text(s)
                     .font(.system(size: 14))
@@ -58,6 +59,30 @@ struct DetailView: View {
             }
         }
         .textSelection(.enabled)
+    }
+
+    /// What is looked up most: the ID to copy, the priority and tags, and
+    /// the last change.
+    private func facts(_ row: ItemSummary, _ item: Item?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.id).font(.system(size: 12, design: .monospaced)).fixedSize()
+                Button { store.copyID(row.id) } label: {
+                    Image(systemName: "square.on.square").font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.link)
+                        .contentShape(Rectangle().inset(by: -5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Copy ID")
+                .help("Copy ID (⌥⌘C)")
+                Text(Wording.facts(priority: row.priority, tags: item?.tags ?? []))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 6)
+            }
+            if let item, let by = item.updatedBy { Did("Last changed", by: by, at: item.updatedAt) }
+        }
+        .padding(.top, 6)
     }
 
     /// "Needs you, Claude Code, To-do for AI"
@@ -91,7 +116,7 @@ struct DetailView: View {
         if let notes = item.notes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle("Notes")
-                MarkdownView(text: notes)
+                LongMarkdown(text: notes)
             }
         }
         let earlier = (item.questions ?? []).filter { !$0.isOpen }
@@ -115,14 +140,14 @@ struct DetailView: View {
                 }
             }
         }
-        if let progress = item.progress, !progress.isEmpty {
+        let timeline = item.timeline
+        if !timeline.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle("Progress")
-                ProgressList(entries: progress.reversed(), kind: item.kind)
+                ProgressList(entries: timeline, kind: item.kind)
             }
         }
         if let context = item.context, !context.isEmpty { contextSection(item, context) }
-        details(item)
     }
 
     private func contextSection(_ item: Item, _ context: String) -> some View {
@@ -150,31 +175,29 @@ struct DetailView: View {
             }
         }
     }
+}
 
-    private func details(_ item: Item) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Divider()
-            Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
-                DetailRow("ID") {
-                    HStack(spacing: 6) {
-                        Text(item.id).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
-                        Button { store.copyID(item.id) } label: {
-                            Image(systemName: "square.on.square").font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Theme.link)
-                                .contentShape(Rectangle().inset(by: -5))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Copy ID")
-                        .help("Copy ID (⌥⌘C)")
-                    }
-                }
-                DetailRow("Priority") { Text(Wording.priority(item.priority)) }
-                if let tags = item.tags, !tags.isEmpty {
-                    DetailRow("Tags") { Text(tags.joined(separator: ", ")).textSelection(.enabled) }
-                }
-                DetailRow("Updated") { Ago(date: item.updatedAt) }
-            }
+/// "Last changed by Claude Code, 5 min ago"
+private struct Did: View {
+    let what: String
+    let by: Author
+    let at: Date
+
+    init(_ what: String, by: Author, at: Date) {
+        self.what = what
+        self.by = by
+        self.at = at
+    }
+
+    var body: some View {
+        // One text, so that it wraps in a narrow window.
+        TimelineView(.everyMinute) { _ in
+            Text("\(what) \(Names.by(by, me: ListStore.shared.me)), \(Wording.timeline(at))")
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .help(Wording.full(at))
+        .font(.callout)
+        .foregroundStyle(Theme.secondary)
     }
 }
 
@@ -182,23 +205,6 @@ struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View { Text(text).fontWeight(.semibold).accessibilityAddTraits(.isHeader) }
-}
-
-private struct DetailRow<Content: View>: View {
-    let label: String
-    let content: Content
-
-    init(_ label: String, @ViewBuilder content: () -> Content) {
-        self.label = label
-        self.content = content()
-    }
-
-    var body: some View {
-        GridRow {
-            Text(label).foregroundStyle(Theme.secondary).frame(width: 78, alignment: .leading)
-            content
-        }
-    }
 }
 
 extension Question {
@@ -297,14 +303,9 @@ private struct AnsweredQuestion: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(Markdown.inline(question.question))
-                .fontWeight(.semibold)
-                .fixedSize(horizontal: false, vertical: true)
-                .tint(Theme.link)
+            LongText(text: question.question).fontWeight(.semibold)
             if question.isAnswered {
-                Text(Markdown.inline(question.answer ?? ""))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .tint(Theme.link)
+                LongText(text: question.answer ?? "")
                 HStack(spacing: 4) {
                     Text(Wording.answered(question, me: ListStore.shared.me) + ",")
                     if let at = question.answeredAt { Ago(date: at, timeline: true) }
@@ -319,7 +320,12 @@ private struct AnsweredQuestion: View {
                 .font(.callout)
                 .foregroundStyle(Theme.secondary)
             } else {
-                Text("Closed without an answer").font(.callout).foregroundStyle(Theme.secondary)
+                HStack(spacing: 4) {
+                    Text("Closed without an answer" + (question.closedAt == nil ? "" : ","))
+                    if let at = question.closedAt { Ago(date: at, timeline: true) }
+                }
+                .font(.callout)
+                .foregroundStyle(Theme.secondary)
             }
         }
         .textSelection(.enabled)
@@ -337,68 +343,117 @@ private struct LinkedRow: View {
     var body: some View {
         GridRow {
             Text(Wording.relation(link.relation)).foregroundStyle(Theme.secondary).frame(width: 96, alignment: .leading)
-            Button {
-                if ownWindow { Windows.shared.showItem(link.id) } else { ListStore.shared.open(link) }
-            } label: {
-                Text(link.title)
-                    .foregroundStyle(Theme.link)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 1) {
+                Button {
+                    if ownWindow { Windows.shared.showItem(link.id) } else { ListStore.shared.open(link) }
+                } label: {
+                    Text(link.title)
+                        .foregroundStyle(Theme.link)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(Wording.relation(link.relation)): \(link.title), \(status)")
+                .help("Open this to-do")
+                if let by = link.createdBy, let at = link.createdAt { Did("Added", by: by, at: at) }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(Wording.relation(link.relation)): \(link.title), \(status)")
-            .help("Open this to-do")
             Text(status).foregroundStyle(Theme.secondary).gridColumnAlignment(.trailing)
         }
     }
 }
 
-struct ProgressList: View {
-    let entries: [ProgressEntry]
+/// The newest entries, and the rest once asked for.
+private struct ProgressList: View {
+    let entries: [TimelineEntry]
     let kind: String
+    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(entries.enumerated()), id: \.offset) { n, e in
-                ProgressRow(entry: e, kind: kind, isNewest: n == 0)
+            ForEach(expanded ? entries : Array(entries.prefix(Wording.progressShown))) { e in
+                ProgressRow(line: e, kind: kind, isNewest: e.id == entries.first?.id)
+            }
+            if entries.count > Wording.progressShown {
+                MoreButton(expanded: $expanded).padding(.leading, 18)
             }
         }
     }
 }
 
-struct ProgressRow: View {
-    let entry: ProgressEntry
+private struct ProgressRow: View {
+    let line: TimelineEntry
     let kind: String
     let isNewest: Bool
-    @State private var expanded = false
 
     var body: some View {
-        let words = Wording.progress(entry, kind: kind)
+        let words = Wording.progress(line, kind: kind)
+        let author = line.entry.author
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(isNewest ? Theme.accent : Theme.ring)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(Text(words.text)) \(Text(Names.by(entry.author, me: ListStore.shared.me)).foregroundStyle(Theme.secondary))")
+                Text("\(Text(words.text)) \(Text(Names.by(author, me: ListStore.shared.me)).foregroundStyle(Theme.secondary))")
                     .fixedSize(horizontal: false, vertical: true)
-                    .help(entry.author.sessionName.map { "Chat: \($0)" } ?? "")
-                if let note = words.note {
-                    let long = note.count > 400 || note.filter { $0 == "\n" }.count > 6
-                    Text(Markdown.inline(note))
-                        .foregroundStyle(Theme.secondary)
-                        .tint(Theme.link)
-                        .lineLimit(long && !expanded ? 5 : nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if long {
-                        Button(expanded ? "Show less" : "Show all") { expanded.toggle() }
-                            .buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Theme.link)
-                    }
+                if let chat = Wording.chat(author) {
+                    Text(chat).font(.callout).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if let note = words.note { LongText(text: note).foregroundStyle(Theme.secondary) }
             }
             .textSelection(.enabled)
             Spacer(minLength: 8)
-            Ago(date: entry.at, timeline: true).foregroundStyle(Theme.secondary).fixedSize()
+            Ago(date: line.entry.at, timeline: true).foregroundStyle(Theme.secondary).fixedSize()
+        }
+    }
+}
+
+/// "Show more" and "Show less", for everything that is cut off.
+private struct MoreButton: View {
+    @Binding var expanded: Bool
+
+    var body: some View {
+        Button(Wording.more(expanded)) { expanded.toggle() }
+            .buttonStyle(.plain)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Theme.link)
+    }
+}
+
+/// Text with links; five lines of it when it is long.
+private struct LongText: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        let long = Wording.isLong(text)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(Markdown.inline(text))
+                .tint(Theme.link)
+                .lineLimit(long && !expanded ? 5 : nil)
+                .fixedSize(horizontal: false, vertical: true)
+            if long { MoreButton(expanded: $expanded) }
+        }
+    }
+}
+
+/// The person's notes: the height of five lines when they are long.
+private struct LongMarkdown: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        let cut = Wording.isLong(text) && !expanded
+        VStack(alignment: .leading, spacing: 6) {
+            MarkdownView(text: text)
+                .frame(maxHeight: cut ? 95 : nil, alignment: .top)
+                .clipped()
+                .mask {
+                    // The last line fades: it may be cut through.
+                    LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: cut ? .clear : .black, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            if Wording.isLong(text) { MoreButton(expanded: $expanded) }
         }
     }
 }

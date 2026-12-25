@@ -61,20 +61,37 @@ public static class Wording
         ["cursor"] = "Cursor",
         ["github-copilot"] = "GitHub Copilot",
         ["chatgpt"] = "ChatGPT",
+        ["copilot"] = "Copilot",
+        ["opencode"] = "OpenCode",
+        ["windsurf"] = "Windsurf",
     };
 
-    /// <summary>An agent's name as people write it: "claude-code" is Claude Code.</summary>
+    /// <summary>An agent's name as people write it: "claude-code" is Claude
+    /// Code. One that isn't known keeps the name it gave itself, as in the
+    /// other apps.</summary>
     public static string AgentName(string name)
     {
         name = name.Trim();
-        if (agentNames.TryGetValue(name, out var known)) return known;
-        var words = name.Replace('-', ' ').Replace('_', ' ').Trim();
-        return words.Length == 0 ? "An agent" : char.ToUpper(words[0], CultureInfo.CurrentCulture) + words[1..];
+        return name.Length == 0 ? "An agent" : agentNames.GetValueOrDefault(name, name);
     }
 
     /// <summary>Who did something: "You", a person's name, or an agent.</summary>
     public static string AuthorName(Author a, string me) =>
         a.IsAgent ? AgentName(a.Name) : SameName(a.Name, me) ? "You" : a.Name;
+
+    /// <summary>"by Claude Code", "by you"</summary>
+    public static string By(Author a, string me)
+    {
+        var name = AuthorName(a, me);
+        return "by " + (name == "You" ? "you" : name);
+    }
+
+    /// <summary>"Last changed by Claude Code, 5 min ago"</summary>
+    public static string Did(string what, Author by, DateTimeOffset at, string me, DateTimeOffset now) =>
+        $"{what} {By(by, me)}, {StepWhen(at, now)}";
+
+    /// <summary>The chat something was done in; "" when it isn't known.</summary>
+    public static string Chat(Author a) => string.IsNullOrWhiteSpace(a.SessionName) ? "" : "Chat: " + a.SessionName.Trim();
 
     /// <summary>Who it is for: "Me", a name, or null for any agent.</summary>
     public static string? ForName(string? who, string me)
@@ -88,7 +105,7 @@ public static class Wording
 
     // Progress
 
-    static readonly HashSet<string> automatic = ["created", "pulled", "picked up", "status", "converted", "done"];
+    static readonly HashSet<string> automatic = ["created", "pulled", "picked up", "status", "converted", "done", "synced"];
 
     /// <summary>A step the server writes by itself (core.AutomaticSteps); it
     /// says nothing about the work.</summary>
@@ -179,12 +196,19 @@ public static class Wording
     public static bool IsAnswered(Item item) =>
         GroupOf(item.Status) == Group.Ready && LastStep(item.Progress) is { } e && IsAnswer(e);
 
+    public const string ContextChanged = "Changed the notes for the agent";
+
+    /// <summary>One line of the activity of all to-dos: "Started".</summary>
+    public static string ActivityText(ActivityEntry a) =>
+        a.Type == "context" ? ContextChanged : StepText(new ProgressEntry(a.At, a.Author, a.Step ?? "", a.Note), a.ItemKind);
+
     /// <summary>A step in plain words.</summary>
-    public static string StepText(ProgressEntry e) => e.Step switch
+    public static string StepText(ProgressEntry e, string kind = "todo") => e.Step switch
     {
-        "created" => "Created this to-do",
+        "created" => kind == "handoff" ? "Created this handoff" : "Created this to-do",
         "pulled" => "Started",
         "picked up" => "Picked up",
+        "synced" => "Synced",
         "done" => "Marked as done",
         "answer" => "Answered",
         "question" => "Asked a question",
@@ -206,7 +230,7 @@ public static class Wording
             "picked_up" => "Picked up",
             "done" => "Marked as done",
             "cancelled" => "Cancelled",
-            _ => "Changed its status",
+            _ => "Changed the status",
         };
     }
 
@@ -245,6 +269,20 @@ public static class Wording
 
     public static string PriorityName(string p) => p switch { "low" => "Low", "high" => "High", _ => "Normal" };
 
+    /// <summary>Beside the ID: "High priority · Tags: a, b".</summary>
+    public static string Facts(string priority, IReadOnlyCollection<string>? tags) =>
+        PriorityName(priority) + " priority" + (tags is { Count: > 0 } ? " · Tags: " + string.Join(", ", tags) : "");
+
+    // Long text. The same limits as on the Mac (TodoCore/Wording.swift).
+
+    /// <summary>Progress shows this many entries until asked for more.</summary>
+    public const int ProgressShown = 10;
+
+    /// <summary>Too long to show in full unasked: it is cut to five lines.</summary>
+    public static bool IsLong(string s) => s.EnumerateRunes().Count() > 400 || s.Count(c => c == '\n') > 6;
+
+    public static string More(bool expanded) => expanded ? "Show less" : "Show more";
+
     // Times
 
     public static string When(DateTimeOffset at, DateTimeOffset now)
@@ -253,7 +291,7 @@ public static class Wording
         if (ago < TimeSpan.FromSeconds(60)) return "Just now";
         if (ago < TimeSpan.FromMinutes(60)) return $"{(int)ago.TotalMinutes} min ago";
         var days = (now.LocalDateTime.Date - at.LocalDateTime.Date).Days;
-        if (days == 0 || ago < TimeSpan.FromHours(12)) return $"{(int)ago.TotalHours} h ago";
+        if (days == 0 || ago < TimeSpan.FromHours(6)) return $"{(int)ago.TotalHours} h ago";
         return Day(at, now, days);
     }
 
@@ -272,7 +310,7 @@ public static class Wording
     static string Day(DateTimeOffset at, DateTimeOffset now, int days)
     {
         if (days <= 1) return "Yesterday";
-        if (days < 30) return $"{days} days ago";
+        if (days < 7) return $"{days} days ago";
         var d = at.LocalDateTime;
         return d.ToString(d.Year == now.LocalDateTime.Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentCulture);
     }

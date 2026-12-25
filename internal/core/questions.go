@@ -72,7 +72,7 @@ func questionsFor(ctx context.Context, q querier, itemID string) ([]Question, er
 
 // Question returns one question.
 func (s *Service) Question(ctx context.Context, id string) (*Question, error) {
-	return getQuestion(ctx, s.db.Reader(), id)
+	return getQuestion(ctx, s.reader(), id)
 }
 
 func getQuestion(ctx context.Context, q querier, id string) (*Question, error) {
@@ -123,39 +123,38 @@ func (s *Service) Ask(ctx context.Context, itemID, question string, a Author) (*
 		return nil, err
 	}
 	var id string
-	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	from, _, err := s.change(ctx, "ask", itemID, a, question, func(tx querier, op *Op) ([]Event, error) {
 		cur, err := s.getItem(ctx, tx, itemID, GetOptions{lock: true})
 		if err != nil {
 			return nil, err
 		}
-		if cur.Status.Closed() {
+		op.meets(cur)
+		if cur.Status.Closed() && !op.replay {
 			return nil, invalid("status", "item is %s, so nobody is waiting for an answer. To work on it again, set its status to open with update_item first", cur.Status)
 		}
-		for range 5 {
-			id = newID("q", 6)
-			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM todo_for_ai.questions WHERE id = ?`, id).Scan(&n); err != nil {
-				return nil, err
-			}
-			if n == 0 {
-				break
-			}
-			id = ""
+		var already bool
+		id, already, err = op.newID(ctx, tx, "q", `SELECT count(*) FROM todo_for_ai.questions WHERE id = ?`,
+			`SELECT count(*) FROM todo_for_ai.questions WHERE id = ? AND asked_at = ?`)
+		if err != nil || already {
+			return nil, err
 		}
-		if id == "" {
-			return nil, invalid("", "could not generate a unique question id; retry")
+		now := op.At
+		status, closed := QuestionOpen, any(nil)
+		if cur.Status.Closed() {
+			// Finished on another device: nobody waits for the answer, but
+			// what was asked is kept.
+			status, closed = QuestionClosed, dbTime(now)
 		}
-		now := s.now()
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO todo_for_ai.questions (id, item_id, question, status, asked_by, asked_at)
-			VALUES (?, ?, ?, 'open', ?::jsonb, ?)`,
-			id, cur.ID, question, authorJSON(a), dbTime(now)); err != nil {
+			INSERT INTO todo_for_ai.questions (id, item_id, question, status, asked_by, asked_at, closed_at)
+			VALUES (?, ?, ?, ?, ?::jsonb, ?, ?)`,
+			id, cur.ID, question, status, authorJSON(a), dbTime(now), closed); err != nil {
 			return nil, err
 		}
 		if err := s.addProgressTx(ctx, tx, cur.ID, now, a, StepQuestion, question); err != nil {
 			return nil, err
 		}
-		if err := touch(ctx, tx, cur.ID, now, a); err != nil {
+		if err := touch(ctx, tx, cur.ID, op.stamp(cur), a); err != nil {
 			return nil, err
 		}
 		return s.questionEvent(EventQuestionAsked, &Question{ID: id, ItemID: cur.ID}, a), nil
@@ -163,7 +162,7 @@ func (s *Service) Ask(ctx context.Context, itemID, question string, a Author) (*
 	if err != nil {
 		return nil, err
 	}
-	return s.Question(ctx, id)
+	return getQuestion(ctx, from, id)
 }
 
 // Answer answers a question, or changes its answer. An answer from an agent
@@ -181,15 +180,21 @@ func (s *Service) Answer(ctx context.Context, questionID, answer string, a Autho
 	if err := checkLen("answer", answer, MaxAnswerLen); err != nil {
 		return nil, err
 	}
-	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	from, _, err := s.change(ctx, "answer", questionID, a, answer, func(tx querier, op *Op) ([]Event, error) {
 		qu, it, err := s.lockQuestion(ctx, tx, questionID)
 		if err != nil {
 			return nil, err
 		}
+		op.meets(it)
+		if qu.Status == QuestionClosed && op.replay {
+			// Too late for the question, but the answer is kept.
+			return s.questionEvent(EventQuestionAnswered, qu, a),
+				s.addProgressTx(ctx, tx, it.ID, op.At, a, StepAnswer, answer)
+		}
 		if qu.Status == QuestionClosed {
 			return nil, invalid("question", "%s was closed without an answer, so nobody is waiting for one. If it still matters, add the answer to the item's context", qu.ID)
 		}
-		now := s.now()
+		now := op.At
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE todo_for_ai.questions
 			SET status = 'answered', answer = ?, answered_by = ?::jsonb, answered_at = ?, on_behalf = ?
@@ -216,7 +221,7 @@ func (s *Service) Answer(ctx context.Context, questionID, answer string, a Autho
 				}
 			}
 		}
-		if err := touch(ctx, tx, it.ID, now, a); err != nil {
+		if err := touch(ctx, tx, it.ID, op.stamp(it), a); err != nil {
 			return nil, err
 		}
 		return s.questionEvent(EventQuestionAnswered, qu, a), nil
@@ -224,7 +229,7 @@ func (s *Service) Answer(ctx context.Context, questionID, answer string, a Autho
 	if err != nil {
 		return nil, err
 	}
-	return s.Question(ctx, questionID)
+	return getQuestion(ctx, from, questionID)
 }
 
 // Withdraw closes an open question that no longer needs an answer.
@@ -232,15 +237,19 @@ func (s *Service) Withdraw(ctx context.Context, questionID string, a Author) (*Q
 	if err := validateAuthor(a); err != nil {
 		return nil, err
 	}
-	err := s.saveEvents(ctx, func(tx querier) ([]Event, error) {
+	from, _, err := s.change(ctx, "withdraw", questionID, a, nil, func(tx querier, op *Op) ([]Event, error) {
 		qu, it, err := s.lockQuestion(ctx, tx, questionID)
 		if err != nil {
 			return nil, err
 		}
+		op.meets(it)
+		if qu.Status != QuestionOpen && op.replay {
+			return s.questionEvent(EventQuestionClosed, qu, a), nil // the answer counts
+		}
 		if qu.Status != QuestionOpen {
 			return nil, invalid("question", "%s is already %s; only an open question can be withdrawn", qu.ID, qu.Status)
 		}
-		now := s.now()
+		now := op.At
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.questions SET status = 'closed', closed_at = ? WHERE id = ?`, dbTime(now), qu.ID); err != nil {
 			return nil, err
@@ -248,7 +257,7 @@ func (s *Service) Withdraw(ctx context.Context, questionID string, a Author) (*Q
 		if err := s.addProgressTx(ctx, tx, it.ID, now, a, StepQuestionWithdrawn, qu.Question); err != nil {
 			return nil, err
 		}
-		if err := touch(ctx, tx, it.ID, now, a); err != nil {
+		if err := touch(ctx, tx, it.ID, op.stamp(it), a); err != nil {
 			return nil, err
 		}
 		return s.questionEvent(EventQuestionClosed, qu, a), nil
@@ -256,7 +265,7 @@ func (s *Service) Withdraw(ctx context.Context, questionID string, a Author) (*Q
 	if err != nil {
 		return nil, err
 	}
-	return s.Question(ctx, questionID)
+	return getQuestion(ctx, from, questionID)
 }
 
 // closeQuestions closes an item's open questions when the item is finished
@@ -302,8 +311,8 @@ func sameChatArg(a Author) string {
 // last wrote to it, leaving out its own. Call it before that chat's next
 // write is saved. A chat that never wrote to the item gets none: it reads
 // every question when it opens the item.
-func newAnswers(ctx context.Context, tx querier, itemID string, a Author) ([]Question, error) {
-	if a.Type != AuthorAgent {
+func newAnswers(ctx context.Context, tx querier, itemID string, a Author, op *Op) ([]Question, error) {
+	if a.Type != AuthorAgent || op.replay {
 		return nil, nil
 	}
 	a.SessionID, _ = CleanSession(a.SessionID, "")
@@ -320,9 +329,15 @@ func newAnswers(ctx context.Context, tx querier, itemID string, a Author) ([]Que
 	if !last.Valid {
 		return nil, nil
 	}
+	when := "q.answered_at"
+	if op.inCopy {
+		// An answer given on another device without a connection gets here
+		// later than it was given: nobody was told of it before that.
+		when = "GREATEST(q.answered_at, (SELECT x.at FROM todo_replica.arrived x WHERE x.question_id = q.id))"
+	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT `+questionColumns+` FROM todo_for_ai.questions q
-		WHERE q.item_id = ? AND q.status = 'answered' AND q.answered_at > ?
+		WHERE q.item_id = ? AND q.status = 'answered' AND `+when+` > ?
 		  AND NOT COALESCE(`+sameChat("q.answered_by", a)+`, false)
 		ORDER BY q.answered_at, q.id`, itemID, dbTime(last.Time), arg)
 	if err != nil {

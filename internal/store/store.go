@@ -6,16 +6,20 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/url"
+	"os"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,11 +47,40 @@ type DB struct {
 	address string
 	lost    lost
 	use     use
+	// Backup is the file with the list as it was before Open upgraded it to
+	// a newer schema. Empty if it didn't, or wasn't told where to put one.
+	Backup string
+
+	open   func(ctx context.Context) error // connects and migrates; see Ready
+	opened atomic.Bool
+	turn   chan struct{} // held while open runs
 }
 
 // Open connects to the database at address (postgres://…) and migrates it
-// to the latest schema.
+// to the latest schema, without a backup. For lists of the user there is
+// OpenWithBackup.
 func Open(ctx context.Context, address string) (*DB, error) {
+	return OpenWithBackup(ctx, address, "")
+}
+
+// OpenWithBackup is Open, but a list made by an older version is saved to a
+// file in the folder dir before it is upgraded. If that fails, it isn't.
+func OpenWithBackup(ctx context.Context, address, dir string) (*DB, error) {
+	db, err := OpenLater(address, dir, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Ready(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// OpenLater is OpenWithBackup for a database that may be out of reach now:
+// it connects when it is first needed. opened, if not nil, runs right after
+// that worked.
+func OpenLater(address, dir string, opened func(*DB)) (*DB, error) {
 	cfg, err := ParseAddress(address)
 	if err != nil {
 		return nil, err
@@ -58,11 +91,37 @@ func Open(ctx context.Context, address string) (*DB, error) {
 	// unused (Neon) can do so.
 	pool.SetMaxIdleConns(4)
 	pool.SetConnMaxIdleTime(time.Minute)
-	if err := migrate(ctx, pool); err != nil {
-		pool.Close()
-		return nil, err
+	db := &DB{pool: pool, address: address, use: use{wake: make(chan struct{}, 1)}, turn: make(chan struct{}, 1)}
+	db.open = func(ctx context.Context) (err error) {
+		if db.Backup, err = migrate(ctx, pool, dir, cfg.Host); err == nil && opened != nil {
+			opened(db)
+		}
+		return err
 	}
-	return &DB{pool: pool, address: address, use: use{wake: make(chan struct{}, 1)}}, nil
+	return db, nil
+}
+
+// Ready connects and migrates if that wasn't done yet (see OpenLater).
+// Write and Snapshot call it by themselves, Reader can't.
+func (db *DB) Ready(ctx context.Context) error {
+	if db.open == nil || db.opened.Load() {
+		return nil
+	}
+	select {
+	case db.turn <- struct{}{}:
+		defer func() { <-db.turn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if db.opened.Load() {
+		return nil
+	}
+	err := db.open(ctx)
+	db.note(ctx, err)
+	if err == nil {
+		db.opened.Store(true)
+	}
+	return err
 }
 
 // ParseAddress checks a database address. Errors never contain the password.
@@ -112,6 +171,9 @@ func (db *DB) Reader() Querier { return rebinder{db.pool, db} }
 
 // Write runs fn in a transaction.
 func (db *DB) Write(ctx context.Context, fn func(tx Querier) error) error {
+	if err := db.Ready(ctx); err != nil {
+		return err
+	}
 	tx, err := db.pool.BeginTx(ctx, nil)
 	db.note(ctx, err)
 	if err != nil {
@@ -192,8 +254,27 @@ func IsUnavailable(err error) bool {
 		// 08: connection errors; 57P0x: the server is stopping or starting.
 		return strings.HasPrefix(pe.Code, "08") || strings.HasPrefix(pe.Code, "57P0") || errors.As(err, &ce)
 	}
-	return errors.As(err, &ce) || errors.As(err, &ne) || pgconn.SafeToRetry(err)
+	// The last ones: a connection that broke while or before it was used.
+	return errors.As(err, &ce) || errors.As(err, &ne) || pgconn.SafeToRetry(err) ||
+		errors.Is(err, pgconn.ErrConnClosed) || errors.Is(err, driver.ErrBadConn) || errors.Is(err, io.ErrUnexpectedEOF)
 }
+
+// IsFull reports whether err means that there is no room left where the
+// database is: on the disk of this computer, or in what an online one allows.
+func IsFull(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "53100"
+}
+
+// IsCollision reports whether a change failed only because of another one at
+// the same moment, so that it is worth trying again.
+func IsCollision(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "40") || pe.Code == "23503")
+}
+
+// FullMessage is what to do about IsFull, for a list in use.
+const FullMessage = "The disk that holds your list is full, so this wasn’t saved. Make some room, then try again."
 
 type migration struct {
 	version int
@@ -237,39 +318,71 @@ func LatestVersion() int {
 }
 
 // migrate runs in one transaction: a migration that fails changes nothing.
-func migrate(ctx context.Context, db *sql.DB) error {
-	ms, err := loadMigrations()
-	if err != nil {
-		return err
-	}
+// It returns the backup it made in dir, if any.
+func migrate(ctx context.Context, db *sql.DB, dir, host string) (backup string, err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
+	current, err := lockSchema(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	latest := LatestVersion()
+	if current > latest {
+		return "", ErrNewerSchema
+	}
+	if current > 0 && current < latest && dir != "" {
+		if backup, err = writeBackup(ctx, db, dir, host, current); err != nil {
+			var file *fs.PathError
+			if errors.As(err, &file) {
+				return "", &Problem{Code: "no_backup", Detail: err.Error(), err: err,
+					Message: "Your list has to be upgraded for this version, but it couldn’t be backed up first. Check the free space on this computer."}
+			}
+			return "", fmt.Errorf("back up the list before upgrading it: %w", err)
+		}
+	}
+	if err := upgrade(ctx, tx, current, latest); err != nil {
+		if backup != "" {
+			os.Remove(backup) // the list is as it was; the next attempt saves it again
+		}
+		return "", err
+	}
+	return backup, tx.Commit()
+}
+
+// lockSchema makes other servers wait with their upgrade until tx ends, and
+// returns the schema version, 0 for a new list.
+func lockSchema(ctx context.Context, tx *sql.Tx) (current int, err error) {
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLock); err != nil {
-		return fmt.Errorf("wait for other servers to finish upgrading the database: %w", err)
+		return 0, fmt.Errorf("wait for other servers to finish upgrading the database: %w", err)
 	}
 	var exists bool
 	if err := tx.QueryRowContext(ctx, `SELECT to_regclass('todo_for_ai.schema_version') IS NOT NULL`).Scan(&exists); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
+		return 0, fmt.Errorf("read schema version: %w", err)
 	}
-	current := 0
 	if exists {
 		if err := tx.QueryRowContext(ctx, `SELECT version FROM todo_for_ai.schema_version`).Scan(&current); err != nil {
-			return fmt.Errorf("read schema version: %w", err)
+			return 0, fmt.Errorf("read schema version: %w", err)
 		}
 	} else if _, err := tx.ExecContext(ctx, `
 		CREATE SCHEMA IF NOT EXISTS todo_for_ai;
 		CREATE TABLE todo_for_ai.schema_version (version integer NOT NULL);
 		INSERT INTO todo_for_ai.schema_version VALUES (0);`); err != nil {
-		return fmt.Errorf("create tables (the database user needs permission to create a schema): %w", err)
+		return 0, fmt.Errorf("create tables (the database user needs permission to create a schema): %w", err)
 	}
-	if current > ms[len(ms)-1].version {
-		return ErrNewerSchema
+	return current, nil
+}
+
+// upgrade applies the migrations after version from, up to version to.
+func upgrade(ctx context.Context, tx *sql.Tx, from, to int) error {
+	ms, err := loadMigrations()
+	if err != nil {
+		return err
 	}
 	for _, m := range ms {
-		if m.version <= current {
+		if m.version <= from || m.version > to {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
@@ -279,5 +392,5 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }

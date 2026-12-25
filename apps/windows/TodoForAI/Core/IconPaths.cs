@@ -30,6 +30,7 @@ public static class IconPaths
         Icon.Alert => "M12 4 L21 19.5 H3 Z M12 10 V14 M12 16.8 H12.01",
         Icon.Offline => "M4 4 L20 20 M6 11.5 A9 9 0 0 1 10 9.4 M14.5 9.6 A9 9 0 0 1 18 11.5 M9 15 A4.5 4.5 0 0 1 12.5 13.8 M12 18.5 H12.01",
         Icon.Trash => "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7 M10 11 V16 M14 11 V16",
+        Icon.Clock => "M12 3 A9 9 0 1 0 12 21 A9 9 0 0 0 12 3 M12 7 V12 L15.5 14",
         Icon.Browser => "M14 4 H20 V10 M20 4 L11 13 M18 14 V20 H4 V6 H10",
         _ => "",
     };

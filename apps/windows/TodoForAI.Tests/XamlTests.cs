@@ -155,9 +155,9 @@ static partial class XamlTests
         var style = (string?)e.AncestorsAndSelf().FirstOrDefault(x => x.Name.LocalName == "Style")?.Attribute(X + "Key");
         return style switch
         {
-            "ListRow" => [typeof(NavEntry), typeof(HeaderRow), typeof(ItemRow)],
+            "ListRow" => [typeof(NavEntry), typeof(HeaderRow), typeof(ItemRow), typeof(ActivityRow)],
             "NavRow" => [typeof(NavEntry)],
-            "EntryRow" => [typeof(HeaderRow), typeof(ItemRow)],
+            "EntryRow" => [typeof(HeaderRow), typeof(ItemRow), typeof(ActivityRow)],
             "ToneText" => [typeof(ItemRow), typeof(Notice)],
             "ToneGlyph" => [typeof(NavEntry), typeof(ItemRow), typeof(TrayCard), typeof(Notice)],
             _ => [],

@@ -23,6 +23,8 @@ final class ListStore {
     /// The person's name, from GET /me: who "Me" is.
     private(set) var me = ""
     private(set) var toast: Toast?
+    /// How the exchange with the online list is going; nil before it is known.
+    private(set) var sync: SyncState?
 
     /// Every known row, and which lists they are in. Views filter by the
     /// row's status, so a row changes group the moment its status does.
@@ -185,6 +187,7 @@ final class ListStore {
     /// The groups on screen for the chosen view, or for the search.
     var visible: [GroupedItems] {
         if isSearching { return GroupedItems.split((resultIDs ?? []).compactMap(row)) }
+        if scope == .activity { return [] }  // ActivityView has its own rows
         let group = shownGroup
         return GroupedItems.split(rows(in: shownProject, done: group == .done)
             .filter { group == nil ? $0.group != .done : $0.group == group })
@@ -250,6 +253,7 @@ final class ListStore {
             // Another list: nothing here belongs to it.
             rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; projectDoneIDs = [:]; resultIDs = nil
             details = [:]; live = [:]; projects = []; me = ""
+            sync = nil
             selection = nil
             scope = .overview
             filter = ListFilter()
@@ -286,9 +290,10 @@ final class ListStore {
                     case .connected:
                         backoff.reset()
                         if before { refresh() }  // catch up on what was missed
+                        loadSync()
                         before = true
                     case .change(let c):
-                        changed(c.itemId)
+                        if c.type == ChangeEvent.syncChanged { loadSync() } else { changed(c.itemId) }
                     }
                 }
             } catch {}
@@ -456,14 +461,14 @@ final class ListStore {
     }
 
     private func loadDetail(_ id: String, _ api: APIClient) async throws -> Item? {
-        do { return try await api.item(id) } catch APIError.notFound { return nil }
+        do { return try await api.itemWithHistory(id, known: details[id]?.contextVersions) } catch APIError.notFound { return nil }
     }
 
     private func load(_ id: String) {
         guard let api else { return }
         Task {
             let at = saves
-            guard let item = try? await api.item(id), at == saves else { return }
+            guard let item = try? await api.itemWithHistory(id, known: details[id]?.contextVersions), at == saves else { return }
             details[id] = item
             if rows[id] == nil { rows[id] = item.asSummary }
         }
@@ -520,6 +525,11 @@ final class ListStore {
     /// Something is always selected when the list has rows.
     private func fixSelection() {
         guard phase == .ready, isLoaded else { return }
+        if scope == .activity, !isSearching {
+            // The to-do beside it stays until another is chosen.
+            if let selection, row(selection) == nil { self.selection = nil }
+            return
+        }
         let ids = visible.flatMap(\.items).map(\.id)
         if let selection, row(selection) != nil {
             // A finished item stays on screen until another is chosen.
@@ -669,6 +679,24 @@ final class ListStore {
         selection = linked.id
     }
 
+    /// A to-do from the Activity view, shown beside it. It may be in none of
+    /// the lists, such as a finished one.
+    func open(_ activity: Activity) async {
+        let id = activity.itemId
+        if row(id) == nil {
+            guard let api else { return show(Toast(notConnected)) }
+            do {
+                guard let item = try await loadDetail(id, api) else { return show(Toast("This to-do no longer exists.")) }
+                details[id] = item
+                rows[id] = item.asSummary
+            } catch {
+                return show(Toast("Couldn't open it. \(error.localizedDescription)"))
+            }
+        }
+        justChanged = id
+        selection = id
+    }
+
     @ObservationIgnored private var answered: [String: String] = [:]
 
     /// Adds a to-do. Throws so the form can keep the text and say why.
@@ -706,7 +734,7 @@ final class ListStore {
     /// The newest version of an item, for the Edit form.
     func fresh(_ id: String) async throws -> Item {
         guard let api else { throw TodoCLI.Failure(message: notConnected) }
-        let item = try await api.item(id)
+        let item = try await api.itemWithHistory(id, known: details[id]?.contextVersions)
         details[id] = item
         return item
     }
@@ -714,7 +742,11 @@ final class ListStore {
     func update(_ id: String, _ changes: ItemChanges, context: String?) async throws {
         guard let api else { throw TodoCLI.Failure(message: notConnected) }
         defer { saves += 1; refresh() }
-        if !changes.isEmpty { details[id] = try await api.update(id, changes) }
+        if !changes.isEmpty {
+            var item = try await api.update(id, changes)
+            item.contextVersions = details[id]?.contextVersions
+            details[id] = item
+        }
         if let context { try await api.replaceContext(id, context) }
     }
 
@@ -734,6 +766,53 @@ final class ListStore {
             show(Toast("Couldn't delete it. \(error.localizedDescription)"))
         }
         refresh()
+    }
+
+    // MARK: Sync
+
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+
+    private func loadSync() {
+        guard let api else { return }
+        syncTask?.cancel()
+        syncTask = Task {
+            guard let now = try? await api.sync(), !Task.isCancelled else { return }
+            sync = now
+        }
+    }
+
+    func syncNow() async { await syncing { try await $0.syncNow() } }
+    func downloadAgain() async { await syncing { try await $0.downloadAgain() } }
+    func retryChange(_ id: String) async { await syncing { try await $0.retry(change: id) } }
+    func discardChange(_ id: String) async { await syncing { try await $0.discard(change: id) } }
+
+    func restoreChange(_ id: String) async {
+        guard let api else { return }
+        do {
+            let item = try await api.restore(change: id)
+            show(Toast("Restored", action: "Open") { [weak self] in
+                self?.showAll(.overview)
+                self?.selection = item.id
+                Windows.shared.showList()
+            })
+        } catch {
+            show(Toast("Couldn't restore it. \(error.localizedDescription)"))
+        }
+        loadSync()
+        refresh()
+    }
+
+    private func syncing(_ work: (APIClient) async throws -> SyncState) async {
+        guard let api else { return }
+        do {
+            let now = try await work(api)
+            syncTask?.cancel()
+            sync = now
+        } catch is CancellationError {
+        } catch {
+            show(Toast(error.localizedDescription))
+            loadSync()
+        }
     }
 
     private var notConnected: String {

@@ -107,7 +107,7 @@ type ItemSummary struct {
 
 // AutomaticSteps are progress steps the service writes on its own when an
 // item is created or changes state. They say nothing about the work done.
-var AutomaticSteps = []string{"created", "pulled", "picked up", "status", "converted", "done"}
+var AutomaticSteps = []string{"created", "pulled", "picked up", "status", "converted", "done", stepSynced}
 
 // Item is the full record.
 type Item struct {

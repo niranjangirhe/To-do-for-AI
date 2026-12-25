@@ -10,8 +10,11 @@ public interface IListWork
 {
     /// <summary>Opens a list without changing anything, and counts it.</summary>
     Task<DatabaseAnswer> TestDatabase(ListPlace place, DatabaseTarget? target);
-    /// <summary>Moves to a list; the old one stays in use if that fails.</summary>
-    Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target);
+    /// <summary>Moves to a list; the old one stays in use if that fails, or
+    /// if it has changes that aren't online (IsUnsent), unless told to leave
+    /// them: they are sent when that list is used again. A list that an older
+    /// version made is only used with `upgrade`.</summary>
+    Task<DatabaseAnswer> UseDatabase(ListPlace place, DatabaseTarget? target, bool leaveUnsent, bool upgrade);
     /// <summary>Counts the to-dos in the list in use that another one doesn't have.</summary>
     Task<DatabaseAnswer> CountNew(ListPlace place, DatabaseTarget? target);
     /// <summary>Copies to-dos into the list in use, or only counts them.</summary>
@@ -85,8 +88,9 @@ public sealed class MoveQuestion : Observable
 
     /// <summary>`count` is null when it is the same place, with another
     /// address.</summary>
-    public MoveQuestion(ListPlace from, ListPlace to, int items, DatabaseAnswer? count)
+    public MoveQuestion(ListPlace from, ListPlace to, int items, DatabaseAnswer? count, bool upgrades = false)
     {
+        Upgrades = upgrades;
         (From, To, this.items) = (from, to, items);
         this.count = count is { Ok: true } ? count.Items : 0;
         skipped = count is { Ok: true } ? count.Skipped : 0;
@@ -97,6 +101,8 @@ public sealed class MoveQuestion : Observable
         Nothing = count switch
         {
             null => "Nothing is copied by switching. The list you use now stays as it is.",
+            // Lists can only be compared once both are up to date.
+            { Ok: false } when upgrades => $"Your to-dos stay in {from.Phrase()}. To bring them along, switch first, then use Advanced: copy to-dos from another list.",
             { Ok: false } => $"Your to-dos in {from.Phrase()} can’t be read right now, so they can’t come along. They stay there, and you can copy them later.",
             { Skipped: > 0 } => $"Everything in {from.Phrase()} is already there, so there is nothing to copy.",
             _ => "Your current list has no to-dos to bring along.",
@@ -107,6 +113,11 @@ public sealed class MoveQuestion : Observable
     public ListPlace To { get; }
     public int Items => items;
     public bool ListWasEmpty => items == 0;
+    /// <summary>An older version made the other list; using it here changes
+    /// it.</summary>
+    public bool Upgrades { get; }
+    public string UpgradeText =>
+        "An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this PC first.";
     /// <summary>The list in use was read, and has no to-dos at all.</summary>
     public bool LeavesNothing { get; }
 
@@ -161,8 +172,10 @@ public sealed class YourListModel : Observable
     DatabaseTarget target = new();
     int offerAsked;
 
-    public YourListModel(IListWork work, Func<bool> listIsEmpty)
+    public YourListModel(IListWork work, Func<bool> listIsEmpty, SyncModel? sync = null)
     {
+        Sync = sync ?? new SyncModel(new TodoStore());
+        Sync.PropertyChanged += (_, _) => { Raise(nameof(ShowsSync)); if (status != null) ShowStatus(); };
         this.work = work;
         this.listIsEmpty = listIsEmpty;
         Places = ListPlaces.All.Select(p => new PlaceChoice(p, Choose)).ToList();
@@ -174,6 +187,8 @@ public sealed class YourListModel : Observable
 
     public IReadOnlyList<PlaceChoice> Places { get; }
     public CopyModel Copy { get; }
+    public SyncModel Sync { get; }
+    public bool ShowsSync => Current == ListPlace.Online && Sync.IsOn;
     public ListStatus? Status => status;
     public ListPlace Current => status?.Place ?? ListPlace.ThisPc;
     public ListPlace Choice => choice;
@@ -227,7 +242,7 @@ public sealed class YourListModel : Observable
     void RaiseReady()
     {
         Raise(nameof(IsFree)); Raise(nameof(CanChoose)); Raise(nameof(CanUseOnline));
-        foreach (var n in new[] { StatusNotice, moved, offer })
+        foreach (var n in new[] { StatusNotice, moved, offer, result })
             if (n != null) n.CanPress = IsFree;
         Copy.RaiseReady();
     }
@@ -244,7 +259,7 @@ public sealed class YourListModel : Observable
     {
         foreach (var p in Places) p.Show(p.Place == choice, IsKnown && p.Place == Current);
         foreach (var name in new[] { nameof(Choice), nameof(HasMoved), nameof(HasOffer), nameof(ShowsThisPc), nameof(ShowsSaved), nameof(ShowsMeanwhile),
-                     nameof(ShowsOnline), nameof(ShowsCopy), nameof(CanCancelChange) })
+                     nameof(ShowsOnline), nameof(ShowsCopy), nameof(ShowsSync), nameof(CanCancelChange) })
             Raise(name);
         Copy.RaiseShown();
     }
@@ -258,12 +273,7 @@ public sealed class YourListModel : Observable
         var before = status;
         status = now;
         busy = isBusy;
-        var notice = Describe(now);
-        if (!notice.SaysTheSame(StatusNotice))
-        {
-            StatusNotice = notice;
-            Raise(nameof(StatusNotice));
-        }
+        ShowStatus();
         if (now != null && (before == null || before.Place != now.Place))
         {
             choice = now.Place;
@@ -284,6 +294,14 @@ public sealed class YourListModel : Observable
         }
         ShowPlaces();
         RaiseReady();
+    }
+
+    void ShowStatus()
+    {
+        var notice = Describe(status);
+        if (notice.SaysTheSame(StatusNotice)) return;
+        StatusNotice = notice;
+        Raise(nameof(StatusNotice));
     }
 
     /// <summary>The fields as they are saved.</summary>
@@ -312,7 +330,8 @@ public sealed class YourListModel : Observable
         return new Notice(true, s.Place switch
         {
             ListPlace.ThisPc => "Only this computer can use it.",
-            _ => $"Connected to {s.Database}.",
+            // With a copy on this PC it works without a connection too.
+            _ => Sync.IsOn ? $"It is kept at {s.Database}." : $"Connected to {s.Database}.",
         }, heading);
     }
 
@@ -416,11 +435,12 @@ public sealed class YourListModel : Observable
     public async Task Ask() => Question = await Prepare() ?? Question;
 
     /// <summary>For setup: asks only if the list in use has to-dos, or can't
-    /// be read, so that none are left behind silently.</summary>
+    /// be read, so that none are left behind silently, or if other devices with
+    /// an older version would lose the new list.</summary>
     public async Task AskIfNeeded()
     {
         if (await Prepare() is not { } q) return;
-        if (!q.LeavesNothing)
+        if (!q.LeavesNothing || q.Upgrades)
         {
             Question = q;
             return;
@@ -447,7 +467,7 @@ public sealed class YourListModel : Observable
             }
             // The list was changed elsewhere meanwhile: what the question
             // would say isn't true any more.
-            return from == Current && to == choice ? new MoveQuestion(from, to, a.Items, count) : null;
+            return from == Current && to == choice ? new MoveQuestion(from, to, a.Items, count, a.Upgrade) : null;
         }
         finally { Done(); }
     }
@@ -461,14 +481,19 @@ public sealed class YourListModel : Observable
         await Go(q);
     }
 
-    async Task Go(MoveQuestion q)
+    async Task Go(MoveQuestion q, bool leaveUnsent = false)
     {
         if (!IsFree) return;
         Offer = null;
         Working = "Switching…";
         try
         {
-            var a = await work.UseDatabase(q.To, TargetFor(q.To));
+            var a = await work.UseDatabase(q.To, TargetFor(q.To), leaveUnsent, q.Upgrades);
+            if (a.IsUnsent)
+            {
+                Result = new Notice(false, Why(a), "Your list isn’t switched yet.", button: "Switch anyway", action: () => Go(q, leaveUnsent: true));
+                return;
+            }
             if (!a.Ok)
             {
                 Result = Unchanged(a);

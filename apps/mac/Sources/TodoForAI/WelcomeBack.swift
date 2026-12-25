@@ -44,11 +44,20 @@ struct WelcomeBackStep: View {
         Sheets.shared.mainQuestion = Confirmation(
             title: "Start with an empty list?", text: Self.warning(state.status), button: "Start Fresh",
             returnConfirms: false, action: {
-                Task {
-                    problem = await state.startFresh()
-                    if problem == nil { finish(fresh: true) }
-                }
+                startFresh()
             })
+    }
+
+    private func startFresh(discardUnsent: Bool = false) {
+        Task {
+            problem = nil
+            let p = await state.startFresh(discardUnsent: discardUnsent)
+            guard let p else { return finish(fresh: true) }
+            guard p.isUnsent else { problem = p.message; return }
+            Sheets.shared.mainQuestion = Confirmation(
+                title: "Delete changes that aren’t online?", text: p.message + " This can’t be undone.",
+                button: "Delete Them and Start Fresh", returnConfirms: false, action: { startFresh(discardUnsent: true) })
+        }
     }
 
     /// An empty list on this Mac and no other: there is nothing to ask.
@@ -59,10 +68,10 @@ struct WelcomeBackStep: View {
 
     /// What starting fresh deletes, and what it doesn't.
     static func warning(_ s: InstallStatus?) -> String {
-        let local = "The list on this Mac is deleted. This can't be undone."
+        let local = "The list on this Mac is deleted, with all backups. This can't be undone."
         guard let s, s.onlineAddress != nil else { return local }
         let online = "This Mac forgets the address of your online list. That list is not deleted: it stays in your database."
-        return s.place == .online ? online + " A list on this Mac from before is deleted, which can't be undone." : local + " " + online
+        return s.place == .online ? online + " A list on this Mac from before is deleted, with all backups, which can't be undone." : local + " " + online
     }
 
     private func finish(fresh: Bool = false) {

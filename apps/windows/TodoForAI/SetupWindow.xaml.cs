@@ -96,14 +96,20 @@ public partial class SetupWindow : Window
 
     async void Fresh_Click(object sender, RoutedEventArgs e)
     {
-        const string local = "The list on this PC is deleted. This can't be undone.";
+        const string local = "The list on this PC is deleted, with all backups. This can't be undone.";
         const string online = "This PC forgets the address of your online list. That list is not deleted: it stays in your database.";
         var s = state.Status;
         var text = string.IsNullOrEmpty(s?.OnlineAddress) ? local
-            : s.Place == Core.ListPlace.Online ? online + " A list on this PC from before is deleted, which can't be undone."
+            : s.Place == Core.ListPlace.Online ? online + " A list on this PC from before is deleted, with all backups, which can't be undone."
             : local + " " + online;
         if (!AppDialog.Ask(this, "Start with an empty list?", text, "Start fresh", enterConfirms: false)) return;
-        FreshProblem.Text = await state.StartFresh() ?? "";
+        var a = await state.StartFresh();
+        if (a.IsUnsent)
+        {
+            if (!AppDialog.Ask(this, "Delete changes that aren’t online?", a.Message + " This can’t be undone.", "Delete them and start fresh", enterConfirms: false)) return;
+            a = await state.StartFresh(discardUnsent: true);
+        }
+        FreshProblem.Text = a.Ok ? "" : a.Message ?? "Something went wrong.";
         if (FreshProblem.Text.Length == 0) LeaveWelcome();
     }
 

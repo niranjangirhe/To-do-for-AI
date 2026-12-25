@@ -218,6 +218,9 @@ func (t *tools) createItem(ctx context.Context, req *mcp.CallToolRequest, in cre
 	if len(it.Links) > 0 {
 		fmt.Fprintf(&b, " Linked: %s.", linkLine(it.Links))
 	}
+	if res.NotOnline {
+		b.WriteString(" It is saved on this computer, but not online yet: other devices see it when there is a connection again. Tell the user.")
+	}
 	if len(res.Similar) > 0 {
 		b.WriteString("\n\nSimilar open items. If the new item duplicates one, cancel the new one (update_item status cancelled) and update the existing one instead:\n")
 		for _, s := range res.Similar {

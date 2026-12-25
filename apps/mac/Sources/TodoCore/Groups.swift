@@ -59,10 +59,13 @@ public enum ListScope: Hashable, Sendable {
     case group(ItemGroup)
     case project(id: String, name: String)
     case noProject
+    /// What happened to all to-dos, instead of a list of them.
+    case activity
 
     public var title: String {
         switch self {
         case .overview: "Overview"
+        case .activity: "Activity"
         case .group(let g): g.title
         case .project(_, let name): name
         case .noProject: "No project"
@@ -73,7 +76,7 @@ public enum ListScope: Hashable, Sendable {
     public var isProject: Bool {
         switch self {
         case .project, .noProject: true
-        case .overview, .group: false
+        case .overview, .group, .activity: false
         }
     }
 }
@@ -100,7 +103,7 @@ public struct ListFilter: Hashable, Sendable {
     /// The status on screen; nil is everything open.
     public func group(in scope: ListScope) -> ItemGroup? {
         switch scope {
-        case .overview: nil
+        case .overview, .activity: nil
         case .group(let g): g
         case .project, .noProject: group
         }
@@ -109,7 +112,7 @@ public struct ListFilter: Hashable, Sendable {
     /// The project on screen.
     public func project(in scope: ListScope) -> ProjectFilter {
         switch scope {
-        case .overview, .group: project
+        case .overview, .group, .activity: project
         case .project(let id, _): .project(id: id)
         case .noProject: .noProject
         }
@@ -126,7 +129,7 @@ public struct ListFilter: Hashable, Sendable {
 
 extension ProgressEntry {
     /// Steps the server writes on its own (core.AutomaticSteps).
-    static let automaticSteps: Set<String> = ["created", "pulled", "picked up", "status", "converted", "done"]
+    static let automaticSteps: Set<String> = ["created", "pulled", "picked up", "status", "converted", "done", "synced"]
 
     public var isAutomatic: Bool { Self.automaticSteps.contains(step) }
     /// What the person wrote back to an agent; not a question.

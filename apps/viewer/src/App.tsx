@@ -12,6 +12,7 @@ import { commandK, isMac, setLetters, useKeys, useLetters } from './keys'
 import { downWords, List } from './List'
 import { cached, LiveProvider, useLive } from './live'
 import { Palette } from './Palette'
+import { SyncBanner, SyncDialog } from './Sync'
 import { setTheme, themes, useTheme } from './theme'
 import { usePlace, views } from './urls'
 import { useWide } from './wide'
@@ -123,6 +124,7 @@ function Page() {
     <div className={alone ? 'app has-page' : item ? 'app has-item' : 'app'}>
       <Header />
       <Banner />
+      <SyncBanner />
       {place.known ? (
         <main className="columns">
           {/* Stays in place while a to-do covers it, so it keeps its state. */}
@@ -340,6 +342,8 @@ function Overlays() {
       return <CopyByHand text={overlay.text} />
     case 'palette':
       return <Palette />
+    case 'sync':
+      return <SyncDialog />
     case 'keys':
       return <KeysHelp />
     default:

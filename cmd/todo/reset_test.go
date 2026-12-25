@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
 func TestResetStartsWithAnEmptyList(t *testing.T) {
@@ -32,6 +35,11 @@ func TestResetStartsWithAnEmptyList(t *testing.T) {
 		t.Fatalf("after a cancelled reset: %+v", a)
 	}
 
+	backup := filepath.Join(store.BackupDir(p.home), "list.jsonl.gz")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(backup), 0o700), os.WriteFile(backup, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+
 	out, ok := p.run("", "reset", "--yes")
 	if !ok || !strings.Contains(out, "empty list") || !strings.Contains(out, "stays in your database") {
 		t.Fatalf("reset: %v, %s", ok, out)
@@ -51,6 +59,9 @@ func TestResetStartsWithAnEmptyList(t *testing.T) {
 	}
 	if _, err := os.Stat(localpg.Dir(p.home) + ".deleted"); err == nil {
 		t.Error("the old list is still on disk")
+	}
+	if _, err := os.Stat(backup); err == nil {
+		t.Error("the backup of the old list is still on disk")
 	}
 	// It is a list like any other.
 	if _, ok := p.run("", "add", "New to-do"); !ok {

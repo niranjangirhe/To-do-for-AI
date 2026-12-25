@@ -82,6 +82,25 @@ public struct APIClient: Sendable {
         try await get("items/\(escape(id))", progressOnly ? [.init(name: "include", value: "progress")] : [])
     }
 
+    /// The item with everything its page shows. `known` are the versions of
+    /// the notes for the agent loaded before: they never change, so they are
+    /// only fetched again when there is a newer one. The first time both are
+    /// fetched at once, so that opening a to-do takes no longer.
+    public func itemWithHistory(_ id: String, known: [ContextVersion]? = nil) async throws -> Item {
+        async let first = known == nil ? contextVersions(id) : nil
+        var i = try await item(id)
+        let loaded = try await first
+        let known = known ?? loaded ?? []
+        if i.contextVersion == 0 {
+            i.contextVersions = []
+        } else if known.contains(where: { $0.version >= i.contextVersion }) {
+            i.contextVersions = known
+        } else {
+            i.contextVersions = try await contextVersions(id)
+        }
+        return i
+    }
+
     private struct Created: Decodable { var item: Item }
 
     public func create(_ new: NewItem) async throws -> Item {
@@ -161,6 +180,26 @@ public struct APIClient: Sendable {
     public func signInLink(path: String = "/") async throws -> URL {
         let d = try await data("POST", "auth/link", query: [.init(name: "next", value: path)])
         return try decode(Link.self, d).url
+    }
+
+    // MARK: Sync
+
+    /// Nil from a server that doesn't know it yet.
+    public func sync() async throws -> SyncState? {
+        do { return try await get("sync") } catch APIError.notFound { return nil }
+    }
+
+    public func syncNow() async throws -> SyncState { try decode(SyncState.self, await data("POST", "sync")) }
+    public func downloadAgain() async throws -> SyncState { try decode(SyncState.self, await data("POST", "sync/download")) }
+    /// Brings back a to-do that was deleted on another device.
+    public func restore(change id: String) async throws -> Item {
+        try decode(Item.self, await data("POST", "sync/changes/\(escape(id))/restore"))
+    }
+    public func retry(change id: String) async throws -> SyncState {
+        try decode(SyncState.self, await data("POST", "sync/changes/\(escape(id))/retry"))
+    }
+    public func discard(change id: String) async throws -> SyncState {
+        try decode(SyncState.self, await data("POST", "sync/changes/\(escape(id))/discard"))
     }
 
     // MARK: Live updates

@@ -341,33 +341,58 @@ func (c *copier) copyBatch(ctx context.Context, ids []string) error {
 
 // index writes the search rows, like syncSearch but many at a time.
 func (c *copier) index(ctx context.Context, ids []string) error {
-	return c.each(ctx, `
+	return c.each(ctx, indexSQL, ids, func(rows []jsonRow) error { return writeIndex(ctx, c.to, rows) })
+}
+
+// Index writes the search rows of the items in ids, which must be there.
+func Index(ctx context.Context, tx store.Querier, ids []string) error {
+	for part := range slices.Chunk(ids, 20) {
+		// All of them first: one transaction can't read and write at once.
+		texts, err := stringsOf(ctx, tx, indexSQL, toJSON(part))
+		if err != nil {
+			return err
+		}
+		rows := make([]jsonRow, len(texts))
+		for i, t := range texts {
+			if err := json.Unmarshal([]byte(t), &rows[i]); err != nil {
+				return err
+			}
+		}
+		if err := writeIndex(ctx, tx, rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const indexSQL = `
 		SELECT json_build_object('id', i.id, 'title', i.title, 'summary', i.summary, 'notes', i.notes, 'body', COALESCE(cv.body, ''))::text
 		FROM todo_for_ai.items i
 		LEFT JOIN todo_for_ai.context_versions cv ON cv.item_id = i.id AND cv.version = i.context_version
-		WHERE i.id IN (`+idList+`)`, ids,
-		func(rows []jsonRow) error {
-			type entry struct {
-				ID   string `json:"id"`
-				Head string `json:"head"`
-				All  string `json:"everything"`
-			}
-			out := make([]entry, 0, len(rows))
-			for _, r := range rows {
-				var id, title, summary, notes, body string
-				if err := errors.Join(json.Unmarshal(r["id"], &id), json.Unmarshal(r["title"], &title), json.Unmarshal(r["summary"], &summary),
-					json.Unmarshal(r["notes"], &notes), json.Unmarshal(r["body"], &body)); err != nil {
-					return err
-				}
-				out = append(out, entry{id, searchText(title, summary), searchText(title, summary, notes, body)})
-			}
-			_, err := c.to.ExecContext(ctx, `
+		WHERE i.id IN (` + idList + `)`
+
+func writeIndex(ctx context.Context, to querier, rows []jsonRow) error {
+	type entry struct {
+		ID   string `json:"id"`
+		Head string `json:"head"`
+		All  string `json:"everything"`
+	}
+	out := make([]entry, 0, len(rows))
+	for _, r := range rows {
+		var id, title, summary, notes, body string
+		if err := errors.Join(json.Unmarshal(r["id"], &id), json.Unmarshal(r["title"], &title), json.Unmarshal(r["summary"], &summary),
+			json.Unmarshal(r["notes"], &notes), json.Unmarshal(r["body"], &body)); err != nil {
+			return err
+		}
+		out = append(out, entry{id, searchText(title, summary), searchText(title, summary, notes, body)})
+	}
+	_, err := to.ExecContext(ctx, `
 				INSERT INTO todo_for_ai.item_search (item_id, headline, everything)
 				SELECT id, to_tsvector('pg_catalog.simple', head) || to_tsvector('pg_catalog.english', head),
 				       to_tsvector('pg_catalog.simple', everything) || to_tsvector('pg_catalog.english', everything)
-				FROM json_to_recordset(?::json) AS r(id text, head text, everything text)`, toJSON(out))
-			return err
-		})
+				FROM json_to_recordset(?::json) AS r(id text, head text, everything text)
+				ON CONFLICT (item_id) DO UPDATE SET headline = excluded.headline, everything = excluded.everything`, toJSON(out))
+	return err
 }
 
 // each reads rows of the source as JSON and hands them on in portions.

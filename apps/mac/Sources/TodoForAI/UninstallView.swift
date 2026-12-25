@@ -7,6 +7,8 @@ struct UninstallSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var deleteData = false
     @State private var running = false
+    /// What would be lost, once that was checked and isn't nothing.
+    @State private var unsent: String?
     @State private var result: AppState.UninstallResult?
 
     var body: some View {
@@ -40,10 +42,18 @@ struct UninstallSheet: View {
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
+            .disabled(running)
+            .onChange(of: deleteData) { unsent = nil }
             Text(consequence)
                 .font(.caption)
                 .foregroundStyle(deleteData ? .red : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let unsent {
+                Label(unsent, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.needs)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack {
                 if running {
@@ -54,11 +64,16 @@ struct UninstallSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(running)
-                Button(deleteData ? "Uninstall and Delete Everything" : "Uninstall", role: .destructive) {
+                Button(unsent != nil ? "Delete Everything Anyway" : deleteData ? "Uninstall and Delete Everything" : "Uninstall", role: .destructive) {
                     Task {
                         running = true
-                        result = await state.uninstall(deleteData: deleteData)
-                        running = false
+                        defer { running = false }
+                        let agreed = unsent != nil
+                        if deleteData, !agreed {
+                            unsent = await state.unsentWarning()
+                            if unsent != nil { return }
+                        }
+                        result = await state.uninstall(deleteData: deleteData, discardUnsent: agreed)
                     }
                 }
                 .disabled(running)

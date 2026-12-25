@@ -56,6 +56,49 @@ func TestLinksCountOpenQuestions(t *testing.T) {
 	want("finished", 0)
 }
 
+// Both items show who linked them and when; siblings were never linked.
+func TestLinksSayWhoAddedThem(t *testing.T) {
+	ctx := context.Background()
+	s := newTestService(t)
+	shop := mustCreate(t, s, CreateInput{Title: "Shop", Summary: "The shop.", Author: human})
+	mustCreate(t, s, CreateInput{Title: "API", Summary: "The API.", Author: claude,
+		Links: []LinkInput{{Relation: RelParent, ID: shop.ID}}})
+	pages := mustCreate(t, s, CreateInput{Title: "Pages", Summary: "The pages.", Author: claude,
+		Links: []LinkInput{{Relation: RelParent, ID: shop.ID}}})
+	docs := mustCreate(t, s, CreateInput{Title: "Docs", Summary: "The docs.", Author: human})
+	if _, err := s.Update(ctx, docs.ID, UpdateInput{Link: []LinkInput{{Relation: RelAfter, ID: pages.ID}}, Author: codex}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		shop.ID:  "child API claude-code, child Pages claude-code",
+		pages.ID: "parent Shop claude-code, sibling API -, before Docs codex",
+		docs.ID:  "after Pages codex",
+	} {
+		it, err := s.Get(ctx, id, GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range it.Links {
+			by := "-"
+			if l.CreatedBy != nil {
+				by = l.CreatedBy.Name
+			}
+			if (l.CreatedBy == nil) != (l.CreatedAt == nil) {
+				t.Errorf("%s: author without a time, or the other way round: %+v", it.Title, l)
+			}
+			got = append(got, string(l.Relation)+" "+l.Title+" "+by)
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s: %s\nwant %s", it.Title, strings.Join(got, ", "), want)
+		}
+	}
+	it, _ := s.Get(ctx, pages.ID, GetOptions{})
+	if at := it.Links[0].CreatedAt; !at.Equal(pages.CreatedAt) {
+		t.Errorf("linked at %v, want when it was created: %v", at, pages.CreatedAt)
+	}
+}
+
 func TestLinksShowOnBothItems(t *testing.T) {
 	ctx := context.Background()
 	s := newTestService(t)

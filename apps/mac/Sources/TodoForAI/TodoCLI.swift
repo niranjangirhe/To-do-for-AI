@@ -194,12 +194,17 @@ struct DatabaseAnswer: Decodable, Sendable {
     var items: Int?
     var projects: Int?
     var skipped: Int?
+    /// An older version made the list; using it here changes it.
+    var upgrade: Bool?
 }
 
 /// Why a database can't be used: what to do, and the technical message.
 struct DatabaseProblem: LocalizedError, Decodable, Sendable {
     let message: String
     var detail: String?
+    /// "unsent": changes made here aren't online yet.
+    var code: String?
+    var isUnsent: Bool { code == "unsent" }
     var errorDescription: String? { message }
 }
 

@@ -12,6 +12,7 @@ struct Confirmation {
     var cancel = "Cancel"
     /// Return goes ahead. Off for what deletes a whole list.
     var returnConfirms = true
+    var onCancel: @MainActor () -> Void = {}
     var action: @MainActor () -> Void = {}
 }
 
@@ -50,7 +51,7 @@ private struct ConfirmOverlay: ViewModifier {
             HStack {
                 Spacer()
                 if let button = c.button {
-                    Button(c.cancel) { item = nil }.tint(.primary).keyboardShortcut(.cancelAction)
+                    Button(c.cancel) { item = nil; c.onCancel() }.tint(.primary).keyboardShortcut(.cancelAction)
                     let go = Button(button) { item = nil; c.action() }.prominentButton()
                     if c.returnConfirms { go.keyboardShortcut(.defaultAction) } else { go }
                 } else {

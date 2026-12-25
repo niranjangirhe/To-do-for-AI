@@ -28,6 +28,8 @@ interface Live {
   asOf: Date
   /** Increases whenever data should be fetched again. */
   tick: number
+  /** Increases when the state of syncing may have changed (Sync.tsx). */
+  syncTick: number
   /** Item ids changed in the last few seconds, for highlighting. */
   fresh: Set<string>
   refresh: () => void
@@ -39,6 +41,7 @@ const LiveContext = createContext<Live>({
   live: false,
   asOf: new Date(),
   tick: 0,
+  syncTick: 0,
   fresh: new Set(),
   refresh: () => {},
   report: () => {},
@@ -55,6 +58,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState<Problem>() // the last request
   const [asOf, setAsOf] = useState(() => new Date())
   const [tick, setTick] = useState(0)
+  const [syncTick, setSyncTick] = useState(0)
   const [fresh, setFresh] = useState<Set<string>>(new Set())
   const failures = useRef(0)
   const reconnect = useRef(() => {})
@@ -124,7 +128,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         retry = window.setTimeout(connect, backoff(attempts++))
       }
       s.addEventListener('change', (msg) => {
-        const id = (JSON.parse((msg as MessageEvent).data) as ChangeEvent).item_id
+        const { type, item_id: id } = JSON.parse((msg as MessageEvent).data) as ChangeEvent
+        if (type === 'sync.changed') return setSyncTick((t) => t + 1)
         bumpSoon(80)
         if (!id) return
         setFresh((f) => new Set(f).add(id))
@@ -190,8 +195,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   const problem = failed ?? (settledDown ? 'stopped' : undefined)
   const value = useMemo(
-    () => ({ live, problem, asOf, tick, fresh, refresh, report }),
-    [live, problem, asOf, tick, fresh, refresh, report],
+    () => ({ live, problem, asOf, tick, syncTick, fresh, refresh, report }),
+    [live, problem, asOf, tick, syncTick, fresh, refresh, report],
   )
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>
 }

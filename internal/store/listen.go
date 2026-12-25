@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -213,6 +215,17 @@ func (db *DB) waitForNotice(ctx context.Context, conn *pgx.Conn) (string, error)
 		return n.Payload, nil
 	}
 	return "", err
+}
+
+// Identity names the database at address, without the password: the same
+// for Neon's direct and pooled address. The user counts too, as all of
+// Supabase's projects share their pooler's host and database name.
+func Identity(address string) (string, error) {
+	c, err := ParseAddress(directAddress(address))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s@%s/%s", c.User, net.JoinHostPort(strings.ToLower(c.Host), strconv.Itoa(int(c.Port))), c.Database), nil
 }
 
 // directAddress is the address to listen at. Neon's pooler, whose host name

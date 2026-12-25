@@ -16,6 +16,7 @@ import TodoCore
 ///     key <keycode> <chars|-> [cmd,shift,opt,ctrl]
 ///     type <text>
 ///     swipe <window> <x> <y> <dx>  a two-finger swipe
+///     scroll <window> <x> <y> <dy>  what is at that place, down by dy
 ///     menu <Menu>/<Item>           performs it if enabled
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
@@ -119,6 +120,20 @@ final class DebugDriver {
             }
             try? await Task.sleep(for: .milliseconds(700))
             return "ok"
+        case "scroll":
+            guard let w = window(a[1]) else { return "no window" }
+            let at = NSPoint(x: num(2), y: w.frame.height - num(3))
+            func scroller(_ v: NSView) -> NSScrollView? {
+                v.subviews.reversed().lazy.compactMap(scroller).first
+                    ?? (v as? NSScrollView).flatMap { $0.convert($0.bounds, to: nil).contains(at) && ($0.documentView?.frame.height ?? 0) > $0.frame.height ? $0 : nil }
+            }
+            guard let s = w.contentView.flatMap(scroller), let doc = s.documentView else { return "nothing to scroll" }
+            var to = s.contentView.bounds
+            to.origin.y += (doc.isFlipped ? 1 : -1) * num(4)
+            s.contentView.scroll(to: s.contentView.constrainBoundsRect(to).origin)
+            s.reflectScrolledClipView(s.contentView)
+            try? await Task.sleep(for: .milliseconds(300))
+            return "at \(Int(s.contentView.bounds.minY)) of \(Int(doc.frame.height))"
         case "rowactions":  // <row>: what a swipe on that row offers
             func table(_ v: NSView) -> NSTableView? {
                 if let t = v as? NSTableView, t.numberOfRows > Int(num(1)), t.window?.toolbar != nil, t.frame.width > 260 { return t }
@@ -187,7 +202,7 @@ final class DebugDriver {
             return "\(await ListStore.shared.answer(a[1], question: a[2] == "-" ? nil : a[2], a[3...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
-            return "keyboardNavigation=\(NSApp.isFullKeyboardAccessEnabled) page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
+            return "sync=\(s.sync.map { "\($0.state) \($0.shortLine ?? "-")" } ?? "nil") keyboardNavigation=\(NSApp.isFullKeyboardAccessEnabled) page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
         default: return "unknown command"
         }
     }

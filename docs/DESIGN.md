@@ -234,7 +234,92 @@ Decided with the user on 2026-12-24. When work splits into branches (front end, 
 | Refused: a link to itself, to an item that doesn't exist, and a parent that is already below its child. | These make no sense. Nothing else is checked. |
 | Deleting an item removes its links, not the linked items. | |
 
-- `get_item` and `pull_item` list the linked items with relation, id, kind, status and title. The REST API returns the same as `links` on an item.
+- `get_item` and `pull_item` list the linked items with relation, id, kind, status and title. The REST API returns the same as `links` on an item, with `created_by` and `created_at`: who linked the two and when. A sibling has neither, as nobody links those.
 - Agents add links with `links` on `create_item` and with `link` / `unlink` on `update_item`: `{ id, relation }`, where `relation` says what the other item is to this one (`parent`, `child`, `related`) or that this one comes `after` / `before` it. The REST API takes the same fields on `POST /items` and `PATCH /items/{id}`.
 - Linking writes no progress entry and doesn't touch the other item. Both items get a live `item.updated` event.
 - Copying a list keeps a link when the items at both its ends are in the destination.
+
+## 14. Numbered changes
+
+The base for a copy of an online list on each computer (0.6): a device asks "what changed after number N?" and gets only that. Migration `0004_changes.sql`; read by the copy (section 15).
+
+- **`list_state`** has one row: a random id of the list and the number of the last change. **`changes`** has the last number of each to-do and project, also of deleted ones. **`applied_ops`** holds the ids of changes that devices sent, so that one sent twice is applied once.
+- **Triggers in the database** fill them, not the program. A server of an older version that is still running, on this or another device, is counted too.
+- A to-do counts as changed with everything that belongs to it: context, progress, tags, questions, and links at both ends.
+- One transaction gets one number. The triggers run right before the commit and lock the counter until it is done, so numbers follow the order of the commits: who has seen number N has missed nothing below it. A plain sequence or a time can't promise that.
+- The price: commits to one list wait for each other for the length of one commit.
+- What was there before the upgrade is change 1. A restored backup is a new list with a new id. A copy of the database made at the provider (a branch in Neon) keeps the id, so a local copy must remember the server's address as well.
+
+## 15. A copy of the online list on each computer
+
+From 0.6 on every online list has one. `sync = "off"` in `config.toml` is the way out if it has a problem: the server then works online directly, as before. Normally it works on a copy of the online list in the local Postgres (`internal/replica`). Reading and saving take no connection; changes are sent right after they are saved. The online list stays the one true version.
+
+- **Where:** a database of its own, `copy_<hash>`, next to the one of a list that is only on this computer. The name comes from the online address without its password (user, host, port, database; Neon's pooled and direct host count as one). Same tables and migrations, so the same queries work. Its number triggers are off, and `todo_replica.state` holds the online list's id and the last number the copy has.
+- **Receiving:** one statement asks for everything after that number, so it is one round trip and one moment. Everything is stored in one transaction together with the new number. Of a changed to-do's old steps and context versions only the keys are sent, as they never change; missing ones are fetched. The first download is the same from number 0, and until it is done the server reads and saves online.
+- **All of it again** if the online list has another id or a lower number, if the copy's tables were upgraded, or if the changes don't fit. A copy that can't be opened is made anew. If unsent changes are or may be in it, it is kept under the name `…_kept_<time>` and the log says so.
+- **When it looks:** at the start, on a notice from another device, after a save, and when somebody reads and the last look is over 30 seconds ago. There is no timer, so Neon can sleep. Without a connection it tries again after 1 second, then ever later, up to a minute. A connection that says nothing for 30 seconds is given up.
+- **Saving:** the change and a line in the queue (`todo_replica.outbox`) are written in one transaction. The line is the change itself (`core.Op`: who, when, what, and which new ids it made), not the rows it led to, so it can be made again on top of newer rows.
+- **Sending:** in order, one online transaction per change, together with its id in `applied_ops`. If the answer gets lost it is sent again, and the id shows that it is there. A line leaves the queue only when its id was seen in the same answer as the rows.
+- **Receiving while something waits:** what the queue touches is fetched too and put back to what it is online, then the waiting changes are made again on top. So the copy always shows the online list plus one's own changes. Steps that aren't online yet have numbers from 2^52 on.
+- **Agents** wait up to 1.5 seconds for the newest state when they take an item, and up to 3 seconds for a new handoff to be online; otherwise `create_item` says that it isn't yet. They hear of an answer when it gets here, not by when it was given (`todo_replica.arrived`).
+- **Without a connection** the server also starts, once the copy is complete, and reading works. `/health` then only reports trouble with the local database. If that one can't be used, the server works online, as with `sync = "off"`.
+- **An online list of a newer version** can still be read as it last was; the copy stops following it.
+- **Can't be noticed:** the provider put the online list back to an earlier state, and it has passed the copy's number again since.
+
+### When two devices change the same thing
+
+"Later" is what gets online later; clocks are not compared. The rules are in `internal/core` (`Replay` and what it calls). A note is a step called "synced".
+
+| Both devices… | Result |
+|---|---|
+| change different fields | both are kept |
+| change the same field, or set a parent | the later one counts |
+| append to the context | both, one after the other |
+| replace the context | the later one is current; the other stays as an old version, with a note |
+| add steps | all are kept |
+| answer a question | the later answer counts, both are in the timeline |
+| answer it / close it | it stays closed, the answer is kept as a step |
+| finish it | finished once, the second note is kept |
+| start it or change its status / finish it | it stays finished, with a note |
+| link to it / delete it, or link in a circle | the link is left out, with a note |
+| make the same project | one project, by its git remote |
+| give two new things the same random id | the later one gets another id |
+| change it / delete it | it stays deleted; the change is put aside, and the to-do is kept in `todo_replica.gone` to restore it |
+| append so much that the context gets too long | the later change is put aside |
+
+**Put aside** (`todo_replica.aside`) means: out of the queue, with the reason, for the user to decide. The changes after it go on. Being offline, a full or read-only online database, or one of a newer version never puts anything aside: the queue waits.
+
+**Speed:** one change takes about 9 round trips, on Neon from India 0.8 seconds: 100 made without a connection are online after about 80 seconds. Several in one transaction would save few round trips, unless it kept to-dos locked for many seconds for servers that work online directly. Meanwhile the list works as always.
+
+**A full disk** refuses the save and says so (HTTP 507, `full`); reading goes on. Syncing goes on by itself when there is room.
+
+**Limits:** `applied_ops` is never trimmed. With `sync = "off"`, or if the local database fails, unsent changes stay in the copy and aren't shown until it is used again; `todo sync`, `todo reset` and `todo uninstall` still count them.
+
+### What the user sees
+
+The server writes the sentences, so the Mac, Windows and web apps say the same. `GET /api/v1/sync` gives the state (`synced`, `syncing`, `offline`, `first`, `update`, `problem`, `direct`), how many changes wait, the last sync, the problem and what was put aside. The event `sync.changed` says that this changed, and only this: apps don't load the list again for it.
+
+| State | Shown |
+|---|---|
+| all is sent | nothing; "Synced just now" in Settings › Your List |
+| changes wait | nothing for 3 seconds, then "Syncing 1 change…" |
+| no connection | "Offline. 3 changes will sync later." |
+| first download | "Getting your list: 40%" |
+| wrong password, database gone | "Can’t sync with your online list.", and why in Settings |
+| online list of a newer version | "Update To-do for AI to sync." |
+| the local database can't be used | "Working without the copy on this computer." |
+| something was put aside | "1 change needs you" |
+
+- **Where:** under the sidebar on the Mac and Windows, a click opens Settings › Your List; a bar with a dialog on the web, where "Syncing" is only in the menu.
+- **Buttons:** Sync now (`POST /sync`), Download again (`POST /sync/download`, refused while something waits), and for each change put aside Restore, Try again or Discard (`POST /sync/changes/{id}/restore|retry|discard`). Restore makes the to-do again with its history, the change included, and works without a connection.
+- **Sync now** also works during the first download and doesn't count as a save. A save makes the download look once more, so counting it kept the download from ever finishing.
+
+### Nothing is lost by leaving
+
+Whatever could lose or hide unsent changes first tries to send them, and then refuses with their number (`cmd/todo/unsent.go`; JSON code `unsent`). The apps turn that into a question.
+
+- **Switching the list:** `--leave-unsent` goes on. The changes stay in the copy and are sent when that list is used again. If all of it is online, the copy is deleted.
+- **`todo reset` and `todo uninstall --delete-data`:** `--discard-unsent` goes on, and the changes are gone.
+- **`todo sync`** sends now and says what is left.
+- A `postgres` folder that only holds a copy doesn't count as a list on this computer.
+- **`todo uninstall` with `TODO_FOR_AI_HOME` set** leaves agent entries, the `todo` command and the service alone on every system. They belong to the installed app.

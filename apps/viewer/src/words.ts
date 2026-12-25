@@ -64,7 +64,7 @@ export const isMe = (name: string, me: string) => name.trim().toLowerCase() === 
 
 // Steps the server writes on its own (mirrors core.AutomaticSteps). They say
 // nothing about the work itself.
-const automatic = new Set(['created', 'pulled', 'picked up', 'status', 'converted', 'done'])
+const automatic = new Set(['created', 'pulled', 'picked up', 'status', 'converted', 'done', 'synced'])
 
 const newest = (it: Item, test: (p: ProgressEntry) => boolean) => it.progress?.findLast(test)
 
@@ -138,6 +138,8 @@ export function describeStep(p: ProgressEntry): { what: string; note?: string } 
       return { what: 'Created this to-do', note: p.note }
     case 'pulled':
       return { what: 'Started' } // its note only repeats the status
+    case 'synced':
+      return { what: 'Synced', note: p.note }
     case 'picked up':
       return { what: 'Picked up' }
     case 'done':

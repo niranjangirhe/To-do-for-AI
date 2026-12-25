@@ -129,7 +129,7 @@ const similarThreshold = 0.6
 
 // findSimilar returns up to 3 open items whose title+summary overlap
 // heavily with text. Used to warn agents about likely duplicates.
-func (s *Service) findSimilar(ctx context.Context, text, projectID, excludeID string) ([]ItemSummary, error) {
+func (s *Service) findSimilar(ctx context.Context, from querier, text, projectID, excludeID string) ([]ItemSummary, error) {
 	kw := keywords(text)
 	if len(kw) < 2 {
 		return nil, nil
@@ -161,7 +161,7 @@ func (s *Service) findSimilar(ctx context.Context, text, projectID, excludeID st
 	}
 	q += ` ORDER BY ts_rank(s.headline, q.any_word) DESC, i.id LIMIT 20`
 
-	rows, err := s.db.Reader().QueryContext(ctx, q, args...)
+	rows, err := from.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

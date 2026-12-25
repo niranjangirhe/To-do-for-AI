@@ -5,19 +5,39 @@ using System.Linq;
 
 namespace TodoForAI.Core;
 
-public sealed class StepRow : Observable
+/// <summary>Something with text that may be long: then five lines of it are
+/// shown until the user asks for the rest.</summary>
+public abstract class LongRow : Observable
+{
+    protected abstract bool IsAnyLong { get; }
+    public bool IsLong => IsAnyLong;
+    bool expanded;
+    /// <summary>Stays when the row's words change.</summary>
+    public bool Expanded { get => expanded; set { if (Set(ref expanded, value)) RaiseAll(); } }
+    public string MoreLabel => Wording.More(expanded);
+    protected bool Cut(string text) => !expanded && Wording.IsLong(text);
+}
+
+/// <summary>One line of the Progress section.</summary>
+public sealed class StepRow : LongRow
 {
     public string What { get; private set; } = "";
     public string Note { get; private set; } = "";
+    /// <summary>"by Claude Code"</summary>
     public string By { get; private set; } = "";
+    public string When { get; private set; } = "";
+    public string Chat { get; private set; } = "";
     public bool IsNewest { get; private set; }
     public bool HasNote => Note.Length > 0;
-    public string ReadAs => HasNote ? $"{What}. {Note}. {By}" : $"{What}. {By}";
+    public bool HasChat => Chat.Length > 0;
+    protected override bool IsAnyLong => Wording.IsLong(Note);
+    public bool NoteCut => Cut(Note);
+    public string ReadAs => string.Join(". ", new[] { $"{What} {By}, {When}", Chat, Note }.Where(s => s.Length > 0));
 
-    public void Show(string what, string note, string by, bool newest)
+    public void Show(string what, string note, string by, string when, string chat, bool newest)
     {
-        if ((what, note, by, newest) == (What, Note, By, IsNewest)) return;
-        (What, Note, By, IsNewest) = (what, note, by, newest);
+        if ((what, note, by, when, chat, newest) == (What, Note, By, When, Chat, IsNewest)) return;
+        (What, Note, By, When, Chat, IsNewest) = (what, note, by, when, chat, newest);
         RaiseAll();
     }
 
@@ -61,16 +81,35 @@ public sealed class QuestionCard(string itemId, string? questionId, bool isChang
 }
 
 /// <summary>A question that was answered, or closed without an answer.</summary>
-public sealed record AskedRow(string QuestionId, string Question, string Answer, string By, bool IsAnswered, bool CanChange)
+public sealed class AskedRow(string questionId) : LongRow
 {
+    public string QuestionId { get; } = questionId;
+    public string Question { get; private set; } = "";
+    public string Answer { get; private set; } = "";
+    public string By { get; private set; } = "";
+    public bool IsAnswered { get; private set; }
+    public bool CanChange { get; private set; }
     public bool HasAnswer => Answer.Length > 0;
+    protected override bool IsAnyLong => Wording.IsLong(Question) || Wording.IsLong(Answer);
+    public bool QuestionCut => Cut(Question);
+    public bool AnswerCut => Cut(Answer);
+
+    public void Show(string question, string answer, string by, bool isAnswered, bool canChange)
+    {
+        if ((question, answer, by, isAnswered, canChange) == (Question, Answer, By, IsAnswered, CanChange)) return;
+        (Question, Answer, By, IsAnswered, CanChange) = (question, answer, by, isAnswered, canChange);
+        RaiseAll();
+    }
+
     public string ReadAs => IsAnswered ? $"{Question} {Answer}. {By}" : $"{Question} {By}";
     public override string ToString() => ReadAs;
 }
 
-/// <summary>A linked to-do: how it belongs to this one, its title and status.</summary>
-public sealed record LinkRow(string Id, string How, string Title, string Status)
+/// <summary>A linked to-do: how it belongs to this one, its title and
+/// status, and "Added by Claude Code, Yesterday" ("" for a sibling).</summary>
+public sealed record LinkRow(string Id, string How, string Title, string Status, string Added = "")
 {
+    public bool HasAdded => Added.Length > 0;
     public string ReadAs => $"{How}: {Title}, {Status}";
     public override string ToString() => ReadAs;
 }
@@ -104,8 +143,15 @@ public sealed class DetailModel(string id) : Observable
     public bool IsAnswered { get; private set; }
     public bool IsDone { get; private set; }
     public string Context { get; private set; } = "";
-    public string Priority { get; private set; } = "";
-    public string Tags { get; private set; } = "";
+    /// <summary>"High priority · Tags: a, b"</summary>
+    public string Facts { get; private set; } = "";
+    /// <summary>"Last changed by Claude Code, 5 min ago"</summary>
+    public string Changed { get; private set; } = "";
+    /// <summary>How many versions of the notes for the agent came before
+    /// this one.</summary>
+    public int EarlierVersions => Item is { ContextVersion: > 1 } i ? i.ContextVersion - 1 : 0;
+    public bool HasEarlierVersions => EarlierVersions > 0;
+    public string EarlierLabel => $"Earlier versions ({EarlierVersions})";
     /// <summary>Why it couldn't be loaded.</summary>
     public string Problem { get; private set; } = "";
 
@@ -113,12 +159,28 @@ public sealed class DetailModel(string id) : Observable
     public bool HasNotes => Notes.Length > 0;
     public bool HasQuestion => Question.Length > 0;
     public bool HasContext => Context.Trim().Length > 0;
-    public bool HasTags => Tags.Length > 0;
+    public bool HasChanged => Changed.Length > 0;
     public bool HasProblem => Problem.Length > 0;
     public bool IsLoading => !Loaded && !HasProblem;
     public string DoneLabel => IsDone ? "Mark as not done" : "Mark as done";
 
+    bool notesExpanded;
+    public bool NotesExpanded { get => notesExpanded; set { if (Set(ref notesExpanded, value)) { Raise(nameof(NotesCut)); Raise(nameof(NotesLabel)); } } }
+    public bool NotesLong => Wording.IsLong(Notes);
+    public bool NotesCut => NotesLong && !notesExpanded;
+    public string NotesLabel => Wording.More(notesExpanded);
+
+    /// <summary>The steps on screen, newest first.</summary>
     public ObservableCollection<StepRow> Steps { get; } = [];
+    readonly List<StepRow> allSteps = [];
+    Dictionary<string, StepRow> stepRows = [];
+    bool stepsExpanded;
+    /// <summary>All of them, rather than the newest ones.</summary>
+    public bool StepsExpanded { get => stepsExpanded; set { if (Set(ref stepsExpanded, value)) { ShowSteps(); Raise(nameof(StepsLabel)); } } }
+    public bool HasMoreSteps => allSteps.Count > Wording.ProgressShown;
+    public string StepsLabel => Wording.More(stepsExpanded);
+
+    void ShowSteps() => Lists.Sync(Steps, stepsExpanded ? allSteps : allSteps.Take(Wording.ProgressShown).ToList());
 
     bool contextOpen;
     public bool ContextOpen { get => contextOpen; set { if (Set(ref contextOpen, value)) { Raise(nameof(ContextLabel)); Raise(nameof(ShownContext)); } } }
@@ -134,6 +196,7 @@ public sealed class DetailModel(string id) : Observable
     public bool CanSend => Asking.Any(c => c.CanSend);
 
     readonly Dictionary<string, QuestionCard> cards = [];
+    readonly Dictionary<string, AskedRow> askedRows = [];
     /// <summary>Answers that came for a card before the item had loaded.</summary>
     readonly Dictionary<string, (string Text, string Error)> kept = [];
     /// <summary>The answered question whose answer is being changed.</summary>
@@ -174,7 +237,7 @@ public sealed class DetailModel(string id) : Observable
     {
         Title = i.Title;
         Summary = i.Summary ?? "";
-        Priority = Wording.PriorityName(i.Priority);
+        Facts = Wording.Facts(i.Priority, null);
         var group = Wording.GroupOf(status, i.OpenQuestions);
         Meta = string.Join(", ", Wording.StatusName(status, group), i.Project ?? "No project");
         IsDone = group == Group.Done;
@@ -192,8 +255,8 @@ public sealed class DetailModel(string id) : Observable
         Title = item.Title;
         Summary = item.Summary ?? "";
         Notes = (item.Notes ?? "").Trim();
-        Priority = Wording.PriorityName(item.Priority);
-        Tags = string.Join(", ", item.Tags ?? []);
+        Facts = Wording.Facts(item.Priority, item.Tags);
+        Changed = Wording.Did("Last changed", item.UpdatedBy, item.UpdatedAt, me, now);
         Context = item.Context ?? "";
         IsDone = group == Group.Done;
         IsAnswered = group == Group.Ready && Wording.IsAnswered(item);
@@ -213,9 +276,11 @@ public sealed class DetailModel(string id) : Observable
         foreach (var q in earlier)
         {
             if (q.Id == Changing && group != Group.Done) { asking.Add(Card(q.Id, true, Wording.AskedTitle(q), q.Question.Trim(), q.Answer ?? "")); continue; }
-            var by = !q.IsAnswered ? "Closed without an answer"
+            var by = !q.IsAnswered ? "Closed without an answer" + (q.ClosedAt is { } closed ? ", " + Wording.StepWhen(closed, now) : "")
                 : q.AnsweredAt is { } at ? $"{Wording.AnsweredBy(q, me)}, {Wording.StepWhen(at, now)}" : Wording.AnsweredBy(q, me);
-            asked.Add(new AskedRow(q.Id, q.Question.Trim(), q.IsAnswered ? (q.Answer ?? "").Trim() : "", by, q.IsAnswered, q.IsAnswered && group != Group.Done));
+            if (!askedRows.TryGetValue(q.Id, out var row)) askedRows[q.Id] = row = new AskedRow(q.Id);
+            row.Show(q.Question.Trim(), q.IsAnswered ? (q.Answer ?? "").Trim() : "", by, q.IsAnswered, q.IsAnswered && group != Group.Done);
+            asked.Add(row);
         }
         Lists.Sync(Asking, asking);
         // A finished to-do asks nothing, but Undo asks again: what was typed
@@ -223,17 +288,25 @@ public sealed class DetailModel(string id) : Observable
         // to-do. Any other card that left starts empty if it comes back.
         bool MayReturn(QuestionCard c) => group == Group.Done || (!c.IsChange && earlier.Any(q => q.Id == c.QuestionId && !q.IsAnswered));
         foreach (var gone in cards.Where(p => !asking.Contains(p.Value) && !MayReturn(p.Value)).Select(p => p.Key).ToList()) cards.Remove(gone);
-        Fill(Asked, asked);
+        Lists.Sync(Asked, asked);
         AskedTitle = open.Count > 0 ? "Earlier questions" : "Questions";
         Fill(Links, (item.Links ?? []).Select(l => new LinkRow(l.Id, Wording.RelationName(l.Relation), l.Title,
-            Wording.StatusName(l.Status, Wording.GroupOf(l.Status, l.OpenQuestions)))).ToList());
+            Wording.StatusName(l.Status, Wording.GroupOf(l.Status, l.OpenQuestions)),
+            l is { CreatedBy: { } linkedBy, CreatedAt: { } linkedAt } ? Wording.Did("Added", linkedBy, linkedAt, me, now) : "")).ToList());
 
-        var steps = (item.Progress ?? []).AsEnumerable().Reverse().ToList();
-        while (Steps.Count > steps.Count) Steps.RemoveAt(Steps.Count - 1);
-        while (Steps.Count < steps.Count) Steps.Add(new StepRow());
-        for (var i = 0; i < steps.Count; i++)
-            Steps[i].Show(Wording.StepText(steps[i]), Wording.StepNote(steps[i]) ?? "",
-                $"{Wording.AuthorName(steps[i].Author, me)}, {Wording.StepWhen(steps[i].At, now)}", i == 0);
+        // By key, so that one the user opened stays open when others come.
+        var known = stepRows;
+        stepRows = [];
+        allSteps.Clear();
+        foreach (var t in TimelineEntry.Of(item))
+        {
+            var step = known.GetValueOrDefault(t.Key) ?? new StepRow();
+            step.Show(t.IsContext ? Wording.ContextChanged : Wording.StepText(t.Entry, item.Kind), t.IsContext ? "" : Wording.StepNote(t.Entry) ?? "",
+                Wording.By(t.Entry.Author, me), Wording.StepWhen(t.Entry.At, now), Wording.Chat(t.Entry.Author), allSteps.Count == 0);
+            stepRows[t.Key] = step;
+            allSteps.Add(step);
+        }
+        ShowSteps();
         RaiseAll();
     }
 

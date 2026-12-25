@@ -28,6 +28,7 @@ type Options struct {
 	BaseURL  string // how browsers reach this server, for sign-in links
 	Shutdown func() // stops the server (used to replace an outdated one)
 	Logger   *slog.Logger
+	Sync     Sync
 }
 
 type api struct {
@@ -71,6 +72,12 @@ func Handler(svc *core.Service, opt Options) http.Handler {
 	both("GET /api/v1/activity", a.activity)
 	both("GET /api/v1/events", a.events)
 	both("GET /api/v1/me", a.me)
+	both("GET /api/v1/sync", a.syncState)
+	both("POST /api/v1/sync", a.syncNow)
+	both("POST /api/v1/sync/download", a.syncDownload)
+	both("POST /api/v1/sync/changes/{id}/restore", a.syncRestore)
+	both("POST /api/v1/sync/changes/{id}/retry", a.syncRetry)
+	both("POST /api/v1/sync/changes/{id}/discard", a.syncDiscard)
 
 	tokenOnly("POST /api/v1/auth/link", a.authLink)
 	tokenOnly("POST /api/v1/admin/shutdown", a.shutdown)
@@ -111,9 +118,14 @@ func (a *api) fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, "invalid", ve.Field, ve.Message)
 	case errors.Is(err, core.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "", err.Error())
+	case errors.Is(err, store.ErrNewerSchema):
+		writeErr(w, http.StatusServiceUnavailable, "database_unavailable", "", store.Explain(err, "").Message)
 	case store.IsUnavailable(err):
 		a.log.Error("database", "err", err)
 		writeErr(w, http.StatusServiceUnavailable, "database_unavailable", "", "the database can't be reached right now; try again in a moment")
+	case store.IsFull(err):
+		a.log.Error("no room left", "err", err)
+		writeErr(w, http.StatusInsufficientStorage, "full", "", store.FullMessage)
 	default:
 		a.log.Error("api error", "err", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "", "internal error")

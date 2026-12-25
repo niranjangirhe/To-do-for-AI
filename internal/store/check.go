@@ -43,6 +43,9 @@ type Report struct {
 	Provider string `json:"provider,omitempty"`
 	HasList  bool   `json:"has_list"` // our tables exist
 	Items    int    `json:"items"`
+	// Upgrade: an older version made the list, and using it here changes it
+	// so that older versions can't open it any more.
+	Upgrade bool `json:"upgrade,omitempty"`
 }
 
 // Check connects to a database and says whether it can hold the list. It
@@ -94,6 +97,7 @@ func Check(ctx context.Context, address string) (*Report, error) {
 	if schema == 0 {
 		return r, nil
 	}
+	r.Upgrade = schema < LatestVersion()
 	var mayWrite bool
 	if err := tx.QueryRowContext(ctx, `
 		SELECT has_table_privilege('todo_for_ai.items', 'SELECT') AND has_table_privilege('todo_for_ai.items', 'INSERT')
@@ -175,6 +179,11 @@ func Explain(err error, address string) *Problem {
 		case pe.Code == "25006":
 			d := readOnlyProblem(p.Detail)
 			p.Code, p.Message = d.Code, d.Message
+		case pe.Code == "53100":
+			p.Code, p.Message = "full", "The disk that holds your list is full. Make some room, then try again."
+			if provider != "" {
+				p.Message = "Your " + provider + " database is full. Make some room there, or raise its limit in " + where + "."
+			}
 		case pe.Code == "53300":
 			p.Code, p.Message = "busy", "The database has too many connections. Try again in a minute."
 		case strings.HasPrefix(pe.Code, "57P0"):
@@ -237,6 +246,9 @@ func OpenSource(ctx context.Context, address string) (*DB, error) {
 
 // Snapshot runs fn in a read-only transaction that sees one moment.
 func (db *DB) Snapshot(ctx context.Context, fn func(tx Querier) error) error {
+	if err := db.Ready(ctx); err != nil {
+		return err
+	}
 	tx, err := db.pool.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return err

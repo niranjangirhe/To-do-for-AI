@@ -60,8 +60,10 @@ public sealed record ListStatus(ListPlace Place, bool Running, string? Database 
 /// <summary>What `todo config test|set database … --json` and `todo copy …
 /// --json` print: the counts, or why it didn't work.</summary>
 public sealed record DatabaseAnswer(bool Ok, int Items = 0, int Skipped = 0, int Projects = 0, string? Provider = null,
-    string? Code = null, string? Message = null, string? Detail = null)
+    string? Code = null, string? Message = null, string? Detail = null, bool Upgrade = false)
 {
+    /// <summary>Changes made on this PC aren't online yet.</summary>
+    public bool IsUnsent => !Ok && Code == "unsent";
     public static DatabaseAnswer Failed(string message) => new(false, Message: message);
 }
 

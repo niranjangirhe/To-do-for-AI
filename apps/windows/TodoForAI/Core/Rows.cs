@@ -7,10 +7,11 @@ namespace TodoForAI.Core;
 public enum Icon
 {
     None, Overview, Ask, Running, Ready, Done, Folder, Settings, Search, Plus, Copy, Check, Edit, More,
-    Menu, Back, Close, Minimize, Maximize, Restore, Down, Info, Alert, Offline, Trash, Browser,
+    Menu, Back, Close, Minimize, Maximize, Restore, Down, Info, Alert, Offline, Trash, Browser, Clock,
 }
 
-public enum NavKind { View, Project, NoProject, Separator }
+/// <summary>Activity is what happened to all to-dos, not a list of them.</summary>
+public enum NavKind { View, Activity, Project, NoProject, Separator }
 
 /// <summary>An entry in the navigation pane.</summary>
 public sealed class NavEntry : Observable
@@ -52,6 +53,8 @@ public sealed record FilterChoice(string Label, bool Chosen, Action Choose);
 public abstract class ListEntry : Observable
 {
     public abstract bool IsHeader { get; }
+    /// <summary>The to-do that choosing the line opens; null for a heading.</summary>
+    public virtual string? Opens => null;
     /// <summary>What a screen reader says for the line.</summary>
     public abstract string ReadAs { get; }
 }
@@ -68,6 +71,7 @@ public sealed class ItemRow(string id) : ListEntry
 {
     public override bool IsHeader => false;
     public string Id { get; } = id;
+    public override string? Opens => Id;
     public string Title { get; private set; } = "";
     public string Summary { get; private set; } = "";
     public string Status { get; private set; } = "";
@@ -90,6 +94,7 @@ public sealed class ItemRow(string id) : ListEntry
         if (Status != Wording.GroupName(Group)) yield return Status;
         if (IsHandoff) yield return Handoff;
         yield return When;
+        yield return Id;
     }
 
     public static Icon GroupIcon(Group g) => g switch
@@ -104,6 +109,31 @@ public sealed class ItemRow(string id) : ListEntry
     {
         if ((title, summary, group, status, when, handoff) == (Title, Summary, Group, Status, When, Handoff)) return;
         (Title, Summary, Group, Status, When, Handoff) = (title, summary, group, status, when, handoff);
+        RaiseAll();
+    }
+
+    public override string ToString() => Title;
+}
+
+/// <summary>One line of the Activity view: the to-do, what happened, by whom
+/// and when.</summary>
+public sealed class ActivityRow(string itemId) : ListEntry
+{
+    public override bool IsHeader => false;
+    public string ItemId { get; } = itemId;
+    public override string? Opens => ItemId;
+    public string Title { get; private set; } = "";
+    /// <summary>"Started by Claude Code"</summary>
+    public string What { get; private set; } = "";
+    public string Chat { get; private set; } = "";
+    public string When { get; private set; } = "";
+    public bool HasChat => Chat.Length > 0;
+    public override string ReadAs => $"{Title}, {What}, {When}" + (HasChat ? ", " + Chat : "");
+
+    public void Show(string title, string what, string chat, string when)
+    {
+        if ((title, what, chat, when) == (Title, What, Chat, When)) return;
+        (Title, What, Chat, When) = (title, what, chat, when);
         RaiseAll();
     }
 

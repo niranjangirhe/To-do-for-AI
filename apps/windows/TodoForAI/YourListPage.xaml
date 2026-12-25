@@ -113,6 +113,58 @@
                 <ContentControl Content="{Binding StatusNotice}" Focusable="False" />
             </Border>
 
+            <!-- Syncing the online list with its copy on this PC -->
+            <StackPanel Visibility="{Binding ShowsSync, Converter={StaticResource Show}}">
+                <StackPanel DataContext="{Binding Sync}" d:DataContext="{d:DesignInstance core:SyncModel}">
+                    <TextBlock Text="Sync" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource Secondary}" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding Error}" Style="{StaticResource FieldError}" Margin="0,8,0,0"
+                                       Visibility="{Binding HasError, Converter={StaticResource Show}}" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button Style="{StaticResource StandardButton}" Content="Download again" Click="Download_Click" IsEnabled="{Binding CanDownload}"
+                                        ToolTip="Gets the whole list anew, in case something looks wrong. Possible when all changes are online." />
+                                <Button Style="{StaticResource StandardButton}" Content="Sync now" Click="SyncNow_Click" Margin="8,0,0,0" IsEnabled="{Binding CanSync}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Visibility="{Binding HasChanges, Converter={StaticResource Show}}">
+                        <TextBlock Text="{Binding ChangesTitle}" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
+                        <ItemsControl ItemsSource="{Binding Changes}" Focusable="False" AutomationProperties.Name="Changes that need you">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type core:SyncChangeModel}">
+                                    <Border Style="{StaticResource Group}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2"
+                                                       Visibility="{Binding HasTitle, Converter={StaticResource Show}}" />
+                                            <TextBlock Text="{Binding Message}" Style="{StaticResource Secondary}" />
+                                            <TextBox Text="{Binding Written, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource LongField}" MaxHeight="180" Margin="0,10,0,0"
+                                                     AutomationProperties.Name="What you did on this PC" />
+                                            <TextBlock Text="{Binding DiscardText}" TextWrapping="Wrap" Margin="0,12,0,0"
+                                                       Visibility="{Binding Asks, Converter={StaticResource Show}}" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                                <Button Style="{StaticResource StandardButton}" Content="Discard…" Click="AskDiscard_Click"
+                                                        Visibility="{Binding AsksNothing, Converter={StaticResource Show}}" />
+                                                <Button Style="{StaticResource StandardButton}" Content="Keep it" Click="KeepChange_Click"
+                                                        Visibility="{Binding Asks, Converter={StaticResource Show}}" />
+                                                <Button Style="{StaticResource AccentButton}" Content="Discard" Margin="8,0,0,0" Click="Discard_Click"
+                                                        Visibility="{Binding Asks, Converter={StaticResource Show}}" />
+                                                <Button Style="{StaticResource AccentButton}" Content="Try again" Margin="8,0,0,0" Click="TryChange_Click"
+                                                        Visibility="{Binding CanTryAgain, Converter={StaticResource Show}}" />
+                                                <Button Style="{StaticResource AccentButton}" Content="Restore" Margin="8,0,0,0" Click="Restore_Click"
+                                                        Visibility="{Binding CanRestore, Converter={StaticResource Show}}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
             <TextBlock x:Name="PlacesTitle" Text="Where to keep your list" Style="{StaticResource SectionTitle}" Margin="0,12,0,8" />
             <Border Style="{StaticResource Group}" Padding="2">
                 <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Places}" IsEnabled="{Binding CanChoose}" Focusable="False"

@@ -46,6 +46,8 @@ Usage:
   todo config show | set | test …           database, user name
   todo copy --from local|online             copy to-dos from another list of yours
   todo cli install [--user]                 put the todo command on the PATH
+  todo restore <file> --to local|online     put a backup back into an empty list
+  todo sync                                 exchange changes with the online list now
   todo reset [--yes]                        start over with an empty list on this computer
   todo uninstall [--delete-data]            remove agent entries and the CLI link
   todo version
@@ -88,6 +90,10 @@ func main() {
 		err = configCmd(ctx, home, args)
 	case "copy":
 		err = copyCmd(ctx, home, args)
+	case "restore":
+		err = restoreCmd(ctx, home, args)
+	case "sync":
+		err = syncCmd(ctx, home, args)
 	case "reset":
 		err = resetCmd(ctx, home, args)
 	case "uninstall":

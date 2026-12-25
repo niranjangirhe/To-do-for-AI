@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/core"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
+	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
@@ -33,9 +35,17 @@ const (
 const databaseUsage = `Usage:
   todo config test database online [--stdin] [--json]   check an online Postgres; changes nothing
   todo config test database local [--json]              look at the list on this computer
-  todo config set database online [--stdin] [--json]    keep the list there (checked first)
-  todo config set database local [--json]               keep the list on this computer
+  todo config set database online [--stdin] [--json] [--leave-unsent] [--upgrade]
+                                                        keep the list there (checked first)
+  todo config set database local [--json] [--leave-unsent]
+                                                        keep the list on this computer
 
+Changes that aren't online yet are sent before the list is switched. If that
+isn't possible, --leave-unsent switches anyway: they stay on this computer and
+are sent when that list is used again.
+A list made by an older version is only used with --upgrade: it is changed for
+this version (a backup is saved first), and older versions on other computers
+can't open it after that.
 --stdin reads the address from standard input (it holds a password):
 postgresql://user:password@host/name, or JSON with address, or host, port,
 database and user, and password. Without it, the last online address is used.
@@ -65,6 +75,16 @@ func fail(asJSON bool, err error, address string) error {
 		return err
 	}
 	p := store.AsProblem(err)
+	var unsent *unsentError
+	if errors.As(err, &unsent) {
+		_ = printJSON(struct {
+			OK      bool   `json:"ok"`
+			Code    string `json:"code"`
+			Unsent  int    `json:"unsent"`
+			Message string `json:"message"`
+		}{false, "unsent", unsent.n, unsent.message})
+		return silentError{err}
+	}
 	if p == nil {
 		p = &store.Problem{Code: "other", Message: err.Error()}
 		if address != "" {
@@ -187,7 +207,13 @@ func checkLocal(ctx context.Context, home string) (*store.Report, error) {
 	return r, err
 }
 
+// upgradeWarning is said before an online list changes for this version. The
+// Mac and Windows apps say the same in their question.
+const upgradeWarning = "An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this computer first."
+
 func setDatabaseCmd(ctx context.Context, home string, cfg *config.Config, args []string) error {
+	leave, upgrade := slices.Contains(args, "--leave-unsent"), slices.Contains(args, "--upgrade")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--leave-unsent" || a == "--upgrade" })
 	which, stdin, asJSON := databaseFlags("config set database", args)
 	next := *cfg
 	var address string
@@ -197,6 +223,12 @@ func setDatabaseCmd(ctx context.Context, home string, cfg *config.Config, args [
 		if address, err = onlineAddress(cfg, stdin); err == nil {
 			r, err = store.Check(ctx, address)
 		}
+		if err == nil && r.Upgrade && !upgrade {
+			err = &store.Problem{Code: "upgrade", Message: upgradeWarning}
+			if !asJSON {
+				err = errors.New(upgradeWarning + " To go on, add --upgrade")
+			}
+		}
 		if err != nil {
 			return fail(asJSON, err, address)
 		}
@@ -204,8 +236,19 @@ func setDatabaseCmd(ctx context.Context, home string, cfg *config.Config, args [
 	} else {
 		next.UseLocalDatabase()
 	}
+	if !leave {
+		if err := refuseToLeave(ctx, home, cfg, &next); err != nil {
+			if !asJSON {
+				err = fmt.Errorf("%w To switch anyway, add --leave-unsent", err)
+			}
+			return fail(asJSON, err, address)
+		}
+	}
 	if err := switchDatabase(ctx, home, cfg, &next); err != nil {
 		return fail(asJSON, err, address)
+	}
+	if err := dropCopy(ctx, home, cfg, &next); err != nil {
+		slog.Warn("the copy of the online list used before couldn't be deleted", "err", err)
 	}
 	if which == dbLocal {
 		// Counted afterwards, with its Postgres running. The switch is done,
@@ -362,6 +405,19 @@ func copyList(ctx context.Context, home string, cfg *config.Config, other string
 	if out {
 		from, fromAddr, to, toAddr = to, toAddr, from, fromAddr
 	}
+	if !dryRun && from == dbOnline && inUse == dbOnline && cfg.UsesCopy() {
+		// The copied list would lack them.
+		sendNow(ctx, cfg)
+		left, err := countUnsent(ctx, home)
+		if err != nil {
+			return nil, address, err
+		}
+		for _, u := range left {
+			if n := u.Waiting + u.Aside; u.Database == replica.CopyOf(cfg.DatabaseURL) {
+				return nil, address, &unsentError{n, notOnline(n) + ", so they would be missing. Try again when they are."}
+			}
+		}
+	}
 	src, closeSrc, err := open(from, fromAddr, store.OpenSource)
 	if errors.Is(err, localpg.ErrNoDatabase) {
 		return &core.CopyResult{}, address, nil
@@ -373,7 +429,9 @@ func copyList(ctx context.Context, home string, cfg *config.Config, other string
 	if src == nil {
 		return &core.CopyResult{}, address, nil // no list there yet
 	}
-	openDst := store.Open
+	openDst := func(ctx context.Context, address string) (*store.DB, error) {
+		return store.OpenWithBackup(ctx, address, store.BackupDir(home))
+	}
 	if dryRun {
 		openDst = store.OpenSource // creates nothing; nil without a list
 	}

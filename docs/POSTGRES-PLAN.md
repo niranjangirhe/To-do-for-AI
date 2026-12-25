@@ -35,13 +35,28 @@ Half of the size is language data for ICU, which Postgres links to but we don't 
 
 ## Several servers on one database
 
+Two changes at the same moment can wait for each other, or one deletes what the other links to. Postgres then refuses one of them, and the server makes it again (`store.IsCollision`).
+
 Every change locks its item's row first, and a new project for a repository is created once even when two devices do it together. Schema upgrades run in one transaction under a lock. An older `todo` refuses a newer database.
 
 Change events are still per server: the viewer on one device doesn't refresh by itself for changes made on another.
 
-## Before the next schema change
+From 0.6 on the local Postgres also runs with an online list and keeps a copy of it in a second database, with a queue of the changes that aren't online yet: `DESIGN.md`, section 15. So that folder can hold changes that are nowhere else.
 
-A failed upgrade is undone by Postgres itself. A copy of the local list before upgrading (SQLite had one) doesn't exist yet; add it with the first migration after `0001`.
+## Schema changes and backups
+
+Using an online list of an older version in Settings › Your List, setup or `todo config set database` asks first (`--upgrade`), because older versions on other computers can't open it after that. A new version of the app upgrades the list it already uses without asking.
+
+A failed upgrade is undone by Postgres itself. Before a list, local or online, goes to a newer schema, the server saves it to `backups/` in the data folder of the computer that upgrades it (`internal/store/backup.go`). If that fails, the list isn't upgraded.
+
+- The file is gzipped text, one JSON object per line: a head with the schema version, one line per row, and an end with the number of rows, so a file that is cut off is noticed. We ship no `pg_dump`, and the bundled one couldn't read every online server anyway.
+- It holds the list as it was when the upgrade began. What another device writes in the seconds until the tables are locked is in the upgraded list, but not in the file.
+- Only the user can read the files. They are kept until the user deletes them, starts fresh or removes the app with its data. A new list and a start without an upgrade make none.
+- `todo restore <file> --to local|online` puts one back, into an empty list only, and upgrades it to the current schema.
+
+A new migration may meet devices that are writing. It must not wait for a lock while it holds one that they need; see the start of the trigger part in `0004_changes.sql`.
+
+Neon ignores settings sent when connecting, such as `default_transaction_read_only`: set them per transaction.
 
 ## Before the next major Postgres version
 
@@ -50,4 +65,4 @@ Postgres 19 can't open an 18 data folder. `localpg` refuses with a message. Movi
 ## Not covered
 
 - Windows on ARM: no package exists; x64 runs under emulation. Not tried.
-- Real Supabase and Neon projects: not tried yet.
+- Real Supabase projects: not tried yet. Neon is, straight and through its pooler, with Postgres 18 (2026-12-25): backup, restore, migration `0004` and the change numbers. Run it with `TODO_TEST_ONLINE` (`internal/store/changes_test.go`).

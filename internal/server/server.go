@@ -46,6 +46,8 @@ type Options struct {
 	// Problem says why the open database can't be reached at the moment,
 	// with the technical message; empty while it works. May be nil.
 	Problem func() (problem, detail string)
+
+	Sync api.Sync // the exchange with the online list, if there is one
 }
 
 // Handler builds the HTTP handler.
@@ -81,7 +83,7 @@ func Handler(svc *core.Service, opt Options) (http.Handler, error) {
 	authm := auth.New(opt.Token)
 	mux.Handle("/mcp", authm.Require(false, mcpHandler))
 	apiHandler := api.Handler(svc, api.Options{
-		Auth: authm, UserName: opt.UserName, BaseURL: opt.BaseURL, Shutdown: opt.Shutdown, Logger: log,
+		Auth: authm, UserName: opt.UserName, BaseURL: opt.BaseURL, Shutdown: opt.Shutdown, Logger: log, Sync: opt.Sync,
 	})
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("GET /auth", apiHandler)

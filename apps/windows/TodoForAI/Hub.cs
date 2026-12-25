@@ -41,7 +41,7 @@ public sealed class Hub : IShell
     Hub()
     {
         Main = new MainModel(Store, this);
-        YourList = new YourListModel(state, () => Store.State == StoreState.Ready && Store.OpenItems.Count == 0 && Store.Projects.Count == 0);
+        YourList = new YourListModel(state, () => Store.State == StoreState.Ready && Store.OpenItems.Count == 0 && Store.Projects.Count == 0, Main.Sync);
     }
 
     /// <summary>Shows a plain balloon from the tray icon, and runs the

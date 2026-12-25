@@ -45,6 +45,7 @@ export interface Target {
 export type Overlay =
   | { kind: 'new'; title?: string; projectId?: string }
   | { kind: 'edit'; id: string }
+  | { kind: 'sync' }
   | { kind: 'delete'; item: Target }
   | { kind: 'copy'; text: string }
   | { kind: 'palette' }

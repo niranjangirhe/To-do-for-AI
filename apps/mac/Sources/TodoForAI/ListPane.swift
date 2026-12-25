@@ -59,11 +59,15 @@ struct ListPane: View {
         .background(Theme.listBackground)
         .navigationTitle(store.isSearching ? "Search" : store.scope.title)
         .navigationSubtitle(Wording.count(count))
-        .toolbar {
-            ToolbarItem {
-                Button { Actions.newItem() } label: { Label("New To-do", systemImage: "plus") }
-                    .help("New to-do (⌘N)")
-            }
+        .toolbar { NewItemButton() }
+    }
+}
+
+struct NewItemButton: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem {
+            Button { Actions.newItem() } label: { Label("New To-do", systemImage: "plus") }
+                .help("New to-do (⌘N)")
         }
     }
 }
@@ -211,9 +215,11 @@ private struct Row: View {
                     .strikethrough(done)
                     .lineLimit(2)
                     .foregroundStyle(isSelected ? Color.white : .primary)
-                if let s = item.summary, !s.isEmpty {
-                    Text(s).lineLimit(1).foregroundStyle(isSelected ? Color.white : Theme.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(item.id).font(.system(size: 11, design: .monospaced)).fixedSize()
+                    if let s = item.summary, !s.isEmpty { Text(s).lineLimit(1) }
                 }
+                .foregroundStyle(isSelected ? Color.white : Theme.secondary)
                 HStack(spacing: 5) {
                     Image(systemName: item.status == "cancelled" ? "xmark.circle" : Theme.symbol(item.group))
                         .accessibilityHidden(true)

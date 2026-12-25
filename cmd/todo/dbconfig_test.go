@@ -38,7 +38,10 @@ func newProgram(t *testing.T) *program {
 	if out, err := exec.Command("go", "build", "-o", p.bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	p.env = append(os.Environ(), "TODO_FOR_AI_HOME="+p.home, localpg.EnvBinaries+"="+bins)
+	// A home folder of its own too: nothing here may reach the agents and
+	// settings of whoever runs the tests.
+	user := t.TempDir()
+	p.env = append(os.Environ(), "HOME="+user, "USERPROFILE="+user, "CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "TODO_FOR_AI_HOME="+p.home, localpg.EnvBinaries+"="+bins)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

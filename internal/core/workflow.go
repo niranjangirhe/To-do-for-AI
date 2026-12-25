@@ -32,15 +32,19 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 		return nil, invalid("context", "nothing to append")
 	}
 	var answers []Question
-	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
+	from, _, err := s.changeItem(ctx, "context", id, a, contextArgs{body, mode, summary}, func(tx querier, op *Op) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{Context: true, lock: true})
 		if err != nil {
 			return err
 		}
-		if answers, err = newAnswers(ctx, tx, cur.ID, a); err != nil {
+		op.meets(cur)
+		if answers, err = newAnswers(ctx, tx, cur.ID, a, op); err != nil {
 			return err
 		}
 		next := body
+		if !op.replay {
+			op.Base = hashOf(*cur.Context)
+		}
 		if mode == ContextAppend && *cur.Context != "" {
 			next = strings.TrimRight(*cur.Context, "\n") + "\n\n" + body
 		}
@@ -54,14 +58,14 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 				return err
 			}
 		}
-		if a.Type == AuthorAgent && newSummary == "" {
+		if a.Type == AuthorAgent && newSummary == "" && !op.replay {
 			return invalid("summary", "this item has no summary; pass a 1–3 sentence summary along with the context")
 		}
 		if next == *cur.Context && newSummary == cur.Summary {
 			return nil // nothing changed; don't create an empty version
 		}
 
-		now := s.now()
+		now := op.At
 		ver := cur.ContextVersion
 		if next != *cur.Context {
 			ver++
@@ -70,10 +74,15 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 				cur.ID, ver, next, authorJSON(a), dbTime(now)); err != nil {
 				return err
 			}
+			if op.replay && mode == ContextReplace && hashOf(*cur.Context) != op.Base {
+				if err := s.noteSynced(ctx, tx, cur.ID, op, fmt.Sprintf("The context was changed on two devices. This version %d is the current one; the other one is version %d.", ver, cur.ContextVersion)); err != nil {
+					return err
+				}
+			}
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.items SET context_version = ?, summary = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
-			ver, newSummary, dbTime(now), authorJSON(a), cur.ID); err != nil {
+			ver, newSummary, dbTime(op.stamp(cur)), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return syncSearch(ctx, tx, cur.ID)
@@ -81,7 +90,7 @@ func (s *Service) UpdateContext(ctx context.Context, id, body string, mode Conte
 	if err != nil {
 		return nil, err
 	}
-	it, err := s.Get(ctx, id, GetOptions{})
+	it, err := s.getItem(ctx, from, id, GetOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +111,7 @@ func (s *Service) ContextVersions(ctx context.Context, id string) ([]ContextVers
 	if _, err := s.Get(ctx, id, GetOptions{}); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Reader().QueryContext(ctx,
+	rows, err := s.reader().QueryContext(ctx,
 		`SELECT version, author, created_at, length(body) FROM todo_for_ai.context_versions WHERE item_id = ? ORDER BY version`, id)
 	if err != nil {
 		return nil, err
@@ -124,7 +133,7 @@ func (s *Service) ContextVersions(ctx context.Context, id string) ([]ContextVers
 // ContextAt returns the body of one saved version.
 func (s *Service) ContextAt(ctx context.Context, id string, version int) (string, error) {
 	var body string
-	err := s.db.Reader().QueryRowContext(ctx,
+	err := s.reader().QueryRowContext(ctx,
 		`SELECT body FROM todo_for_ai.context_versions WHERE item_id = ? AND version = ?`, id, version).Scan(&body)
 	if isNoRows(err) {
 		return "", notFound("context version", fmt.Sprintf("%s v%d", id, version))
@@ -148,24 +157,25 @@ func (s *Service) AddProgress(ctx context.Context, id, step, note string, a Auth
 		return nil, err
 	}
 	var answers []Question
-	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
+	from, _, err := s.changeItem(ctx, "progress", id, a, progressArgs{step, note}, func(tx querier, op *Op) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
-		if answers, err = newAnswers(ctx, tx, cur.ID, a); err != nil {
+		op.meets(cur)
+		if answers, err = newAnswers(ctx, tx, cur.ID, a, op); err != nil {
 			return err
 		}
-		now := s.now()
+		now := op.At
 		if err := s.addProgressTx(ctx, tx, cur.ID, now, a, step, strings.TrimSpace(note)); err != nil {
 			return err
 		}
-		return touch(ctx, tx, cur.ID, now, a)
+		return touch(ctx, tx, cur.ID, op.stamp(cur), a)
 	})
 	if err != nil {
 		return nil, err
 	}
-	it, err := s.Get(ctx, id, GetOptions{Progress: true})
+	it, err := s.getItem(ctx, from, id, GetOptions{Progress: true})
 	if err != nil {
 		return nil, err
 	}
@@ -179,21 +189,36 @@ type PullResult struct {
 	Brief string `json:"brief"`
 }
 
+// pullWait is how long Pull waits for the newest state of the online list.
+const pullWait = 1500 * time.Millisecond
+
 // Pull is "let's work on this now". It moves a to-do to in_progress or a
 // handoff to picked_up, logs who pulled it, and returns a brief.
 func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, error) {
 	if err := validateAuthor(a); err != nil {
 		return nil, err
 	}
-	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
+	if s.copy != nil && a.Type == AuthorAgent {
+		// So that two devices rarely start the same work.
+		wait, cancel := context.WithTimeout(ctx, pullWait)
+		defer cancel()
+		if changed, err := s.copy.CatchUp(wait); err == nil {
+			s.publishAll(nil, changed)
+		}
+	}
+	from, _, err := s.changeItem(ctx, "pull", id, a, nil, func(tx querier, op *Op) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
+		op.meets(cur)
+		if cur.Status.Closed() && op.replay {
+			return s.noteSynced(ctx, tx, cur.ID, op, fmt.Sprintf("Started on another device while this was already %s. It stays %s.", cur.Status, cur.Status))
+		}
 		if cur.Status.Closed() {
 			return invalid("status", "item is %s. To work on it again, set its status to open with update_item first", cur.Status)
 		}
-		now := s.now()
+		now := op.At
 		target, step := StatusInProgress, "pulled"
 		if cur.Kind == KindHandoff {
 			target, step = StatusPickedUp, "picked up"
@@ -204,7 +229,7 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.items SET status = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
-			target, dbTime(now), authorJSON(a), cur.ID); err != nil {
+			target, dbTime(op.stamp(cur)), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, step, note)
@@ -212,7 +237,7 @@ func (s *Service) Pull(ctx context.Context, id string, a Author) (*PullResult, e
 	if err != nil {
 		return nil, err
 	}
-	item, err := s.Get(ctx, id, GetOptions{Context: true, Progress: true})
+	item, err := s.getItem(ctx, from, id, GetOptions{Context: true, Progress: true})
 	if err != nil {
 		return nil, err
 	}
@@ -232,18 +257,22 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 	if err := checkLen("note", note, MaxNoteLen); err != nil {
 		return nil, err
 	}
-	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
+	from, _, err := s.changeItem(ctx, "complete", id, a, progressArgs{Note: note}, func(tx querier, op *Op) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
 		}
+		op.meets(cur)
+		if cur.Status == StatusDone && op.replay {
+			return s.noteSynced(ctx, tx, cur.ID, op, "Also finished on another device: "+note)
+		}
 		if cur.Status == StatusDone {
 			return invalid("status", "item is already done")
 		}
-		now := s.now()
+		now := op.At
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.items SET status = 'done', completed_at = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
-			dbTime(now), dbTime(now), authorJSON(a), cur.ID); err != nil {
+			dbTime(now), dbTime(op.stamp(cur)), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		if err := closeQuestions(ctx, tx, cur.ID, now); err != nil {
@@ -254,7 +283,7 @@ func (s *Service) Complete(ctx context.Context, id, note string, a Author) (*Ite
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id, GetOptions{Progress: true})
+	return s.getItem(ctx, from, id, GetOptions{Progress: true})
 }
 
 // Convert turns a to-do into a handoff or back, mapping the status.
@@ -265,10 +294,14 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 	if to != KindTodo && to != KindHandoff {
 		return nil, invalid("kind", "must be \"todo\" or \"handoff\"")
 	}
-	err := s.save(ctx, EventItemUpdated, &id, a, func(tx querier) error {
+	from, _, err := s.changeItem(ctx, "convert", id, a, to, func(tx querier, op *Op) error {
 		cur, err := s.getItem(ctx, tx, id, GetOptions{lock: true})
 		if err != nil {
 			return err
+		}
+		op.meets(cur)
+		if cur.Kind == to && op.replay {
+			return nil // on both devices
 		}
 		if cur.Kind == to {
 			return invalid("kind", "item is already a %s", to)
@@ -280,10 +313,10 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 		case to == KindTodo && st == StatusPickedUp:
 			st = StatusInProgress
 		}
-		now := s.now()
+		now := op.At
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE todo_for_ai.items SET kind = ?, status = ?, updated_at = ?, updated_by = ?::jsonb WHERE id = ?`,
-			to, st, dbTime(now), authorJSON(a), cur.ID); err != nil {
+			to, st, dbTime(op.stamp(cur)), authorJSON(a), cur.ID); err != nil {
 			return err
 		}
 		return s.addProgressTx(ctx, tx, cur.ID, now, a, "converted", string(cur.Kind)+" → "+string(to))
@@ -291,7 +324,7 @@ func (s *Service) Convert(ctx context.Context, id string, to Kind, a Author) (*I
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, id, GetOptions{})
+	return s.getItem(ctx, from, id, GetOptions{})
 }
 
 // Brief renders an item as Markdown an agent can start working from.

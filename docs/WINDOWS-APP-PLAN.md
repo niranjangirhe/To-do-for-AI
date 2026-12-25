@@ -243,7 +243,9 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
 
 Different from the drawing: a row that needs you shows the agent's question, as on the web page, not the name of its last step.
 
-Decided while building, because it wasn't drawn: "Open in browser" in the More, row and tray menus (the web viewer keeps the history of notes and the activity page); Enter sends an answer and Shift+Enter starts a new line; Quick add closes when you click elsewhere and keeps what you typed; editing the notes for the agent warns when someone changed them meanwhile; the window remembers its size.
+Decided while building, because it wasn't drawn: "Open in browser" in the More, row and tray menus (for a look at the list outside the app); Enter sends an answer and Shift+Enter starts a new line; Quick add closes when you click elsewhere and keeps what you typed; editing the notes for the agent warns when someone changed them meanwhile; the window remembers its size.
+
+Added later (`td_n3a0yg`), the same as on the Mac: Activity in the navigation pane and earlier versions of the notes for the agent (`HistoryModel.cs`, with its own line diff in `LineDiff.cs`), so neither needs the web viewer any more. What an open to-do shows and where long text is cut off is in `docs/UI-DESIGN.md`.
 
 ### Checks without Windows
 
@@ -270,11 +272,12 @@ In this order: the first ones are the most likely to be wrong. If a window doesn
 4. **Tray icon.** Left click opens the panel beside the icon, a second click closes it, a click elsewhere closes it. With the taskbar at the top or side, from the hidden icons, on a second screen. Double click opens the list. Right click: every command is there and works.
 5. **Win+Alt+N** from another app: the box has the focus. Enter adds. Ctrl+Enter adds and copies the prompt. Esc closes, and the text is still there next time. With the server stopped, adding starts it. Turn the shortcut off in Settings.
 6. **List.** Click a row, tick it, Undo; arrow keys; right click on another row acts on that row; the row you ticked stays open. Scroll a long list. An agent's change appears by itself.
-7. **A to-do.** Send an answer; Shift+Enter; Show the notes for the agent (long Markdown with links, code and lists); the mouse wheel scrolls over that text.
-8. **Forms.** Ctrl+N, Tab stays inside, Esc asks before losing text, a title over 200 characters shows the error under the field, the project list, all fields in Edit.
-9. **Narrow.** Snap the window to a third or quarter: one column, click opens the to-do, Back and Esc return, the menu button opens the views, the search button opens a box. Drag the width through 720 and 1040.
-10. **Keys:** Ctrl+N, Ctrl+Shift+C, Ctrl+Enter, Ctrl+F, Ctrl+Z (also while typing), F2, F5, Delete, Esc.
-11. **Taskbar.** The number on the button; none at zero. Right click on it: New to-do, with the app running and not running.
+7. **Activity and long text** (never seen on a real PC so far). Click Activity in the navigation pane: newest first, a click opens that to-do beside it, scrolling to the end loads older entries without a jump, an agent's change appears on top and the chosen entry stays chosen. In a to-do: the copy button beside the ID; a long note, answer and your own notes are cut to five lines, and "Show more" stays open when an agent adds something; with 11 steps there is a "Show more", with 10 there isn't. Open the notes for the agent, then "Earlier versions": choose one, tick and untick "Show what changed", a very long text scrolls smoothly, Esc closes. All of it at the narrowest width and in dark mode.
+8. **A to-do.** Send an answer; Shift+Enter; Show the notes for the agent (long Markdown with links, code and lists); the mouse wheel scrolls over that text.
+9. **Forms.** Ctrl+N, Tab stays inside, Esc asks before losing text, a title over 200 characters shows the error under the field, the project list, all fields in Edit.
+10. **Narrow.** Snap the window to a third or quarter: one column, click opens the to-do, Back and Esc return, the menu button opens the views, the search button opens a box. Drag the width through 720 and 1040.
+11. **Keys:** Ctrl+N, Ctrl+Shift+C, Ctrl+Enter, Ctrl+F, Ctrl+Z (also while typing), F2, F5, Delete, Esc.
+12. **Taskbar.** The number on the button; none at zero. Right click on it: New to-do, with the app running and not running.
 12. **States.** Stop the server (Start brings the list back), a wrong token, an online database that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
 13. **Theme changes while running:** light to dark, a high-contrast theme and back.
 14. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.

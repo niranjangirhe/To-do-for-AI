@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -101,6 +102,42 @@ public sealed class ApiClient : IDisposable
 
     public Task<Item> GetItem(string id, CancellationToken stop = default) => Get<Item>(Path(id), stop);
 
+    /// <summary>The item with everything its page shows. `known` are the
+    /// versions of the notes for the agent loaded before: they never change,
+    /// so they are only fetched again when there is a newer one. The first
+    /// time both are fetched at once, so that opening a to-do takes no
+    /// longer.</summary>
+    public async Task<Item> GetItemWithHistory(string id, List<ContextVersion>? known = null, CancellationToken stop = default)
+    {
+        var get = GetItem(id, stop);
+        var first = known == null ? ContextVersions(id, stop) : Task.FromResult(known);
+        await Task.WhenAll(get, first); // throws what went wrong with the item first
+        var item = await get;
+        known = await first;
+        if (item.ContextVersion == 0) known = [];
+        else if (!known.Exists(v => v.Version >= item.ContextVersion)) known = await ContextVersions(id, stop);
+        return item with { ContextVersions = known };
+    }
+
+    /// <summary>Every version of the notes for the agent, oldest first.</summary>
+    public async Task<List<ContextVersion>> ContextVersions(string id, CancellationToken stop = default) =>
+        (await Get<VersionList>(Path(id) + "/context/versions", stop)).Versions ?? [];
+
+    /// <summary>The text of one version.</summary>
+    public async Task<string> ContextAt(string id, int version, CancellationToken stop = default) =>
+        (await Get<VersionText>(Path(id) + "/context/versions/" + version, stop)).Context;
+
+    /// <summary>What happened to all to-dos, newest first. With `before`,
+    /// also entries of that very moment again: some may not have fitted on
+    /// the page before.</summary>
+    public async Task<List<ActivityEntry>> Activity(DateTimeOffset? before = null, CancellationToken stop = default)
+    {
+        var query = "/activity?limit=" + ActivityEntry.Page;
+        if (before is { } b)
+            query += "&before=" + Uri.EscapeDataString(b.ToUniversalTime().AddMilliseconds(1).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
+        return (await Get<ActivityList>(query, stop)).Activity ?? [];
+    }
+
     public Task<Item> GetProgress(string id, CancellationToken stop = default) => Get<Item>(Path(id) + "?include=progress", stop);
 
     /// <summary>`fields` holds only what is set; the server refuses unknown
@@ -128,6 +165,22 @@ public sealed class ApiClient : IDisposable
 
     public Task Delete(string id) => Request(HttpMethod.Delete, Path(id), null, default);
 
+    // Syncing an online list with its copy on this PC
+
+    /// <summary>Null from a server that doesn't know it yet.</summary>
+    public async Task<SyncState?> Sync(CancellationToken stop = default)
+    {
+        try { return await Get<SyncState>("/sync", stop); }
+        catch (ApiException e) when (e.Kind == ApiFailure.NotFound) { return null; }
+    }
+
+    public Task SyncNow() => Request(HttpMethod.Post, "/sync", null, default);
+    public Task DownloadAgain() => Request(HttpMethod.Post, "/sync/download", null, default);
+    public Task RestoreChange(string id) => ForChange(id, "restore");
+    public Task RetryChange(string id) => ForChange(id, "retry");
+    public Task DiscardChange(string id) => ForChange(id, "discard");
+    Task ForChange(string id, string act) => Request(HttpMethod.Post, "/sync/changes/" + Uri.EscapeDataString(id) + "/" + act, null, default);
+
     // The rest
 
     public async Task<List<Project>> Projects(CancellationToken stop = default) => (await Get<ProjectList>("/projects", stop)).Projects ?? [];
@@ -136,11 +189,12 @@ public sealed class ApiClient : IDisposable
 
     /// <summary>
     /// GET /events until it ends or `stop`: calls opened once connected and
-    /// changed for each change. The server sends a comment every 25 seconds,
+    /// changed for each change, or synced if only the state of syncing
+    /// changed. The server sends a comment every 25 seconds,
     /// so a minute of silence means the connection is dead (the computer
     /// slept, the network changed).
     /// </summary>
-    public async Task Listen(Func<Task> opened, Action changed, CancellationToken stop)
+    public async Task Listen(Func<Task> opened, Action changed, Action synced, CancellationToken stop)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, root + "/api/v1/events");
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -157,8 +211,19 @@ public sealed class ApiClient : IDisposable
             quiet.CancelAfter(TimeSpan.FromSeconds(60));
             var line = await reader.ReadLineAsync(quiet.Token);
             if (line == null) return;
-            if (parser.Line(line) is { Name: "change" }) changed();
+            if (parser.Line(line) is { Name: "change" } e) (IsSync(e.Data) ? synced : changed)();
         }
+    }
+
+    static bool IsSync(string data)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("type", out var t)
+                && t.ValueKind == JsonValueKind.String && t.GetString() == "sync.changed";
+        }
+        catch (JsonException) { return false; }
     }
 
     // Requests

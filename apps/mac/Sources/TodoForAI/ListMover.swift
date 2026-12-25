@@ -43,7 +43,7 @@ final class ListMover {
             if place == .online {
                 result = .good(n == 0 ? "Connected. This database has no to-dos yet." : "Connected. This database already has \(Wording.toDos(n)).")
             }
-            return Move(to: place, items: n, provider: a.provider)
+            return Move(to: place, items: n, provider: a.provider, upgrade: a.upgrade ?? false)
         case .failure(let p):
             result = .bad(p)
             return nil
@@ -56,10 +56,11 @@ final class ListMover {
     }
 
     /// For setup: asks only if the list in use has to-dos, or can't be read,
-    /// so that none are left behind silently.
+    /// so that none are left behind silently, or if other devices with an
+    /// older version would lose the new list.
     func askIfNeeded(_ place: ListPlace) async {
         guard let move = await prepare(place) else { return }
-        if case .success(let a) = move.new, (a.items ?? 0) + (a.skipped ?? 0) == 0 {
+        if !move.upgrade, case .success(let a) = move.new, (a.items ?? 0) + (a.skipped ?? 0) == 0 {
             guard await go(move, bring: false) else { return }
             let n = move.items ?? 0
             moved = .good(n == 0 ? "This is a new list, with no to-dos yet." : "This list already has \(Wording.toDos(n)).")
@@ -82,20 +83,35 @@ final class ListMover {
 
     /// Returns whether the list was switched.
     @discardableResult
-    func go(_ move: Move, bring: Bool) async -> Bool {
+    func go(_ move: Move, bring: Bool, leaveUnsent: Bool = false) async -> Bool {
         working = true
         moved = nil
         defer { working = false }
-        switch await state.useDatabase(move.to, move.to == .online ? target : nil) {
+        switch await state.useDatabase(move.to, move.to == .online ? target : nil, leaveUnsent: leaveUnsent, upgrade: move.upgrade) {
         case .success:
             target = DatabaseTarget(address: state.status?.onlineAddress ?? "")
             result = nil
             if bring { await copyAlong() } else { moved = .good("Switched. Nothing was copied.") }
             return true
+        case .failure(let p) where p.isUnsent:
+            result = nil
+            return await withCheckedContinuation { done in
+                unsentAnswer = done
+                Sheets.shared.mainQuestion = Confirmation(
+                    title: "Switch without syncing?", text: p.message, button: "Switch Anyway", returnConfirms: false,
+                    onCancel: { self.answerUnsent(false) },
+                    action: { Task { self.answerUnsent(await self.go(move, bring: bring, leaveUnsent: true)) } })
+            }
         case .failure(let p):
             result = .bad(p)
             return false
         }
+    }
+
+    @ObservationIgnored private var unsentAnswer: CheckedContinuation<Bool, Never>?
+    private func answerUnsent(_ switched: Bool) {
+        unsentAnswer?.resume(returning: switched)
+        unsentAnswer = nil
     }
 
     /// After a move: brings the to-dos that the list in use doesn't have yet.

@@ -218,6 +218,8 @@ type statusReport struct {
 	ProblemDetail string          `json:"problem_detail,omitempty"`
 	CLI           string          `json:"cli,omitempty"` // the `todo` link agents run, if installed
 	Agents        []agents.Status `json:"agents"`
+
+	sync string // how the exchange with the online list is going, in words
 }
 
 func statusCmd(ctx context.Context, home string, args []string) error {
@@ -250,6 +252,22 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 		if localserver.NeedsRestart(h.Version, version) {
 			r.ProblemDetail = ""
 			r.Problem = fmt.Sprintf("the server is version %s, this todo is %s", h.Version, version)
+		} else if h.Problem == "" && cfg.DatabaseURL != "" {
+			var state struct {
+				On      bool   `json:"on"`
+				Line    string `json:"line"`
+				Problem string `json:"problem"`
+				Needs   []any  `json:"needs_you"`
+			}
+			if json.Unmarshal(syncState(ctx, cfg), &state) == nil && state.On {
+				r.sync = strings.TrimSpace(state.Line + " " + state.Problem)
+				if r.sync == "" {
+					r.sync = "up to date"
+				}
+				if n := len(state.Needs); n > 0 {
+					r.sync += fmt.Sprintf(" · %d need you: open the app", n)
+				}
+			}
 		}
 	}
 	if p, err := stableTodoPath(); err == nil && p != "" {
@@ -277,6 +295,9 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 	}
 	fmt.Printf("Server: %s · %s\n", r.ServerURL, state)
 	fmt.Printf("Database: %s\n", r.Database)
+	if r.sync != "" {
+		fmt.Printf("Sync: %s\n", r.sync)
+	}
 	if r.Problem != "" {
 		fmt.Printf("Problem: %s\n", r.Problem)
 	}
@@ -385,7 +406,7 @@ func windowsSideBySide() bool {
 // uninstallSideBySide stops the server of this data folder and, if asked,
 // deletes the folder; nothing else.
 func uninstallSideBySide(ctx context.Context, home string, deleteData bool) error {
-	fmt.Println("TODO_FOR_AI_HOME is set: agent entries, the todo command and the scheduled task are left alone.")
+	fmt.Println("TODO_FOR_AI_HOME is set: agent entries, the todo command and the background service are left alone.")
 	if err := stopForUninstall(ctx, home); err != nil {
 		return err
 	}
@@ -422,12 +443,19 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 	flags := flag.NewFlagSet("uninstall", flag.ExitOnError)
 	deleteData := flags.Bool("delete-data", false, "also delete all items, settings and logs")
 	yes := flags.Bool("yes", false, "with --delete-data: don't ask to confirm")
+	discard := flags.Bool("discard-unsent", false, "with --delete-data: also delete changes that aren't online yet")
 	flags.Parse(args)
 
 	online := "" // read now: the data folder may be gone at the end
 	if _, err := os.Stat(config.Path(home)); err == nil {
 		if cfg, err := config.Load(home); err == nil {
 			online = onlineStays(cfg)
+			// Before anything is removed.
+			if *deleteData && !*discard {
+				if err := refuseToLose(ctx, home, cfg); err != nil {
+					return fmt.Errorf("%w Nothing was removed. To delete them, add --discard-unsent", err)
+				}
+			}
 		}
 	}
 	if *deleteData && !*yes {
@@ -438,7 +466,9 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		}
 	}
 
-	if windowsSideBySide() {
+	// A copy with a data folder of its own, as in testing: the agent entries
+	// and the todo command belong to the installed app.
+	if os.Getenv("TODO_FOR_AI_HOME") != "" {
 		return uninstallSideBySide(ctx, home, *deleteData)
 	}
 

@@ -41,6 +41,10 @@ type Config struct {
 	// password too.
 	SavedDatabaseURL string `toml:"saved_database_url,omitempty"`
 
+	// Sync = "off" works on the online list directly, without the copy of it
+	// on this computer (internal/replica): a way out if that has a problem.
+	Sync string `toml:"sync,omitempty"`
+
 	// UserName is recorded as the author of changes made by a person (the
 	// viewer, the CLI). Defaults to the computer's user name.
 	UserName string `toml:"user_name"`
@@ -209,10 +213,19 @@ func lock(home string) (unlock func(), err error) {
 	}
 }
 
+// UsesCopy reports whether the list is online and works from a copy of it on
+// this computer.
+func (c *Config) UsesCopy() bool { return c.DatabaseURL != "" && c.Sync != "off" }
+
 // Validate checks the values make sense.
 func (c *Config) Validate() error {
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("port %d is out of range", c.Port)
+	}
+	switch c.Sync {
+	case "", "on", "off":
+	default:
+		return fmt.Errorf("sync must be \"on\" or \"off\", not %q", c.Sync)
 	}
 	return nil
 }

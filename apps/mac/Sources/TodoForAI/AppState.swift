@@ -224,13 +224,15 @@ final class AppState {
 
     /// Moves to the list on this Mac or to an online one. `todo` tests it
     /// first, restarts the server, and goes back if the list doesn't open.
-    func useDatabase(_ place: ListPlace, _ target: DatabaseTarget? = nil) async -> Result<DatabaseAnswer, DatabaseProblem> {
+    /// It refuses while changes made here aren't online, unless told to leave
+    /// them: they stay on this Mac and are sent when that list is used again.
+    func useDatabase(_ place: ListPlace, _ target: DatabaseTarget? = nil, leaveUnsent: Bool = false, upgrade: Bool = false) async -> Result<DatabaseAnswer, DatabaseProblem> {
         busy = true
         switching = true
         userStoppedAt = nil
         message = nil
         ListStore.shared.pause()
-        let result = await database(["config", "set", "database", place == .online ? "online" : "local"], target)
+        let result = await database(["config", "set", "database", place == .online ? "online" : "local"] + (leaveUnsent ? ["--leave-unsent"] : []) + (upgrade ? ["--upgrade"] : []), target)
         switching = false
         await refresh()
         ListStore.shared.resume()
@@ -240,15 +242,16 @@ final class AppState {
 
     /// An empty list on this Mac in place of the one before (`todo reset`).
     /// An online list isn't deleted, only its address. Returns what went
-    /// wrong, if anything.
-    func startFresh() async -> String? {
+    /// wrong, if anything. It refuses while changes made here aren't online,
+    /// unless told to discard them.
+    func startFresh(discardUnsent: Bool = false) async -> DatabaseProblem? {
         busy = true
         switching = true
         userStoppedAt = nil
         message = nil
         ListStore.shared.pause()
-        var failure: String?
-        do { _ = try await TodoCLI.run(["reset", "--yes"]) } catch { failure = error.localizedDescription }
+        var failure: DatabaseProblem?
+        if case .failure(let p) = await database(["reset", "--yes"] + (discardUnsent ? ["--discard-unsent"] : []), nil) { failure = p }
         switching = false
         await refresh()
         ListStore.shared.resume()
@@ -317,6 +320,16 @@ final class AppState {
 
     // MARK: Uninstall (B4)
 
+    /// Sends what isn't online yet. Says what is left and would be lost with
+    /// the data on this Mac, or nil.
+    func unsentWarning() async -> String? {
+        struct Answer: Decodable { var message: String? }
+        busy = true
+        defer { busy = false }
+        guard let out = try? await TodoCLI.run(["sync", "--json"]) else { return nil }  // `todo uninstall` checks again
+        return (try? JSONDecoder().decode(Answer.self, from: out))?.message
+    }
+
     /// What uninstall() did: the lines `todo uninstall` printed, and the
     /// problems that kept it from finishing, if any.
     struct UninstallResult {
@@ -328,7 +341,7 @@ final class AppState {
     /// agent entries, the CLI links and the ~/.zprofile line it added, and
     /// with deleteData the items, settings and logs. The app itself is moved
     /// to the Trash afterwards by the caller (finishUninstall).
-    func uninstall(deleteData: Bool) async -> UninstallResult {
+    func uninstall(deleteData: Bool, discardUnsent: Bool = false) async -> UninstallResult {
         guard !Instance.isSideBySide else { return UninstallResult(problems: [Instance.explanation]) }
         busy = true
         defer { busy = false }
@@ -359,6 +372,7 @@ final class AppState {
 
         var args = ["uninstall"]
         if deleteData { args += ["--delete-data", "--yes"] }
+        if discardUnsent { args.append("--discard-unsent") }
         do {
             let out = try await TodoCLI.run(args)
             result.done += Self.lines(out)

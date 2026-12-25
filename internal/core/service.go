@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -16,9 +17,13 @@ import (
 
 // Service is the entry point for every operation.
 type Service struct {
-	db  *store.DB
+	db   *store.DB // where the list is
+	copy Copy      // a copy of it on this computer; may be nil
+
 	now func() time.Time
 	ls  listeners
+
+	replay *replaying // set only in the Service that Replay makes
 
 	origin string // names this server to the others; empty without Sync
 }
@@ -26,6 +31,50 @@ type Service struct {
 // New returns a Service backed by db.
 func New(db *store.DB) *Service {
 	return &Service{db: db, now: time.Now}
+}
+
+// Copy is a copy of an online list on this computer. Neither reading from
+// it nor saving to it takes a connection: changes wait in a queue until they
+// can be made online too.
+type Copy interface {
+	// Reader is the copy, or nil while it isn't complete yet. As somebody
+	// reads, the copy also looks for changes if it hasn't for a while.
+	Reader() store.Querier
+	// Save runs fn in a transaction of the copy and puts the change that it
+	// returns in the queue. It fails with ErrCopyNotComplete, before running
+	// fn, while the copy isn't complete.
+	Save(ctx context.Context, fn func(tx store.Querier) (*Op, error)) error
+	// CatchUp waits until the copy has everything that was saved online
+	// before the call, and returns the ids of what is new in it. It fails at
+	// once, with ErrCopyNotComplete, while the copy isn't complete.
+	CatchUp(ctx context.Context) (changed []string, err error)
+	// Sent waits until a change from the queue is online. It returns false
+	// if it isn't before ctx ends.
+	Sent(ctx context.Context, op string) bool
+	// Use sets who is told of changes that no CatchUp returned, and what
+	// makes a change in the online list, in a transaction there.
+	Use(changed func(), send func(ctx context.Context, tx store.Querier, op *Op) error)
+}
+
+// ErrCopyNotComplete means the list wasn't fetched for the first time yet.
+var ErrCopyNotComplete = errors.New("the copy of the online list isn't complete yet")
+
+// NewWithCopy is New for an online list with a copy on this computer.
+func NewWithCopy(online *store.DB, c Copy) *Service {
+	s := New(online)
+	s.copy, s.origin = c, rand.Text()
+	c.Use(func() { s.publish(s.event(EventListChanged, "", Author{})) }, s.send)
+	return s
+}
+
+// reader is where to read the list.
+func (s *Service) reader() querier {
+	if s.copy != nil {
+		if r := s.copy.Reader(); r != nil {
+			return r
+		}
+	}
+	return s.db.Reader()
 }
 
 // querier runs SQL, inside or outside a transaction.
