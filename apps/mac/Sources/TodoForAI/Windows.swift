@@ -100,7 +100,7 @@ final class Windows: NSObject, NSWindowDelegate {
         if let existing = open[id] {
             w = existing
         } else {
-            w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style,
+            w = TabWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: style,
                          backing: .buffered, defer: false)
             w.title = title
             let host = NSHostingController(rootView: content())
@@ -158,5 +158,16 @@ final class Windows: NSObject, NSWindowDelegate {
         open[id] = nil
         if id == .list { Pages.shared.leaveSettings() }  // opens with the list next time
         if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
+    }
+}
+
+/// A window where Tab reaches everything. SwiftUI adds its columns and rows
+/// after AppKit has worked out the order for Tab, and AppKit doesn't do so
+/// again: Tab then left out the sidebar and the open to-do, and stayed on a
+/// row of the list for good. So the order is worked out when Tab needs it.
+private final class TabWindow: NSWindow {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 48 { recalculateKeyViewLoop() }  // Tab
+        super.sendEvent(event)
     }
 }
