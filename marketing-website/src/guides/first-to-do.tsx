@@ -35,6 +35,15 @@ export const sections: Section[] = [
             new connections when they start.
           </p>
         </Tip>
+        <p>
+          Your list is still empty, so the app gives you something to try. Press{' '}
+          <strong>Copy Prompt</strong>, paste it into a new chat with your agent, and watch your
+          first to-do appear by itself.
+        </p>
+        <Prompt>
+          Add a to-do to my Fetchup list: plan a weekend trip. Include a short summary and
+          three things to decide.
+        </Prompt>
       </>
     ),
   },
