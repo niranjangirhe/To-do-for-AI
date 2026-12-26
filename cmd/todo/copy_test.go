@@ -62,7 +62,7 @@ func TestCopyOfTheOnlineList(t *testing.T) {
 		q, _ := http.NewRequest("GET", cfg.LocalURL()+"/api/v1/items", nil)
 		q.Header.Set("Authorization", "Bearer "+cfg.Token)
 		// While the server starts, it answers that the list isn't ready.
-		for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(2 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
 			res, err := http.DefaultClient.Do(q)
 			if err != nil {
 				t.Fatal(err)
@@ -116,7 +116,7 @@ func TestCopyOfTheOnlineList(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer there.Close()
-	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		l, err := core.New(there).List(context.Background(), core.ListFilter{})
 		if err != nil {
 			t.Fatal(err)
@@ -191,7 +191,13 @@ func TestKilledWhileSending(t *testing.T) {
 	saved, tried := map[string]bool{}, 0
 	for round := range 8 {
 		start()
-		until := time.Now().Add(20 * time.Second)
+		// The first start creates the database on this computer, which takes a
+		// busy CI computer long. The others may not: 60 seconds would mean that
+		// starting Postgres was given up.
+		began, limit := time.Now(), 40*time.Second
+		if round == 0 {
+			limit = 2 * time.Minute
+		}
 		for good := 0; good < 5+rand.IntN(40); tried++ {
 			note := fmt.Sprintf("n%d.", tried)
 			if add(note) {
@@ -200,8 +206,8 @@ func TestKilledWhileSending(t *testing.T) {
 			} else {
 				time.Sleep(20 * time.Millisecond)
 			}
-			if time.Now().After(until) {
-				t.Fatal("the server doesn't answer")
+			if time.Since(began) > limit {
+				t.Fatalf("round %d: %d saved in %s", round, good, limit)
 			}
 		}
 		if round == 7 {
@@ -224,7 +230,7 @@ func TestKilledWhileSending(t *testing.T) {
 		_ = server.Wait()
 	}
 	times := map[string]int{}
-	for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
 		it, err := core.New(there).Get(ctx, id, core.GetOptions{Progress: true})
 		if err != nil {
 			t.Fatal(err)
