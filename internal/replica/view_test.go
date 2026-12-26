@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/replica"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 func (a *apart) view() replica.View {

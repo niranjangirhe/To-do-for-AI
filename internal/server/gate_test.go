@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/server"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/server"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 func TestGate(t *testing.T) {

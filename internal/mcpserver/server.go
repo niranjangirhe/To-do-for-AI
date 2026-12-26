@@ -13,8 +13,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // AgentHeader lets a client (the `todo mcp` bridge, or an agent config)

@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 // Many linking and deleting the same few to-dos at once: a save works, or

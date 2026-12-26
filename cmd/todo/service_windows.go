@@ -18,8 +18,8 @@ import (
 	"syscall"
 	"unicode/utf16"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
 )
 
 const createNoWindow = 0x08000000

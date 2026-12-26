@@ -12,8 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // The queue holds the changes made here, until they are seen in the online

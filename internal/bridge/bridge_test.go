@@ -15,11 +15,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/bridge"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 // startBridge runs the bridge with the given home folder and connects an

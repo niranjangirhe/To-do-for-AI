@@ -2,7 +2,7 @@
 
 > A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later. Formerly To-do for AI.
 
-**[Website](https://fetchup.dev/)** · **[Guides](https://fetchup.dev/guides/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/To-do-for-AI/releases/latest)**
+**[Website](https://fetchup.dev/)** · **[Guides](https://fetchup.dev/guides/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/fetchup/releases/latest)**
 
 ![The Mac app: to-dos grouped into Needs you, Running and Ready to start, with a question from Claude Code waiting for an answer](marketing-website/public/screenshots/mac-main.webp)
 
@@ -10,12 +10,12 @@
 
 **Mac** (macOS 14 or later, Apple Silicon or Intel)
 
-1. Download `Fetchup-<version>.dmg` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and drag **Fetchup** into Applications.
+1. Download `Fetchup-<version>.dmg` from the [latest release](https://github.com/niranjangirhe/fetchup/releases/latest) and drag **Fetchup** into Applications.
 2. Open it and click **Set Up**.
 
 **Windows** (10 or 11)
 
-1. Download `Fetchup-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
+1. Download `Fetchup-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/fetchup/releases/latest) and run it. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
 2. Follow the setup window.
 
 Setup connects Claude Code, Codex, Antigravity and Antigravity IDE, installs the `todo` command, and asks where to keep your list. Both apps update themselves.
@@ -25,8 +25,8 @@ Setup connects Claude Code, Codex, Antigravity and Antigravity IDE, installs the
 You can also run Fetchup without the desktop app and use the list in your browser. There is no ready-made download for this yet, so you build it yourself. You need Git, `make`, [Go](https://go.dev/dl/) 1.27 or later and [Node](https://nodejs.org) 22.12 or later.
 
 ```sh
-git clone https://github.com/niranjangirhe/To-do-for-AI.git
-cd To-do-for-AI
+git clone https://github.com/niranjangirhe/fetchup.git
+cd fetchup
 make install      # puts todo in ~/.local/bin, with its own Postgres in ~/.local/lib/fetchup
 todo setup all    # connects the agents you have installed
 todo open         # opens your list in the browser

@@ -16,10 +16,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/replica"
 )
 
 const syncUsage = `Usage:

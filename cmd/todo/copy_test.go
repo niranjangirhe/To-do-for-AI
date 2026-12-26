@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 // An online list has a copy on this computer: it can be read without a

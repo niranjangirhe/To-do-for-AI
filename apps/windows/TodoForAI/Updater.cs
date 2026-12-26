@@ -25,7 +25,7 @@ namespace TodoForAI;
 /// </summary>
 public static class Updater
 {
-    public const string Repository = "https://github.com/niranjangirhe/To-do-for-AI";
+    public const string Repository = "https://github.com/niranjangirhe/fetchup";
 
     static UpdateManager? manager;
     static UpdateInfo? ready;

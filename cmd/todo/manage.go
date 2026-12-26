@@ -17,11 +17,11 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/agents"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 func printJSON(v any) error {

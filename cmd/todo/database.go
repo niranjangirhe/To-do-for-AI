@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/api"
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
-	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
-	"github.com/niranjangirhe/To-do-for-AI/internal/server"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/api"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/replica"
+	"github.com/niranjangirhe/fetchup/internal/server"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // openDatabase opens the online database from config.toml or, without one,

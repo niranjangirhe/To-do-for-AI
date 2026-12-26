@@ -26,12 +26,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/api"
-	"github.com/niranjangirhe/To-do-for-AI/internal/auth"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/mcpserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/webui"
+	"github.com/niranjangirhe/fetchup/internal/api"
+	"github.com/niranjangirhe/fetchup/internal/auth"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/mcpserver"
+	"github.com/niranjangirhe/fetchup/internal/webui"
 )
 
 // Options configure the handler.

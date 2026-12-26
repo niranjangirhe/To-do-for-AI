@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // CopyResult says what CopyList did, or would do.

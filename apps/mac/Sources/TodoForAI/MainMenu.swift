@@ -174,7 +174,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     @objc private func refresh() { store.refresh() }
     @objc private func activity() { Windows.shared.showActivity() }
     @objc private func setup() { Windows.shared.showSetup() }
-    @objc private func openHelp() { NSWorkspace.shared.open(URL(string: "https://github.com/niranjangirhe/To-do-for-AI#readme")!) }
+    @objc private func openHelp() { NSWorkspace.shared.open(URL(string: "https://github.com/niranjangirhe/fetchup#readme")!) }
 
     @objc private func showScope(_ sender: NSMenuItem) {
         Windows.shared.showList()

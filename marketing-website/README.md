@@ -24,7 +24,7 @@ The build is a static site, so `dist/` can be deployed to any static host.
 
 - The site's address is <https://fetchup.dev/>, also written in `SITE_URL` (`src/routes.ts`) and `index.html`. The domain is set in **Settings → Pages → Custom domain**; a `CNAME` file is not used with this kind of deploy.
 - The workflow asks GitHub Pages for the site's base path and builds with it: `/` on the custom domain, `/<repo>/` without one. After changing the domain, run the workflow again.
-- The old address, `https://niranjangirhe.github.io/To-do-for-AI/`, redirects to the new one. Installed Mac apps still read `appcast.xml` there, so keep that file at the root of the site and don't rename the repository without checking the redirect.
+- The repository was called `To-do-for-AI` until 2026-12-27. GitHub forwards its old address, so releases up to 0.6.1 find their updates: never make a new repository with that name. The old site address, `https://niranjangirhe.github.io/To-do-for-AI/`, is only read by Mac apps up to 0.5.0 and may stop working.
 - One-time setup: in the repository, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 
 ## Pages

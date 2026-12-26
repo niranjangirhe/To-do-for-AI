@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
+	"github.com/niranjangirhe/fetchup/internal/replica"
 )
 
 // Sync is the exchange between the online list and its copy on this

@@ -31,7 +31,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/filelock"
+	"github.com/niranjangirhe/fetchup/internal/filelock"
 )
 
 // Major is the bundled Postgres's major version. Another major version

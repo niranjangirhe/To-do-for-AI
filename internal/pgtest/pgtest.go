@@ -19,7 +19,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
 )
 
 var (

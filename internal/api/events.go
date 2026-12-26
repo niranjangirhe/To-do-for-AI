@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/core"
 )
 
 // heartbeat keeps idle connections (and proxies) from timing out.

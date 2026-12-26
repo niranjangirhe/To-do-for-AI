@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/auth"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/auth"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // AuthorHeader lets token-authenticated clients say who they are:

@@ -14,9 +14,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/filelock"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/filelock"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
 )
 
 func start(t *testing.T, home string) *localpg.Server {

@@ -19,10 +19,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // program is the real todo with a data folder and port of its own.

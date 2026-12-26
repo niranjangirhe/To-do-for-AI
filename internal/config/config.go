@@ -21,7 +21,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/filelock"
+	"github.com/niranjangirhe/fetchup/internal/filelock"
 )
 
 // DefaultPort is fixed so agent configs that use the URL directly keep working.

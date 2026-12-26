@@ -1,4 +1,4 @@
-module github.com/niranjangirhe/To-do-for-AI
+module github.com/niranjangirhe/fetchup
 
 go 1.27.5
 

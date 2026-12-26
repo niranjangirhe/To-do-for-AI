@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
+	"github.com/niranjangirhe/fetchup/internal/localpg"
 )
 
 // installCLIWindows copies this todo.exe (and todow.exe beside it) into

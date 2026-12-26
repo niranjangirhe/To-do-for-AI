@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/config"
 )
 
 // launchd and Task Scheduler drop stderr, so what stops the server early

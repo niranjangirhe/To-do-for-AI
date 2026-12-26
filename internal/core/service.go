@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // Service is the entry point for every operation.

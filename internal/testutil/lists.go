@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/core"
 )
 
 var (

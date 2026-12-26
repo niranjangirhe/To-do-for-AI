@@ -17,7 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
 )
 
 type listening struct {

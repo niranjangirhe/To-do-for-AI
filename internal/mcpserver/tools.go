@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/core"
 )
 
 type tools struct{ svc *core.Service }

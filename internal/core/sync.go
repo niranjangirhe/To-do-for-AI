@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // notice is what servers sharing a database tell each other after a write.

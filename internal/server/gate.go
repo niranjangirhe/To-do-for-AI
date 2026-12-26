@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/auth"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/auth"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // startupWait is how long a request waits for the database to open. The

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 // restoreArgs holds the rows of one deleted item, by table.

@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/api"
-	"github.com/niranjangirhe/To-do-for-AI/internal/core"
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
-	"github.com/niranjangirhe/To-do-for-AI/internal/replica"
-	"github.com/niranjangirhe/To-do-for-AI/internal/server"
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
-	"github.com/niranjangirhe/To-do-for-AI/internal/testutil"
+	"github.com/niranjangirhe/fetchup/internal/api"
+	"github.com/niranjangirhe/fetchup/internal/core"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/replica"
+	"github.com/niranjangirhe/fetchup/internal/server"
+	"github.com/niranjangirhe/fetchup/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/testutil"
 )
 
 type syncState struct {

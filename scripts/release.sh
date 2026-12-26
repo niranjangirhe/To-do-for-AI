@@ -24,7 +24,7 @@ version="${version#v}"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-repo_url="https://github.com/niranjangirhe/To-do-for-AI"
+repo_url="https://github.com/niranjangirhe/fetchup"
 out="dist/release"
 app="dist/Fetchup.app"
 dmg="Fetchup-$version.dmg"

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/config"
 )
 
 // Windows runs `todo uninstall` a second time after "Delete everything".

@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
+	"github.com/niranjangirhe/fetchup/internal/pgtest"
 )
 
 // The test binary plays three parts, chosen by environment variables:

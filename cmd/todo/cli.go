@@ -19,9 +19,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
-	"github.com/niranjangirhe/To-do-for-AI/internal/config"
-	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
+	"github.com/niranjangirhe/fetchup/internal/agents"
+	"github.com/niranjangirhe/fetchup/internal/config"
+	"github.com/niranjangirhe/fetchup/internal/localserver"
 )
 
 // endpoint returns the server to talk to and its token, starting it first.

@@ -3,7 +3,7 @@ package replica
 import (
 	"time"
 
-	"github.com/niranjangirhe/To-do-for-AI/internal/store"
+	"github.com/niranjangirhe/fetchup/internal/store"
 )
 
 func init() { retryMin, retryMax = 20*time.Millisecond, 200*time.Millisecond }
