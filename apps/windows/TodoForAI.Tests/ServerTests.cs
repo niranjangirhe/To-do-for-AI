@@ -45,7 +45,7 @@ static class ServerTests
         return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
     }
 
-    static async Task<string> AgentItem(string title, string? repo = "https://github.com/example/To-do-for-AI") =>
+    static async Task<string> AgentItem(string title, string? repo = "https://github.com/example/fetchup") =>
         (await Agent("POST", "/items", new { title, summary = "Made by a test.", repo })).GetProperty("item").GetProperty("id").GetString()!;
 
     static async Task Client()
@@ -104,7 +104,7 @@ static class ServerTests
         try
         {
             m.SetServer(new ServerInfo(true, true, false, false, null));
-            var exact = await Make("Quagga herd counter", "Counts them.", "", "https://github.com/example/To-do-for-AI");
+            var exact = await Make("Quagga herd counter", "Counts them.", "", "https://github.com/example/fetchup");
             await Agent("PATCH", $"/items/{exact}", new { status = "in_progress" });
             var done = await Make("Feed the quagga", "The herd is hungry.", "See " + exact);
             await Agent("POST", $"/items/{done}/complete", new { note = "Done in a test." });
@@ -289,7 +289,7 @@ static class ServerTests
             Same(Row(id)!.Group, Group.Running);
             m.Selected = Row(id);
             await Until(() => m.Detail?.Id == id && m.Detail.Loaded);
-            Same(m.Detail!.Meta, "Running, Claude Code, to-do-for-ai");
+            Same(m.Detail!.Meta, "Running, Claude Code, fetchup");
             await Agent("POST", $"/items/{id}/progress", new { step = "Two ways", note = "Red or blue?" });
             await Agent("PATCH", $"/items/{id}", new { status = "blocked" });
             await Until(() => asks.Count == 1);
