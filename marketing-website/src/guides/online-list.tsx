@@ -8,8 +8,8 @@ export const sections: Section[] = [
       <>
         <p>
           Normally your list lives on one computer. To use it on a second one, you move it to an
-          online database that you own. Every computer then reads and writes the same list, and a
-          to-do you save on your Mac is on your Windows PC a moment later.
+          online database that you own. Every computer then uses the same list, and a to-do you save
+          on your Mac is on your Windows PC a moment later.
         </p>
         <p>
           There is no To-do for AI account and no To-do for AI cloud. The database is yours, with
@@ -98,10 +98,19 @@ export const sections: Section[] = [
       <>
         <dl className="defs">
           <div>
-            <dt>It needs the internet</dt>
+            <dt>It works offline too</dt>
             <dd>
-              If the database can't be reached, the app says so and keeps trying. It never quietly
-              switches back to the list on your computer.
+              Each computer keeps a copy of the online list, so it is fast and works without a
+              connection. What you change is sent once you are online again. A computer needs the
+              internet only the first time, to get its copy.
+            </dd>
+          </div>
+          <div>
+            <dt>Two computers can change the same to-do</dt>
+            <dd>
+              Different changes are both kept. If both change the same thing, the change that gets
+              online later counts. If one deletes a to-do that the other changed, the app offers to
+              restore it.
             </dd>
           </div>
           <div>
@@ -156,6 +165,7 @@ export const sections: Section[] = [
             {'todo config set database online --stdin    # tests, saves, restarts\n'}
             {'todo copy --from local --dry-run           # what would be copied\n'}
             {'todo copy --from local\n'}
+            {'todo sync                                  # sync right away\n'}
             {'todo config set database local             # back to this computer'}
           </code>
         </pre>

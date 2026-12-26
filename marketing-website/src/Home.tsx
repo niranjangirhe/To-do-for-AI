@@ -312,7 +312,7 @@ export function Home() {
               Create a Postgres database with a provider such as Neon or Supabase and copy its
               address. In the app, open <strong>Settings › Your List</strong>, paste the address
               and test the connection. The app then offers to copy your to-dos there. Do the same
-              on each computer. An online list needs an internet connection.{' '}
+              on each computer. Each one keeps a copy, so the list also works offline.{' '}
               <Link to={guidePath('online-list')}>Read the guide.</Link>
             </p>
           </Question>
