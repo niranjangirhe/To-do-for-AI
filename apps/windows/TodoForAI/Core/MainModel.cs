@@ -816,7 +816,7 @@ public sealed class MainModel : Observable
                 server is { Known: true, IsOnline: false } ? "Use an online list…" : ""),
             Screen.Stopped => (Icon.Offline, "The list is stopped",
                 "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
-            Screen.SignIn => (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting To-do for AI usually fixes it.", "Try again", "List settings"),
+            Screen.SignIn => (Icon.Info, "Can’t open the list", "The server didn’t accept this app’s access token. Restarting Fetchup usually fixes it.", "Try again", "List settings"),
             Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", "List settings"),
             _ => (Icon.None, "", "", "", ""),
         };

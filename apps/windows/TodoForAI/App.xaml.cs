@@ -11,7 +11,7 @@ using System.Windows.Threading;
 namespace TodoForAI;
 
 /// <summary>
-/// To-do for AI for Windows: lives in the tray; the list opens in a window.
+/// Fetchup for Windows: lives in the tray; the list opens in a window.
 /// One copy per user: launching it again (Start menu, a second double
 /// click) passes its arguments to the running copy, which shows the list
 /// by default.
@@ -92,7 +92,7 @@ public partial class App : Application
         if (++mistakes > 20) return;
         e.Handled = true;
         if (mistakes == 1)
-            Dispatcher.BeginInvoke(() => AppDialog.Tell(null, "Something went wrong in To-do for AI",
+            Dispatcher.BeginInvoke(() => AppDialog.Tell(null, "Something went wrong in Fetchup",
                 "Your to-dos are safe.\n\n" + e.Exception.Message + "\n\nThe details are in logs\\app.log in the data folder (Settings, General, Data)."));
     }
 

@@ -30,7 +30,7 @@ public enum Names {
 public enum Wording {
     public static func prompt(for id: String) -> String { "Start the to-do \(id)" }
     /// For a first to-do, in any agent and folder: it works in an empty chat.
-    public static let firstPrompt = "Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide."
+    public static let firstPrompt = "Add a to-do to my Fetchup list: plan a weekend trip. Include a short summary and three things to decide."
 
     /// "Claude Code, Codex or Antigravity"
     public static func anyOf(_ names: [String]) -> String {

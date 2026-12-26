@@ -16,7 +16,7 @@ Two things are built here, in this order:
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ To-do for AI                         [ search…            ]   ● live          │
+│ Fetchup                         [ search…            ]   ● live          │
 ├──────────────┬────────────────────────────────────────────────────────────────┤
 │ All items  12│  Open · In progress · Blocked · Done            Kind: All ▾   │
 │ Handoffs    2│ ───────────────────────────────────────────────────────────────│
@@ -74,7 +74,7 @@ Item page: title, status, project, tags; summary and notes; **context rendered a
 A browser can't send the access token by itself, and the server must not accept requests from just any web page.
 - `todo open [item-id]` (and later the Mac app's "Open" button) asks the server for a **one-time code** (valid 60 s, single use) and opens `http://127.0.0.1:47821/auth?code=…`.
 - The server swaps the code for a **session cookie** (`HttpOnly`, `SameSite=Strict`) and redirects to the page.
-- Opening the URL without a session shows: *"Open this from the To-do for AI app, or run `todo open`."*
+- Opening the URL without a session shows: *"Open this from the Fetchup app, or run `todo open`."*
 - Cross-site requests are already blocked (`CrossOriginProtection`, Host check), which also covers cookie-based requests.
 - The hosted V2 version gets real accounts instead; this design doesn't get in the way of that.
 
@@ -131,7 +131,7 @@ Each step ends with something that runs and is tested.
 4. ✅ **Live events**: `/api/v1/events` SSE. Test: a write shows up on a connected stream.
 5. ✅ **Web scaffold**: `apps/viewer/` (React + Vite + TS), shared styles, embed + placeholder, `Makefile`, CI builds web then Go.
 6. ✅ **Pages**: list with filters and search, item page (safe Markdown, version history with diff, progress timeline), activity feed, live updates.
-7. ✅ **Try it with real data**: install the new `todo`, use To-do for AI from your Claude Code, and watch the viewer.
+7. ✅ **Try it with real data**: install the new `todo`, use Fetchup from your Claude Code, and watch the viewer.
 
 **Then:** editing in the viewer (D5) → CLI (PLAN Phase 3) → Mac app (which shows these same pages in its window).
 

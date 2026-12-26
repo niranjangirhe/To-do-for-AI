@@ -76,7 +76,7 @@ func stableTodoPath() (string, error) {
 // --- todo setup ---
 
 const setupUsage = `Usage:
-  todo setup <agent>... [--command path] [--force]   add the To-do for AI MCP bridge to agents
+  todo setup <agent>... [--command path] [--force]   add the Fetchup MCP bridge to agents
   todo setup --remove <agent>...                     remove it
   todo setup --status [--json]                       show each agent
 
@@ -148,7 +148,7 @@ func setupCmd(args []string) error {
 		case *remove:
 			fmt.Printf("–  %s: wasn't set up\n", name)
 		case changed:
-			fmt.Printf("✓  %s: set up (restart it to load To-do for AI)\n", name)
+			fmt.Printf("✓  %s: set up (restart it to load Fetchup)\n", name)
 		default:
 			fmt.Printf("✓  %s: already set up\n", name)
 		}
@@ -291,7 +291,7 @@ func statusCmd(ctx context.Context, home string, args []string) error {
 		state = "running, version " + r.ServerVersion
 	}
 	if r.Managed {
-		state += ", run by the To-do for AI app"
+		state += ", run by the Fetchup app"
 	}
 	fmt.Printf("Server: %s · %s\n", r.ServerURL, state)
 	fmt.Printf("Database: %s\n", r.Database)
@@ -585,7 +585,7 @@ func removeDataFolder(home string) error {
 	_, cfgErr := os.Stat(config.Path(abs))
 	_, dbErr := os.Stat(localpg.Dir(abs))
 	if abs == "/" || abs == userHome || (cfgErr != nil && dbErr != nil) {
-		return fmt.Errorf("%s doesn't look like a To-do for AI data folder; not deleting it", abs)
+		return fmt.Errorf("%s doesn't look like a Fetchup data folder; not deleting it", abs)
 	}
 	return os.RemoveAll(abs)
 }

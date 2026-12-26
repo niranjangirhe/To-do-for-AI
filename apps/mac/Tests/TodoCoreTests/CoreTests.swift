@@ -674,7 +674,7 @@ struct Server {
         #expect(fine.shortLine == nil && fine.heading(now: now) == "Synced just now" && !fine.isTrouble && fine.canDownload)
         let offline = try state(#"{"on":true,"state":"offline","waiting":3,"line":"Offline. 3 changes will sync later.","problem":"No answer","needs_you":[]}"#)
         #expect(offline.shortLine == "Offline. 3 changes will sync later." && offline.heading() == offline.line && !offline.isTrouble && !offline.canDownload)
-        let old = try state(#"{"on":true,"state":"update","waiting":0,"line":"Update To-do for AI to sync.","needs_you":[]}"#)
+        let old = try state(#"{"on":true,"state":"update","waiting":0,"line":"Update Fetchup to sync.","needs_you":[]}"#)
         #expect(old.isTrouble && !old.canDownload)
     }
 

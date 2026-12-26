@@ -6,9 +6,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>ai.todo-for-ai.app</string>
 	<key>CFBundleName</key>
-	<string>To-do for AI</string>
+	<string>Fetchup</string>
 	<key>CFBundleDisplayName</key>
-	<string>To-do for AI</string>
+	<string>Fetchup</string>
 	<key>CFBundleExecutable</key>
 	<string>TodoForAI</string>
 	<key>CFBundleIconFile</key>
@@ -36,6 +36,6 @@
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>To-do for AI</string>
+	<string>Fetchup</string>
 </dict>
 </plist>

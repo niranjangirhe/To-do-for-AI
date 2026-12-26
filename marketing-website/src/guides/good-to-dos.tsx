@@ -164,7 +164,7 @@ export const sections: Section[] = [
         </p>
         <p>
           You don't have to check for doubles yourself. When an agent saves something close to an
-          open to-do, To-do for AI points that out, and the agent updates the old one.
+          open to-do, Fetchup points that out, and the agent updates the old one.
         </p>
       </>
     ),

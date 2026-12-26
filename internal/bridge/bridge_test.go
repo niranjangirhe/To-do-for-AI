@@ -84,7 +84,7 @@ func TestBridgeForwards(t *testing.T) {
 	writeConfig(t, home, config.Config{Port: serverPort(s)})
 
 	cs := startBridge(t, home, "claude-code", nil)
-	if ir := cs.InitializeResult(); ir == nil || !strings.Contains(ir.Instructions, "To-do for AI") {
+	if ir := cs.InitializeResult(); ir == nil || !strings.Contains(ir.Instructions, "Fetchup") {
 		t.Errorf("instructions not forwarded: %+v", ir)
 	}
 

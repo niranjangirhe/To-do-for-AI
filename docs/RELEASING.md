@@ -2,8 +2,8 @@
 
 A release is one tag push. The **Release** workflow (`.github/workflows/release.yml`) then:
 
-1. builds `To-do for AI.app` (universal, with Postgres inside) with the tag's version,
-2. makes `To-do-for-AI-<version>.dmg` (drag to Applications), `To-do-for-AI-<version>-mac.zip` (what Sparkle installs) and `SHA256SUMS.txt`,
+1. builds `Fetchup.app` (universal, with Postgres inside) with the tag's version,
+2. makes `Fetchup-<version>.dmg` (drag to Applications), `Fetchup-<version>-mac.zip` (what Sparkle installs) and `SHA256SUMS.txt`,
 3. signs the zip for Sparkle and creates the GitHub release with those files,
 4. writes the update feed, `marketing-website/public/appcast.xml`, commits it to `main`, and redeploys the website so the feed is live at <https://fetchup.dev/appcast.xml>.
 
@@ -74,13 +74,13 @@ To notarize from a Mac, save the key once with `xcrun notarytool store-credentia
 
 ## The app icon
 
-`apps/mac/Icon/draw-icon.swift` draws it; `scripts/make-icon.sh` renders `AppIcon.icns` and `AppIcon.png` (both committed). Rerun it after changing the drawing.
+The drawings are `icon.svg`, `icon-small.svg` and `icon-16.svg` in `apps/mac/Icon/`. `scripts/make-icon.sh` makes every icon from them, for both apps, the web viewer and the website (all committed). Rerun it after changing a drawing.
 
 ## Windows
 
 The same tag also builds the Windows app (the `windows` job, after the Mac job has created the release). It runs `scripts/build-windows-app.ps1` with the tag's version, packs it with Velopack (`vpk pack`, package id `TodoForAI`), and adds these to the release:
 
-- `To-do-for-AI-<version>-windows-setup.exe`: the installer people download. It installs for the current user only, in `%LOCALAPPDATA%\TodoForAI`, with no admin prompt.
+- `Fetchup-<version>-windows-setup.exe`: the installer people download. It installs for the current user only, in `%LOCALAPPDATA%\TodoForAI`, with no admin prompt.
 - `releases.win.json` and `TodoForAI-<version>-full.nupkg` (plus a `-delta.nupkg` after the first release): what installed apps download to update. They read `releases.win.json` from the latest GitHub release, so there is no feed to publish.
 
 To add the Windows app to a release that already exists (say the Mac app went out first), run **Actions › Release › Run workflow** with `windows_tag` set to that tag. The Mac files and `appcast.xml` are left alone.
@@ -89,7 +89,7 @@ Build by hand on Windows (Go, Node, .NET 10 SDK, and `dotnet tool install -g vpk
 
 ```powershell
 $env:VERSION = '0.2.1'; pwsh scripts/build-windows-app.ps1
-vpk pack --packId TodoForAI --packVersion 0.2.1 --packTitle 'To-do for AI' --packDir dist\windows\app --mainExe TodoForAI.exe --icon apps\windows\TodoForAI\AppIcon.ico --shortcuts StartMenuRoot --outputDir dist\windows\releases
+vpk pack --packId TodoForAI --packVersion 0.2.1 --packTitle 'Fetchup' --packDir dist\windows\app --mainExe TodoForAI.exe --icon apps\windows\TodoForAI\AppIcon.ico --shortcuts StartMenuRoot --outputDir dist\windows\releases
 ```
 
 The Windows app is **unsigned** for now, so SmartScreen shows "Windows protected your PC" on the first run of the installer: **More info › Run anyway**. Signing needs a certificate or a signing service (docs/WINDOWS-APP-PLAN.md W4).

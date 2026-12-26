@@ -46,7 +46,7 @@ public static class Wording
 
     /// <summary>For a first to-do, in any agent and folder: it works in an
     /// empty chat.</summary>
-    public const string FirstPrompt = "Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide.";
+    public const string FirstPrompt = "Add a to-do to my Fetchup list: plan a weekend trip. Include a short summary and three things to decide.";
 
     /// <summary>"Claude Code, Codex or Antigravity"</summary>
     public static string AnyOf(IReadOnlyList<string> names) =>

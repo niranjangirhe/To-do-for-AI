@@ -12,7 +12,7 @@ export const sections: Section[] = [
           on your Mac is on your Windows PC a moment later.
         </p>
         <p>
-          There is no To-do for AI account and no To-do for AI cloud. The database is yours, with
+          There is no Fetchup account and no Fetchup cloud. The database is yours, with
           a provider you choose, and the apps talk to it directly.
         </p>
       </>
@@ -29,7 +29,7 @@ export const sections: Section[] = [
             Postgres you can reach over the internet works, including one you host yourself.
           </Check>
           <Check>Its address, also called a connection string. Your provider shows it.</Check>
-          <Check>To-do for AI installed on each computer.</Check>
+          <Check>Fetchup installed on each computer.</Check>
         </Checks>
         <Tip title="on Supabase">
           <p>

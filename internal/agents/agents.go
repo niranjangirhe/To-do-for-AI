@@ -254,7 +254,7 @@ func (e Env) Status(id string) (Status, error) {
 		} else if _, err := os.Stat(cur.Command); err != nil {
 			st.Problem = fmt.Sprintf("%s doesn't exist; run `todo setup %s` again", cur.Command, id)
 		} else if id == AntigravityIDE && shared == nil {
-			st.Problem = fmt.Sprintf("%s has no entry for To-do for AI, and Antigravity IDE reads that file; run `todo setup %s` again", st.ConfigPath, id)
+			st.Problem = fmt.Sprintf("%s has no entry for Fetchup, and Antigravity IDE reads that file; run `todo setup %s` again", st.ConfigPath, id)
 		} else if sk, err := e.skillState(id); err == nil && sk == skillMissing {
 			st.NeedsGuide = true
 		}

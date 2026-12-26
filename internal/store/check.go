@@ -31,7 +31,7 @@ func (p *Problem) Unwrap() error { return p.err }
 
 // ErrOlderSchema means a list that an older version of the app made and
 // that this version hasn't opened yet. Only reading it is refused.
-var ErrOlderSchema = errors.New("this list was made by an older version of To-do for AI; use it once with this version, then try again")
+var ErrOlderSchema = errors.New("this list was made by an older version of Fetchup; use it once with this version, then try again")
 
 // minPostgres is the oldest server version the schema and queries work on
 // and that its makers supported when this was written.
@@ -75,7 +75,7 @@ func Check(ctx context.Context, address string) (*Report, error) {
 	}
 	if version < minPostgres {
 		return nil, &Problem{Code: "old_postgres",
-			Message: fmt.Sprintf("This database runs Postgres %d. To-do for AI needs version %d or newer.", version, minPostgres)}
+			Message: fmt.Sprintf("This database runs Postgres %d. Fetchup needs version %d or newer.", version, minPostgres)}
 	}
 	if standby {
 		return nil, readOnlyProblem("the server is a read-only copy (pg_is_in_recovery)")
@@ -164,7 +164,7 @@ func Explain(err error, address string) *Problem {
 	text := strings.ToLower(err.Error())
 	switch {
 	case errors.Is(err, ErrNewerSchema):
-		p.Code, p.Message, p.Detail = "newer_version", "This list was made by a newer version of To-do for AI. Update the app on this computer first.", ""
+		p.Code, p.Message, p.Detail = "newer_version", "This list was made by a newer version of Fetchup. Update the app on this computer first.", ""
 	case errors.Is(err, ErrOlderSchema):
 		p.Code, p.Message, p.Detail = "older_version", upperFirst(err.Error())+".", ""
 	case errors.As(err, &pe):

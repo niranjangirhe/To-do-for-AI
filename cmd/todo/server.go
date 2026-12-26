@@ -69,7 +69,7 @@ func serverCmd(ctx context.Context, home string, args []string) error {
 	}
 	by := ""
 	if managed {
-		by = ", run by the To-do for AI app"
+		by = ", run by the Fetchup app"
 	}
 	fmt.Printf("Running: version %s at %s%s\n", h.Version, base, by)
 	return nil

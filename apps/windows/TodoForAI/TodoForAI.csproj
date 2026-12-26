@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- To-do for AI for Windows: a tray app over the Go `todo` binary
+  <!-- Fetchup for Windows: a tray app over the Go `todo` binary
        (docs/WINDOWS-APP-PLAN.md). Build with scripts/build-windows-app.ps1. -->
 
   <PropertyGroup>
@@ -18,9 +18,9 @@
     <RootNamespace>TodoForAI</RootNamespace>
     <AssemblyName>TodoForAI</AssemblyName>
     <!-- The name in Task Manager, also under Startup apps. -->
-    <AssemblyTitle>To-do for AI</AssemblyTitle>
-    <Product>To-do for AI</Product>
-    <Company>To-do for AI</Company>
+    <AssemblyTitle>Fetchup</AssemblyTitle>
+    <Product>Fetchup</Product>
+    <Company>Fetchup</Company>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

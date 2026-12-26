@@ -62,7 +62,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
 
   useEffect(() => {
     if (!it) return
-    document.title = `${it.title} · To-do for AI`
+    document.title = `${it.title} · Fetchup`
   }, [it])
 
   const top = (

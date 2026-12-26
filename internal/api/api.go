@@ -572,7 +572,7 @@ func (a *api) shutdown(w http.ResponseWriter, r *http.Request) {
 	go a.opt.Shutdown()
 }
 
-const signInExpiredPage = `<!doctype html><meta charset="utf-8"><title>To-do for AI</title>
+const signInExpiredPage = `<!doctype html><meta charset="utf-8"><title>Fetchup</title>
 <body style="font:16px -apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#26231f;background:#fbf8f1">
 <h1 style="font-size:1.4rem">This sign-in link has expired</h1>
-<p>Links work once and only for a minute. Open To-do for AI again from the app, or run <code>todo open</code> in a terminal.</p>`
+<p>Links work once and only for a minute. Open Fetchup again from the app, or run <code>todo open</code> in a terminal.</p>`

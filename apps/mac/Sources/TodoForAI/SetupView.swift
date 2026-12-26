@@ -20,7 +20,7 @@ struct SetupView: View {
         .frame(maxWidth: 640)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.detailBackground)
-        .navigationTitle("Welcome to To-do for AI")
+        .navigationTitle("Welcome to Fetchup")
     }
 
     static func finish() {
@@ -123,7 +123,7 @@ private struct ComputerStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SetupHeader(title: allDone ? "To-do for AI is set up" : "Set up To-do for AI",
+            SetupHeader(title: allDone ? "Fetchup is set up" : "Set up Fetchup",
                         text: "A to-do list you share with your AI agents. Each item keeps the context needed to pick the work up later, in any agent.")
 
             Form {
@@ -185,7 +185,7 @@ private struct ComputerStep: View {
         guard state.lastError == nil else { return }
         if state.status?.cli == nil { await state.installCommandLineTool() }
         if !agents.isEmpty, state.lastError == nil {
-            state.note("Restart \(agents.map(\.name).formatted(.list(type: .and))) to load To-do for AI.", appending: true)
+            state.note("Restart \(agents.map(\.name).formatted(.list(type: .and))) to load Fetchup.", appending: true)
         }
     }
 }

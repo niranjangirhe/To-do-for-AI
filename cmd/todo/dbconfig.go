@@ -209,7 +209,7 @@ func checkLocal(ctx context.Context, home string) (*store.Report, error) {
 
 // upgradeWarning is said before an online list changes for this version. The
 // Mac and Windows apps say the same in their question.
-const upgradeWarning = "An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this computer first."
+const upgradeWarning = "An older version of Fetchup made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this computer first."
 
 func setDatabaseCmd(ctx context.Context, home string, cfg *config.Config, args []string) error {
 	leave, upgrade := slices.Contains(args, "--leave-unsent"), slices.Contains(args, "--upgrade")

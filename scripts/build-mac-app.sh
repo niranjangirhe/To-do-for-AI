@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "To-do for AI.app" into dist/: the Swift menu-bar app plus a
+# Builds "Fetchup.app" into dist/: the Swift menu-bar app plus a
 # universal `todo` binary (arm64 + x86_64) and Postgres inside the bundle.
 # Needs Go, Node (for the web viewer) and the Xcode Command Line Tools.
 #
@@ -38,7 +38,7 @@ if [[ "${sdk%%.*}" -lt 26 ]]; then
 fi
 
 dist="${DIST_DIR:-$root/dist}"
-app="$dist/To-do for AI.app"
+app="$dist/Fetchup.app"
 work="$dist/.build"
 rm -rf "$app" "$work"
 mkdir -p "$work" "$app/Contents/MacOS" "$app/Contents/Resources"

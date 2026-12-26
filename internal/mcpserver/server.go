@@ -30,7 +30,7 @@ const (
 
 // New builds the MCP server.
 func New(svc *core.Service, version string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "To-do for AI", Version: version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "Fetchup", Version: version},
 		&mcp.ServerOptions{
 			Instructions: Instructions,
 			// No logging capability: we don't send log messages to clients.
@@ -95,7 +95,7 @@ func toolError(err error) error {
 	if store.IsFull(err) {
 		return errors.New(store.FullMessage + " Tell the user")
 	}
-	return fmt.Errorf("internal error: %v. Retry once; if it fails again, tell the user To-do for AI reported an error", err)
+	return fmt.Errorf("internal error: %v. Retry once; if it fails again, tell the user Fetchup reported an error", err)
 }
 
 func ago(t time.Time) string { return t.UTC().Format("2006-01-02") }

@@ -1,6 +1,6 @@
-# To-do for AI: Use Cases and Positioning
+# Fetchup: Use Cases and Positioning
 
-Who uses To-do for AI, for what, and how we talk about it on the website.
+Who uses Fetchup, for what, and how we talk about it on the website.
 For scope and decisions, see [DESIGN.md](./DESIGN.md). For the build plan, see [PLAN.md](./PLAN.md).
 
 ---

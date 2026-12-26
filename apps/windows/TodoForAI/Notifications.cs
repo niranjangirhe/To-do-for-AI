@@ -129,7 +129,7 @@ sealed class Notifications : IDisposable
     const string Classes = @"Software\Classes\";
 
     /// <summary>One per app identity, so a test copy never answers for the
-    /// installed app.</summary>
+    /// installed app. Made from the app's old name, so the ID stays the same.</summary>
     static Guid Clsid(string appId) => new(SHA256.HashData(Encoding.UTF8.GetBytes("To-do for AI notifications " + appId)).AsSpan(0, 16));
 
     static void Register(string appId, Guid clsid)
@@ -138,7 +138,7 @@ sealed class Notifications : IDisposable
             k.SetValue(null, $"\"{Environment.ProcessPath}\" {LaunchArgument}");
         using (var k = Registry.CurrentUser.CreateSubKey(Classes + @"AppUserModelId\" + appId))
         {
-            k.SetValue("DisplayName", "To-do for AI");
+            k.SetValue("DisplayName", "Fetchup");
             k.SetValue("IconBackgroundColor", "FFDDDDDD");
             k.SetValue("CustomActivator", clsid.ToString("B"));
             var icon = Path.Combine(AppContext.BaseDirectory, "NotificationIcon.png");

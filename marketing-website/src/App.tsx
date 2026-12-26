@@ -22,10 +22,10 @@ export default function App() {
       page === 'home'
         ? HOME_TITLE
         : page === 'guides'
-          ? 'Guides · To-do for AI'
+          ? 'Guides · Fetchup'
           : guide
-            ? `${guide.title[0].toUpperCase()}${guide.title.slice(1)} · To-do for AI`
-            : 'Page not found · To-do for AI'
+            ? `${guide.title[0].toUpperCase()}${guide.title.slice(1)} · Fetchup`
+            : 'Page not found · Fetchup'
     document.title = title
   }, [page, guide])
 
@@ -62,9 +62,9 @@ function Header({ current }: { current: string }) {
       <div ref={mark} className="top-mark" aria-hidden="true" />
       <header className={`header ${scrolled ? 'header-scrolled' : ''}`}>
         <div className="wrap header-in">
-          <Link to="" className="wordmark" aria-label="to-do for ai, home">
+          <Link to="" className="wordmark" aria-label="fetchup, home">
             <Mark />
-            <span>to-do for ai</span>
+            <span>fetchup</span>
           </Link>
           <nav aria-label="Main">
             <Link to="#uses" className="optional">
@@ -98,9 +98,9 @@ function Footer() {
     <footer className="footer">
       <div className="wrap footer-in">
         <div className="footer-about">
-          <Link to="" className="wordmark" aria-label="to-do for ai, home">
+          <Link to="" className="wordmark" aria-label="fetchup, home">
             <Mark />
-            <span>to-do for ai</span>
+            <span>fetchup</span>
           </Link>
           <p>The to-do list you share with your AI agents. Free and open source.</p>
         </div>

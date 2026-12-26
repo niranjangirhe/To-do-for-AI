@@ -116,7 +116,7 @@ func unavailable(w http.ResponseWriter, r *http.Request, problem string) {
 	if r.Method == http.MethodGet && r.URL.Path != "/mcp" && !isAPI(r.URL.Path) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = io.WriteString(w, "To-do for AI can't open your list: "+problem+"\n\nIt keeps trying. Reload this page to check again.\n")
+		_, _ = io.WriteString(w, "Fetchup can't open your list: "+problem+"\n\nIt keeps trying. Reload this page to check again.\n")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

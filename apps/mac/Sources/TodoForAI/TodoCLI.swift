@@ -45,7 +45,7 @@ enum TodoCLI {
     /// standard input (secrets go there, not in the arguments).
     static func run(_ args: [String], input: String? = nil) async throws -> Data {
         guard let bin = binary else {
-            throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
+            throw Failure(message: "The todo program is missing from the app. Reinstall Fetchup.")
         }
         return try await exec(bin, args, input: input)
     }
@@ -85,7 +85,7 @@ enum TodoCLI {
     static func startOwnServer() async throws {
         guard Instance.isSideBySide else { throw Failure(message: "Only for a side-by-side copy.") }
         guard let bin = binary else {
-            throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
+            throw Failure(message: "The todo program is missing from the app. Reinstall Fetchup.")
         }
         let p = Process()
         p.executableURL = bin
@@ -110,7 +110,7 @@ enum TodoCLI {
     static func linkInUsrLocalBin() async throws {
         try Instance.refuseIfSideBySide()
         guard let bin = binary?.resolvingSymlinksInPath() else {
-            throw Failure(message: "The todo program is missing from the app. Reinstall To-do for AI.")
+            throw Failure(message: "The todo program is missing from the app. Reinstall Fetchup.")
         }
         let link = "/usr/local/bin/todo"
         // Never replace a real file someone else put there.
@@ -118,7 +118,7 @@ enum TodoCLI {
             "if [ -e \(link) ] && [ ! -L \(link) ]; then echo '\(link) is another program; not replacing it' >&2; exit 1; fi && " +
             "/bin/ln -sfn \(shellQuote(bin.path)) \(link)"
         let script = "do shell script \(appleScriptString(shell)) with prompt " +
-            "\(appleScriptString("To-do for AI wants to add the todo command to /usr/local/bin.")) " +
+            "\(appleScriptString("Fetchup wants to add the todo command to /usr/local/bin.")) " +
             "with administrator privileges"
         do {
             _ = try await exec(URL(fileURLWithPath: "/usr/bin/osascript"), ["-e", script])
@@ -141,7 +141,7 @@ enum TodoCLI {
         if (try? fm.removeItem(atPath: link)) != nil { return true }
         let shell = "if [ -L \(link) ]; then /bin/rm \(link); fi"
         let script = "do shell script \(appleScriptString(shell)) with prompt " +
-            "\(appleScriptString("To-do for AI wants to remove the todo command from /usr/local/bin.")) " +
+            "\(appleScriptString("Fetchup wants to remove the todo command from /usr/local/bin.")) " +
             "with administrator privileges"
         do {
             _ = try await exec(URL(fileURLWithPath: "/usr/bin/osascript"), ["-e", script])

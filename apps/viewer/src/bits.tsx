@@ -40,7 +40,7 @@ export function Notice({
 export function SignedOut() {
   return (
     <main className="alone">
-      <Notice icon="lock" title="Open your list from To-do for AI">
+      <Notice icon="lock" title="Open your list from Fetchup">
         <p>
           For your security, this page only works after it’s opened from the app, or with <code>todo open</code> in a
           terminal. That signs this browser in.

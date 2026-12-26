@@ -168,7 +168,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 }
 
 // ErrAlreadyRunning means our own server is already listening on the address.
-var ErrAlreadyRunning = errors.New("To-do for AI server is already running")
+var ErrAlreadyRunning = errors.New("Fetchup server is already running")
 
 // Listen takes addr. If another copy of this server has it, Listen returns
 // ErrAlreadyRunning; if something else does, a clear error.

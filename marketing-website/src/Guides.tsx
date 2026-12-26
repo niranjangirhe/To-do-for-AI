@@ -153,9 +153,9 @@ function GetTheApp() {
     <section className="wrap" aria-labelledby="get-app-title">
       <Reveal className="get-app">
         <h2 id="get-app-title">don't have it yet?</h2>
-        <p>To-do for AI is free and open source, for Mac and Windows.</p>
+        <p>Fetchup is free and open source, for Mac and Windows.</p>
         <Link to="#download" className="btn btn-primary">
-          Get To-do for AI
+          Get Fetchup
         </Link>
       </Reveal>
     </section>

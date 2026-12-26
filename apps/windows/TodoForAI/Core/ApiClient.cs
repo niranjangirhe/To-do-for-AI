@@ -250,7 +250,7 @@ public sealed class ApiClient : IDisposable
         }
         catch (JsonException e)
         {
-            throw new ApiException(ApiFailure.Server, $"{root} doesn't look like a To-do for AI server.", inner: e);
+            throw new ApiException(ApiFailure.Server, $"{root} doesn't look like a Fetchup server.", inner: e);
         }
     }
 

@@ -26,7 +26,7 @@ final class Windows: NSObject, NSWindowDelegate {
     /// The main window with the page it was on, so that opening the app again
     /// doesn't hide an unfinished setup.
     func showMain() {
-        show(.list, title: "To-do for AI", size: NSSize(width: 1200, height: 780), minSize: NSSize(width: 820, height: 480),
+        show(.list, title: "Fetchup", size: NSSize(width: 1200, height: 780), minSize: NSSize(width: 820, height: 480),
              style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) {
             MainView().environment(AppState.shared)
         }

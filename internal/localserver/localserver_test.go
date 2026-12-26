@@ -96,7 +96,7 @@ func TestProbeRejectsOtherPrograms(t *testing.T) {
 	}))
 	defer other.Close()
 	if _, err := localserver.Probe(context.Background(), other.URL); err == nil {
-		t.Error("probe accepted a server that isn't To-do for AI")
+		t.Error("probe accepted a server that isn't Fetchup")
 	}
 }
 

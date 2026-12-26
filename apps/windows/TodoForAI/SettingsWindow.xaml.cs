@@ -132,11 +132,11 @@ public partial class SettingsWindow : Window
     {
         var deleteData = DeleteDataBox.IsChecked == true;
         var text = deleteData
-            ? "This removes To-do for AI and deletes the list on this PC, settings and logs. It can’t be undone."
+            ? "This removes Fetchup and deletes the list on this PC, settings and logs. It can’t be undone."
               + (string.IsNullOrEmpty(state.Status?.OnlineAddress) ? "" : "\n\nYour online list is not deleted: it stays in your database.")
-            : "This removes To-do for AI from this PC and from your agents. Your list and settings stay in " + state.Status?.DataFolder
+            : "This removes Fetchup from this PC and from your agents. Your list and settings stay in " + state.Status?.DataFolder
               + ". If you install the app again, it asks whether to use them.";
-        if (!AppDialog.Ask(this, deleteData ? "Uninstall and delete everything?" : "Uninstall To-do for AI?", text,
+        if (!AppDialog.Ask(this, deleteData ? "Uninstall and delete everything?" : "Uninstall Fetchup?", text,
                 deleteData ? "Uninstall and delete" : "Uninstall", enterConfirms: false))
             return;
         var unsent = deleteData ? await state.UnsentWarning() : null;

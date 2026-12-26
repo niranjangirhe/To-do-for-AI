@@ -14,6 +14,7 @@ public static class StartupEntry
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    // The app's old name; under a new one, the old entry would stay behind.
     const string ValueName = "To-do for AI";
 
     /// <summary>Started by Windows at sign-in, not by the user: no window.</summary>

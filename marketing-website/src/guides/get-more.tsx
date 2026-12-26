@@ -115,7 +115,7 @@ export const sections: Section[] = [
     body: (
       <>
         <p>
-          To-do for AI gives your agents three ready-made commands. In Claude Code they are slash
+          Fetchup gives your agents three ready-made commands. In Claude Code they are slash
           commands. Type <kbd>/</kbd> and then <code>todo-for-ai</code> to find them.
         </p>
         <dl className="defs">

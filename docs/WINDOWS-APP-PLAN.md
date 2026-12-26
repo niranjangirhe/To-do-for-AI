@@ -15,7 +15,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
 **Tray icon** (notification area). Left click opens a panel with what needs you and what is running; double click opens the list; right click shows the menu:
 
 ```
- To-do for AI
+ Fetchup
    ● Running · on this PC · v0.2.0
    Open list
    Quick add…                         Win+Alt+N
@@ -29,7 +29,7 @@ Tracked as to-do `td_273df1`. Model: [MAC-APP-PLAN.md](MAC-APP-PLAN.md). Backgro
    ─────────────────────────────────────────
    Settings…
    Check for updates…
-   Quit To-do for AI
+   Quit Fetchup
 ```
 
 **List window:** native, as drawn in [UI-DESIGN.md](UI-DESIGN.md) (§6 below). Until 0.2 it was the web viewer in a WebView2 control; "Open in browser" still opens that viewer.
@@ -175,7 +175,7 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - `TrayIcon.cs` uses the WinForms `NotifyIcon`. Left click opens the list. Right click shows the status line, any problem, Open list, Agents (on/off per agent), Connection (Local; Remote waits for Settings), Start/Stop server and Quit. The icon turns into a warning sign when something is wrong.
    - (Replaced, see §6) `ListWindow` loads the viewer in WebView2, signed in with `todo open --print`. Other sites open in the default browser. Its web data lives in `%LOCALAPPDATA%\TodoForAI\WebView2`, apart from the items.
    - Only one copy runs per user. Starting it again shows the list. `--show-list` works at launch.
-   - `scripts/make-windows-icon.ps1` makes `AppIcon.ico` from the Mac icon.
+   - `scripts/make-icon.sh` (on a Mac) makes `AppIcon.ico` from the drawings in `apps/mac/Icon/`.
    Checked on this PC: the build script ran, the list window opened signed in, and status read "local, running, no problem". The test server and folders were removed afterwards. The tray menu was not clicked through on screen yet.
    Size is over the W1 estimate: the self-contained app folder is 186 MB, about 80 MB zipped, against 35-45 MB planned. The biggest parts are the .NET runtime, WPF, WinForms (13 MB, only for the tray icon) and two 15 MB copies of `todo`. .NET doesn't support trimming WPF apps. Ways to cut it, for step 8: replace WinForms with a small tray library (H.NotifyIcon) or our own `Shell_NotifyIcon` call, ship framework-dependent with Velopack installing the .NET Desktop Runtime, or make `todow.exe` a small launcher instead of a second full copy.
 5. **Server startup and recovery** (W2): register, kill test, reboot test, remote → local.
@@ -205,7 +205,7 @@ A server started by a `todo mcp` bridge (when the app isn't installed) can be in
    - Postgres stays in the supervisor's job object (the job doesn't allow breakaway, so `pg_ctl` doesn't make its own). Ending the task ends Postgres at once; that is safe (write-ahead log) but is only the fallback, after a clean stop.
    - A copy run with `TODO_FOR_AI_HOME` never touches the per-user task, the `todo` command on the PATH or agent entries, so it can be tested beside a real install.
    - `config.moveHome` keeps the old data folder while `postgres\data\postmaster.pid` exists.
-   Tested on this PC with the packaged copy and a test data folder: Postgres killed (back in about 2 s), `todo.exe` killed (the next start stops the leftover Postgres and starts a fresh one), a second server on the same folder (it waits, then reports "another To-do for AI server is using the local database"), Stop server (no `postgres.exe` left), items kept throughout. Not tested: an elevated terminal (this account isn't an administrator), reboot.
+   Tested on this PC with the packaged copy and a test data folder: Postgres killed (back in about 2 s), `todo.exe` killed (the next start stops the leftover Postgres and starts a fresh one), a second server on the same folder (it waits, then reports "another Fetchup server is using the local database"), Stop server (no `postgres.exe` left), items kept throughout. Not tested: an elevated terminal (this account isn't an administrator), reboot.
 6. **First run, Settings, Quick Add.** Done. Settings has General (server, starts at log on, open at sign-in, command-line tool, data folder, updates, uninstall), Agents, and Your list ([WINDOWS-YOUR-LIST.md](WINDOWS-YOUR-LIST.md)), which replaced the first Connection tab. Quick Add was checked on screen with a test data folder.
 7. **Uninstall.** Settings → Uninstall runs `todo uninstall` (with `--delete-data --yes` if the box is ticked), removes the startup entry and the app's registry settings, then runs Velopack's `Update.exe uninstall --silent` a few seconds after the app quits. Uninstalling from Apps & features runs the same `todo uninstall` through Velopack's uninstall hook (items kept).
 8. **Installer, updates, release.** Velopack 1.2.161, package id `TodoForAI`, Start menu shortcut only. Installed in `%LOCALAPPDATA%\TodoForAI\current`; no admin. The app checks GitHub releases a minute after launch, then daily, and on Check for updates. Before installing an update it runs `todo server disable` (clean stop, task removed so agents can't start the server from the old folder), ends anything still running from the app folder, then lets Velopack swap the folder; the new version registers the task again and refreshes the `todo` copy. The `v*` tag workflow has a `windows` job that adds the installer, `releases.win.json` and the update packages to the release the Mac job made; `appcast.xml` is untouched. Size: installer 131 MB, installed 271 MB.

@@ -31,7 +31,7 @@ func registerPrompts(s *mcp.Server) {
 		if what == "" {
 			what = "what we've just been discussing"
 		}
-		return "Save " + what + " as a to-do with To-do for AI (create_item). " +
+		return "Save " + what + " as a to-do with Fetchup (create_item). " +
 			"Write a summary of 1-3 sentences, and a context with the goal, the decisions we made and why, " +
 			"options we rejected, the files involved (by path), constraints, acceptance criteria and open questions. " +
 			"Pass repo if we're in a git repository. Then tell me the id."

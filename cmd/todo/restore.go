@@ -23,7 +23,7 @@ const restoreUsage = `Usage:
 Puts the list saved in a backup into an empty list: the one on this computer,
 the online one used before, or with --stdin any other online one. Refuses if
 there are to-dos already. Backups are in %s;
-one is made each time a new version of To-do for AI has to upgrade a list.
+one is made each time a new version of Fetchup has to upgrade a list.
 `
 
 func restoreCmd(ctx context.Context, home string, args []string) error {

@@ -108,7 +108,7 @@ public static class Updater
                 Log("found: " + (info?.TargetFullRelease.Version.ToString() ?? "nothing newer"));
                 if (info == null)
                 {
-                    if (userAsked) Tell($"To-do for AI {InstalledVersion} is the latest version.");
+                    if (userAsked) Tell($"Fetchup {InstalledVersion} is the latest version.");
                     return;
                 }
                 await Manager.DownloadUpdatesAsync(info);
@@ -123,7 +123,7 @@ public static class Updater
             bool answer;
             try
             {
-                answer = AppDialog.Ask(null, $"Install To-do for AI {version}?",
+                answer = AppDialog.Ask(null, $"Install Fetchup {version}?",
                     "It is downloaded and ready. The app and its server restart, which takes a few seconds; agents reconnect by themselves.",
                     "Install now", "Later");
             }

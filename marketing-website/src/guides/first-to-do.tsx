@@ -67,7 +67,7 @@ export const sections: Section[] = [
     body: (
       <>
         <p>
-          Open To-do for AI. Your new to-do is under <strong>Ready to start</strong>. Click it and
+          Open Fetchup. Your new to-do is under <strong>Ready to start</strong>. Click it and
           read what the agent wrote. The top is for you: a title and a short note. Below it is
           the <strong>context</strong>, with the whole plan.
         </p>

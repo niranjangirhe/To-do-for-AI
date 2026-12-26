@@ -140,8 +140,8 @@ func run(platform, app, out string) (int, error) {
 
 func render(all []component) []byte {
 	var b strings.Builder
-	b.WriteString("To-do for AI includes the software listed here, made by other people and\n" +
-		"shared under the licenses that follow. To-do for AI's own license is in the\n" +
+	b.WriteString("Fetchup includes the software listed here, made by other people and\n" +
+		"shared under the licenses that follow. Fetchup's own license is in the\n" +
 		"LICENSE.txt file next to this one.\n\n")
 	for _, c := range all {
 		fmt.Fprintf(&b, "  %s\n", c.title())

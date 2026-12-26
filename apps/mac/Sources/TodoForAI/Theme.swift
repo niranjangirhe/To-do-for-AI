@@ -219,7 +219,7 @@ struct StateScreen<Actions: View>: View {
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.detailBackground)
-        .navigationTitle("To-do for AI")
+        .navigationTitle("Fetchup")
         .onAppear { Windows.shared.list?.titlebarSeparatorStyle = .none }
         .onDisappear { Windows.shared.list?.titlebarSeparatorStyle = .automatic }
     }

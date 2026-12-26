@@ -1,7 +1,7 @@
 import AppKit
 import UserNotifications
 
-/// To-do for AI for macOS: lives in the menu bar; the list opens in a
+/// Fetchup for macOS: lives in the menu bar; the list opens in a
 /// window. The app's menus, status item and windows are AppKit's, with
 /// SwiftUI inside.
 ///
@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Notifier.shared.start()  // before launch ends, for a reply that opened the app
     }
 
-    /// `open -a "To-do for AI" --args --show-list` opens the list at launch
+    /// `open -a "Fetchup" --args --show-list` opens the list at launch
     /// (also --show-settings, --show-setup, --quick-add, --background).
     /// Opening the app always shows a window: setup the first time, the
     /// question about the old list after a reinstall, else the list. Only a

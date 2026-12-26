@@ -641,7 +641,7 @@ function TryItOut() {
         {none && (
           <>
             {' '}
-            You can do that in the To-do for AI app, or with <code>todo setup all</code> in a terminal.
+            You can do that in the Fetchup app, or with <code>todo setup all</code> in a terminal.
           </>
         )}
       </p>
@@ -684,7 +684,7 @@ export function downWords(problem?: string) {
     ? {
         icon: 'offline' as const,
         title: 'The list is stopped',
-        text: 'Agents can’t save or read to-dos until you start it again from the To-do for AI app. Nothing was lost.',
+        text: 'Agents can’t save or read to-dos until you start it again from the Fetchup app. Nothing was lost.',
       }
     : {
         icon: 'info' as const,

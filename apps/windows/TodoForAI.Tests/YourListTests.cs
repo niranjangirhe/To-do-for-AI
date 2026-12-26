@@ -514,7 +514,7 @@ static class YourListTests
         Same(s.Line, "Offline. 3 changes will sync later.");
         Same((s.Heading, s.Text), (s.Line, "No answer."));
         Check(s.CanSync && !s.CanDownload && !s.IsTrouble && s.LineIcon == Icon.Offline);
-        s.Show(Read("""{"on":true,"state":"update","waiting":0,"line":"Update To-do for AI to sync.","needs_you":[]}"""));
+        s.Show(Read("""{"on":true,"state":"update","waiting":0,"line":"Update Fetchup to sync.","needs_you":[]}"""));
         Check(s.IsTrouble && !s.CanDownload && s.Tone == "NeedsYou");
 
         const string two = """

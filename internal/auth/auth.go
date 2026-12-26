@@ -89,7 +89,7 @@ func (m *Manager) Require(allowSession bool, next http.Handler) http.Handler {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="todo-for-ai"`)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":{"code":"unauthorized","message":"Missing or wrong access token. In a browser, open this page from the To-do for AI app or run ` + "`todo open`" + `."}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":"unauthorized","message":"Missing or wrong access token. In a browser, open this page from the Fetchup app or run ` + "`todo open`" + `."}}`))
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, via)))

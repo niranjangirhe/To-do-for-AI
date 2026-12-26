@@ -19,7 +19,7 @@ sealed class Hotkey : IDisposable
     {
         this.pressed = pressed;
         // A window that only gets messages (HWND_MESSAGE) and never shows.
-        window = new HwndSource(new HwndSourceParameters("To-do for AI keys") { ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0 });
+        window = new HwndSource(new HwndSourceParameters("Fetchup keys") { ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0 });
         window.AddHook(Messages);
     }
 

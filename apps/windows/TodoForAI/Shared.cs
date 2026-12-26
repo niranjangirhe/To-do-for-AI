@@ -10,6 +10,7 @@ namespace TodoForAI;
 /// (the items and the server config live in the todo data folder).</summary>
 public static class AppSettings
 {
+    // The app's old name; renaming the key would lose the settings in it.
     const string Key = @"Software\To-do for AI";
 
     /// <summary>The setup window was closed once; it doesn't open by itself

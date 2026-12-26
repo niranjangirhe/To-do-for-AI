@@ -40,7 +40,7 @@ export const promptFor = (id: string) => `Start the to-do ${id}`
 
 /** For a first to-do, in any agent and folder: it works in an empty chat. */
 export const firstPrompt =
-  'Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide.'
+  'Add a to-do to my Fetchup list: plan a weekend trip. Include a short summary and three things to decide.'
 
 /** "Claude Code, Codex or Antigravity" */
 const anyOf = (names: string[]) =>

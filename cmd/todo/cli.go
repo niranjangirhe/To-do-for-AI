@@ -140,7 +140,7 @@ Puts the ` + "`todo`" + ` command on the PATH as a link to this binary:
              in ~/.zprofile if it isn't there
 
 Either way, a ` + "`make install`" + ` copy at ~/.local/bin/todo is replaced with a
-link, so there is one todo per machine, and agents set up for To-do for AI
+link, so there is one todo per machine, and agents set up for Fetchup
 are pointed at the link.
 `
 
@@ -285,7 +285,7 @@ func addToZprofile(userHome, dir string) (bool, error) {
 	return err == nil, err
 }
 
-// repointAgents updates agents that are set up for To-do for AI to run todo
+// repointAgents updates agents that are set up for Fetchup to run todo
 // (the CLI link), so moving or updating the app doesn't break them. An entry
 // with a problem is set up again: that adds what an older version left out.
 func repointAgents(todo string) error {
@@ -311,7 +311,8 @@ func repointAgents(todo string) error {
 	return nil
 }
 
-// zprofileMarker starts the block addToZprofile writes.
+// zprofileMarker starts the block addToZprofile writes. It has the app's old
+// name, so that uninstalling also finds blocks written before the rename.
 const zprofileMarker = "# Added by To-do for AI"
 
 // removeFromZprofile takes out the PATH block addToZprofile wrote, but only

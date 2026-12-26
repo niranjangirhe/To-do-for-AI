@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The To-do for AI Mac app (docs/MAC-APP-PLAN.md): native SwiftUI windows
+// The Fetchup Mac app (docs/MAC-APP-PLAN.md): native SwiftUI windows
 // over the server's REST API, and a shell over the bundled `todo` binary for
 // setup. Build the .app with scripts/build-mac-app.sh (`make mac-app`), not
 // Xcode.

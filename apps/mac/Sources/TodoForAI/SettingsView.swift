@@ -120,7 +120,7 @@ private struct GeneralSettings: View {
             if Updater.shared.isAvailable { UpdateSettings() }
             LicenseSettings()
             Section {
-                LabeledContent("Remove To-do for AI from this Mac") {
+                LabeledContent("Remove Fetchup from this Mac") {
                     Button("Uninstall…", role: .destructive) { showUninstall = true }
                         .disabled(state.busy || Instance.isSideBySide)
                 }
@@ -165,7 +165,7 @@ private struct LicenseSettings: View {
     var body: some View {
         if let license, let notices {
             Section("Licenses") {
-                LabeledContent("To-do for AI is open source (MIT)") {
+                LabeledContent("Fetchup is open source (MIT)") {
                     Button("License") { NSWorkspace.shared.open(license) }
                 }
                 LabeledContent("Software made by others") {
@@ -183,9 +183,9 @@ private struct LoginSettings: View {
     var body: some View {
         Section("When you log in") {
             Toggle(isOn: Binding(get: { item.state == .on }, set: { on in Task { await item.set(on) } })) {
-                Text("Open To-do for AI in the menu bar")
+                Text("Open Fetchup in the menu bar")
                 Text(LoginItem.isAvailable || Instance.isSideBySide ? "Without a window. The server doesn’t need this to start."
-                     : "Move To-do for AI to the Applications folder to use this.")
+                     : "Move Fetchup to the Applications folder to use this.")
             }
             .disabled(!LoginItem.isAvailable)
             if item.state == .blocked {

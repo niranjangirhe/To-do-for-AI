@@ -244,7 +244,7 @@ func (c *Config) Save(home string) error {
 // other process uses the same temporary file.
 func (c *Config) write(home string) error {
 	var b strings.Builder
-	b.WriteString("# To-do for AI settings. The app manages this file; edits are kept.\n\n")
+	b.WriteString("# Fetchup settings. The app manages this file; edits are kept.\n\n")
 	if err := toml.NewEncoder(&b).Encode(c); err != nil {
 		return err
 	}

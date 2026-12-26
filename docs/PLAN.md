@@ -1,4 +1,4 @@
-# To-do for AI: Plan from 0 to V1
+# Fetchup: Plan from 0 to V1
 
 This plan builds what [DESIGN.md](./DESIGN.md) describes. Each phase ends with something that works and can be tested.
 

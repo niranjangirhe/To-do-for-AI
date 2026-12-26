@@ -1,6 +1,6 @@
-# To-do for AI
+# Fetchup
 
-> A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later.
+> A to-do list that you **and** your AI agents share, where each to-do can carry the full context needed to do the work later. Formerly To-do for AI.
 
 **[Website](https://fetchup.dev/)** · **[Guides](https://fetchup.dev/guides/)** · **[Download for Mac or Windows](https://github.com/niranjangirhe/To-do-for-AI/releases/latest)**
 
@@ -10,12 +10,12 @@
 
 **Mac** (macOS 14 or later, Apple Silicon or Intel)
 
-1. Download `To-do-for-AI-<version>.dmg` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and drag **To-do for AI** into Applications.
+1. Download `Fetchup-<version>.dmg` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and drag **Fetchup** into Applications.
 2. Open it and click **Set Up**.
 
 **Windows** (10 or 11)
 
-1. Download `To-do-for-AI-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
+1. Download `Fetchup-<version>-windows-setup.exe` from the [latest release](https://github.com/niranjangirhe/To-do-for-AI/releases/latest) and run it. It isn't signed yet: if Windows shows "Windows protected your PC", choose **More info › Run anyway**.
 2. Follow the setup window.
 
 Setup connects Claude Code, Codex, Antigravity and Antigravity IDE, installs the `todo` command, and asks where to keep your list. Both apps update themselves.
@@ -41,7 +41,7 @@ When you're working with an AI coding agent (Claude Code, Codex, Antigravity, �
 - the approaches you considered and rejected
 - what "done" looks like
 
-Today that context is lost when the chat ends. **To-do for AI** keeps it.
+Today that context is lost when the chat ends. **Fetchup** keeps it.
 
 ```
 [ ] Add offline sync to the mobile app            ← title (for humans)
@@ -149,17 +149,17 @@ About an online list:
 
 ### Uninstalling the Mac app
 
-Use **Settings › General › Uninstall…**. It stops the server, takes the server and the app out of Login Items, removes To-do for AI from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you choose **Delete everything**.
+Use **Settings › General › Uninstall…**. It stops the server, takes the server and the app out of Login Items, removes Fetchup from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you choose **Delete everything**.
 
 Without the app, `todo uninstall` does the same from a terminal (`--delete-data` to delete the items too). If you only drag the app to the Trash, macOS removes the login items, but agents keep an entry pointing at a `todo` that no longer exists. Remove those with `claude mcp remove todo-for-ai`, or by deleting the `todo-for-ai` entry in `~/.codex/config.toml` and `~/.gemini/config/mcp_config.json`, plus `sudo rm /usr/local/bin/todo`.
 
 ### The Windows app
 
-The [installer](#install) works for your user only (no admin password) and puts To-do for AI in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list.
+The [installer](#install) works for your user only (no admin password) and puts Fetchup in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list.
 
 The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\todo-for-ai`.
 
-To uninstall, use **Settings › General › Uninstall…** (tick the box to delete your items too), or remove "To-do for AI" in Windows Settings › Apps, which keeps your items. Both stop the server and its database, remove the startup task, the `todo` command and the To-do for AI entry in each agent.
+To uninstall, use **Settings › General › Uninstall…** (tick the box to delete your items too), or remove "Fetchup" in Windows Settings › Apps, which keeps your items. Both stop the server and its database, remove the startup task, the `todo` command and the Fetchup entry in each agent.
 
 ## Repository layout
 
@@ -181,7 +181,7 @@ internal/            The Go code behind it (only this repo can import it)
   auth/                Access tokens and browser sign-in links
   config/              config.toml (port, token, database)
   filelock/            lets one process at a time write a file
-  agents/              Adds To-do for AI to Claude Code, Codex and Antigravity
+  agents/              Adds Fetchup to Claude Code, Codex and Antigravity
   webui/               Serves the built viewer from inside the binary
   testutil/            Test helpers
 apps/
@@ -204,7 +204,7 @@ Build outputs are not committed: `build/` (Postgres), `todo` (the binary) and `d
 | `make test` | Runs the Go tests, against that Postgres |
 | `make install` | Builds and installs `todo` to `~/.local/bin` |
 | `make dev-web` | Runs the viewer with live reload, using the local server's API |
-| `make mac-app` | Builds `dist/To-do for AI.app` |
+| `make mac-app` | Builds `dist/Fetchup.app` |
 
 Plain `go build ./cmd/todo` also works without Node: it embeds a placeholder page instead of the viewer.
 
@@ -233,7 +233,7 @@ I looked for existing tools as of December 2026. The space is active, and severa
 | [mindpm](https://mcpservers.org/servers/umitkavala/mindpm), [Task Orchestrator](https://mcpservers.org/en/servers/jpicklyk/task-orchestrator) | SQLite / work-item-graph MCP servers for project memory | Persistent context for agents | Developer project-management tools rather than a to-do app |
 | Linear / Jira / Todoist + MCP | Human trackers with MCP connectors | People and agents share one list | Built for people; no structured context for agents |
 
-**The gap To-do for AI aims to fill:** a to-do app for people that agents can use too, where saving a large, structured context now and handing it to any agent later is the main feature, and which isn't limited to a single repository.
+**The gap Fetchup aims to fill:** a to-do app for people that agents can use too, where saving a large, structured context now and handing it to any agent later is the main feature, and which isn't limited to a single repository.
 
 ## What's next
 
@@ -251,7 +251,7 @@ Ideas and feedback are welcome. Open an issue to discuss.
 
 ## License
 
-To-do for AI is under the [MIT license](LICENSE). The apps also contain software made by others, under their own licenses. The full texts are in the apps, under **Settings › General › Licenses**:
+Fetchup is under the [MIT license](LICENSE). The apps also contain software made by others, under their own licenses. The full texts are in the apps, under **Settings › General › Licenses**:
 
 | Software | License | In |
 |---|---|---|

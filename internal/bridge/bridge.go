@@ -1,5 +1,5 @@
 // Package bridge is `todo mcp`: an MCP server over stdio that an agent
-// starts itself, and that forwards every call to this computer's To-do for AI
+// starts itself, and that forwards every call to this computer's Fetchup
 // server.
 //
 // This is the default way agents connect, because:
@@ -83,7 +83,7 @@ func Run(ctx context.Context, opt Options) error {
 		}
 	}
 
-	local := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "To-do for AI", Version: opt.Version},
+	local := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "Fetchup", Version: opt.Version},
 		&mcp.ServerOptions{Instructions: defs.instructions, Capabilities: &mcp.ServerCapabilities{}})
 	for _, t := range defs.tools {
 		local.AddTool(t, b.forwardTool)
@@ -171,7 +171,7 @@ func (b *bridge) connect(ctx context.Context) (*mcp.ClientSession, error) {
 		return nil, err
 	}
 	if h, err := localserver.Probe(ctx, base); err == nil && h.Problem != "" {
-		return nil, fmt.Errorf("the To-do for AI server at %s is running but can't open the list: %s. Tell the user", base, h.Problem)
+		return nil, fmt.Errorf("the Fetchup server at %s is running but can't open the list: %s. Tell the user", base, h.Problem)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "todo-bridge", Version: b.opt.Version}, nil)
 	httpc := &http.Client{
@@ -202,9 +202,9 @@ func (b *bridge) closeSession() {
 
 func (b *bridge) unreachable(base string, err error) error {
 	if msg := strings.ToLower(err.Error()); strings.Contains(msg, "401") || strings.Contains(msg, "unauthorized") {
-		return fmt.Errorf("the To-do for AI server at %s rejected the access token. Ask the user to check the token in the To-do for AI app", base)
+		return fmt.Errorf("the Fetchup server at %s rejected the access token. Ask the user to check the token in the Fetchup app", base)
 	}
-	return fmt.Errorf("can't reach the local To-do for AI server at %s (%v). Ask the user to open the To-do for AI app", base, err)
+	return fmt.Errorf("can't reach the local Fetchup server at %s (%v). Ask the user to open the Fetchup app", base, err)
 }
 
 func (b *bridge) noteAgent(ci *mcp.Implementation) {

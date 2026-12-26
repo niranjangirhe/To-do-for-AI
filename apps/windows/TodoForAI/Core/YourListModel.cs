@@ -117,7 +117,7 @@ public sealed class MoveQuestion : Observable
     /// it.</summary>
     public bool Upgrades { get; }
     public string UpgradeText =>
-        "An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this PC first.";
+        "An older version of Fetchup made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this PC first.";
     /// <summary>The list in use was read, and has no to-dos at all.</summary>
     public bool LeavesNothing { get; }
 

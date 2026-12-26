@@ -92,7 +92,7 @@ func removeCLIWindows() (bool, error) {
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		// A todo.exe still in use by an open agent chat can't be deleted.
-		return true, fmt.Errorf("couldn't delete %s (close agent chats that use To-do for AI, then delete it): %w", dir, err)
+		return true, fmt.Errorf("couldn't delete %s (close agent chats that use Fetchup, then delete it): %w", dir, err)
 	}
 	os.Remove(filepath.Dir(dir)) // Programs\todo-for-ai, if now empty
 	return true, nil

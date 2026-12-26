@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TodoForAI"
-        Title="To-do for AI Settings" Icon="AppIcon.ico"
+        Title="Fetchup Settings" Icon="AppIcon.ico"
         Width="680" Height="720" MinWidth="540" MinHeight="460"
         PreviewKeyDown="Window_PreviewKeyDown"
         WindowStartupLocation="CenterScreen">
@@ -34,7 +34,7 @@
                         </StackPanel>
 
                         <TextBlock Text="When you sign in to Windows" Style="{StaticResource SectionTitle}" />
-                        <CheckBox x:Name="SignInBox" Content="Open To-do for AI in the tray, without a window"
+                        <CheckBox x:Name="SignInBox" Content="Open Fetchup in the tray, without a window"
                                   Click="SignIn_Click" />
                         <TextBlock x:Name="SignInText" Style="{StaticResource Small}" Margin="28,0,0,0" />
 
@@ -67,7 +67,7 @@
                         <StackPanel x:Name="LicensesSection" Margin="0,0,0,18">
                             <TextBlock Text="Licenses" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"
-                                       Text="To-do for AI is open source, under the MIT license. It includes software made by others, under their own licenses." />
+                                       Text="Fetchup is open source, under the MIT license. It includes software made by others, under their own licenses." />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="License" Padding="14,5" Margin="0,0,8,0" Click="License_Click" />
                                 <Button Content="Third-party notices" Padding="14,5" Click="Notices_Click" />
@@ -76,7 +76,7 @@
 
                         <TextBlock Text="Uninstall" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"
-                                   Text="Removes the app, the server task, the todo command and the To-do for AI entry in each agent. You choose what happens to your list." />
+                                   Text="Removes the app, the server task, the todo command and the Fetchup entry in each agent. You choose what happens to your list." />
                         <DockPanel>
                             <Button x:Name="UninstallButton" DockPanel.Dock="Right" Content="Uninstall…" Padding="14,5" Click="Uninstall_Click" />
                             <StackPanel>

@@ -1,4 +1,4 @@
-// Command fetchpg puts the Postgres that To-do for AI bundles into
+// Command fetchpg puts the Postgres that Fetchup bundles into
 // build/postgres/<platform>: it downloads the pinned package, checks its
 // checksum, and keeps only the files a local to-do list needs (about 130 MB
 // of 330 MB on a Mac). Run it with `make postgres`.

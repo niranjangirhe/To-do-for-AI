@@ -26,9 +26,9 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 repo_url="https://github.com/niranjangirhe/To-do-for-AI"
 out="dist/release"
-app="dist/To-do for AI.app"
-dmg="To-do-for-AI-$version.dmg"
-zip="To-do-for-AI-$version-mac.zip"
+app="dist/Fetchup.app"
+dmg="Fetchup-$version.dmg"
+zip="Fetchup-$version-mac.zip"
 
 identity="${SIGN_IDENTITY:--}"
 notary=()
@@ -73,7 +73,7 @@ if [[ "$identity" != "-" ]]; then
 fi
 
 echo "==> packages"
-scripts/make-dmg.py "$app" "To-do for AI $version" "$out/$dmg"
+scripts/make-dmg.py "$app" "Fetchup $version" "$out/$dmg"
 hdiutil verify -quiet "$out/$dmg"
 if [[ "$identity" != "-" ]]; then
   echo "==> notarize the .dmg"
@@ -101,10 +101,10 @@ cat >marketing-website/public/appcast.xml <<XML
 <!-- Written by scripts/release.sh; read by the Mac app (Sparkle). -->
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>To-do for AI</title>
+    <title>Fetchup</title>
     <link>$repo_url</link>
     <item>
-      <title>To-do for AI $version</title>
+      <title>Fetchup $version</title>
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$build_number</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>

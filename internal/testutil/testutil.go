@@ -1,4 +1,4 @@
-// Package testutil starts a real To-do for AI server for tests.
+// Package testutil starts a real Fetchup server for tests.
 package testutil
 
 import (

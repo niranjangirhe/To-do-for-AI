@@ -125,7 +125,7 @@ func Binaries() (string, error) {
 			return filepath.Clean(d), nil
 		}
 	}
-	return "", fmt.Errorf("the local database program (Postgres) is missing next to %s; reinstall To-do for AI, or in a source checkout run `make postgres`", exe)
+	return "", fmt.Errorf("the local database program (Postgres) is missing next to %s; reinstall Fetchup, or in a source checkout run `make postgres`", exe)
 }
 
 // BuildDir is where `make postgres` puts Postgres, relative to the repository.
@@ -294,7 +294,7 @@ func acquireOr(ctx context.Context, dir string, running func() string) (lock *os
 			}
 		}
 		if err == nil && time.Now().After(deadline) {
-			err = errors.New("another To-do for AI server is using the local database; quit it and try again")
+			err = errors.New("another Fetchup server is using the local database; quit it and try again")
 		}
 		if err != nil {
 			f.Close()
@@ -318,7 +318,7 @@ func (s *Server) init(ctx context.Context) error {
 	v, err := os.ReadFile(filepath.Join(dataDir(s.dir), "PG_VERSION"))
 	if err == nil {
 		if got := strings.TrimSpace(string(v)); got != strconv.Itoa(Major) {
-			return fmt.Errorf("the local database was made by Postgres %s and this version of To-do for AI has Postgres %d", got, Major)
+			return fmt.Errorf("the local database was made by Postgres %s and this version of Fetchup has Postgres %d", got, Major)
 		}
 		pass, err := os.ReadFile(passFile)
 		if err != nil {
@@ -360,7 +360,7 @@ func (s *Server) init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = conf.WriteString("\n# To-do for AI writes this file at every start.\ninclude 'todo.conf'\n")
+	_, err = conf.WriteString("\n# Fetchup writes this file at every start.\ninclude 'todo.conf'\n")
 	if err = errors.Join(err, conf.Close()); err != nil {
 		return err
 	}
@@ -394,7 +394,7 @@ func (s *Server) removeLeftovers() {
 
 // start writes todo.conf and starts Postgres on s.port.
 func (s *Server) start(ctx context.Context) error {
-	conf := fmt.Sprintf(`# Written by To-do for AI at every start; changes are lost.
+	conf := fmt.Sprintf(`# Written by Fetchup at every start; changes are lost.
 listen_addresses = '127.0.0.1'
 port = %d
 unix_socket_directories = ''

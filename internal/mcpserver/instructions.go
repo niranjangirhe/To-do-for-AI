@@ -7,7 +7,7 @@ package mcpserver
 //
 // The longer guide is the skill in internal/agents/skill, which agents load
 // only when they need it. These must do without it.
-const Instructions = `To-do for AI: a to-do list for the user and their agents. Others see only what an item says, not your chat.
+const Instructions = `Fetchup: a to-do list for the user and their agents. Others see only what an item says, not your chat.
 - Before you start working on an item, mark it as running (pull_item). Then read it, its links and answers, and start.
 - Something missing? Look there, then in others by summary (list_items), then ask_question if the user must decide. Answer it only if the user says so.
 - Write decisions in the context at once.

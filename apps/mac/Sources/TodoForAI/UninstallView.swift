@@ -26,11 +26,11 @@ struct UninstallSheet: View {
 
     private var confirm: some View {
         Group {
-            Text("Uninstall To-do for AI?").font(.headline)
+            Text("Uninstall Fetchup?").font(.headline)
             VStack(alignment: .leading, spacing: 4) {
                 Text("This removes:")
                 Text("• the server, and both entries in Login Items")
-                Text("• To-do for AI from Claude Code, Codex and Antigravity")
+                Text("• Fetchup from Claude Code, Codex and Antigravity")
                 Text("• the todo command (an admin password may be needed)")
                 Text("• the app, which goes to the Trash")
             }
@@ -92,7 +92,7 @@ struct UninstallSheet: View {
 
     @ViewBuilder
     private func finished(_ r: AppState.UninstallResult) -> some View {
-        Text(r.problems.isEmpty ? "To-do for AI was removed" : "Uninstall finished with problems")
+        Text(r.problems.isEmpty ? "Fetchup was removed" : "Uninstall finished with problems")
             .font(.headline)
         if !r.done.isEmpty {
             VStack(alignment: .leading, spacing: 3) {

@@ -22,7 +22,7 @@ public sealed class TrayIcon : IDisposable
     readonly Forms.NotifyIcon icon;
     ContextMenu menu = new();
     /// <summary>Never on screen: it brings the app to the front for the menu.</summary>
-    readonly HwndSource front = new(new HwndSourceParameters("To-do for AI menu") { WindowStyle = unchecked((int)0x80000000) /* WS_POPUP */, ExtendedWindowStyle = 0x80 /* WS_EX_TOOLWINDOW */ });
+    readonly HwndSource front = new(new HwndSourceParameters("Fetchup menu") { WindowStyle = unchecked((int)0x80000000) /* WS_POPUP */, ExtendedWindowStyle = 0x80 /* WS_EX_TOOLWINDOW */ });
     readonly Icon appIcon;
     readonly AppState state = AppState.Shared;
 
@@ -34,7 +34,7 @@ public sealed class TrayIcon : IDisposable
         icon = new Forms.NotifyIcon
         {
             Icon = appIcon,
-            Text = "To-do for AI",
+            Text = "Fetchup",
             Visible = true,
         };
         icon.MouseClick += (_, e) =>
@@ -80,7 +80,7 @@ public sealed class TrayIcon : IDisposable
         var problem = state.Problem;
         icon.Icon = problem == null ? appIcon : System.Drawing.SystemIcons.Warning;
         // NotifyIcon.Text is limited to 127 characters.
-        var text = "To-do for AI · " + state.StatusLine + (problem != null ? "\n⚠ " + problem : "");
+        var text = "Fetchup · " + state.StatusLine + (problem != null ? "\n⚠ " + problem : "");
         icon.Text = text.Length > 127 ? text[..126] + "…" : text;
         if (menu.IsOpen) Build();
     }
@@ -143,7 +143,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new Separator());
         menu.Items.Add(Entry("Settings…", () => AppWindows.ShowSettings()));
         menu.Items.Add(Entry("Check for updates…", () => Updater.Check(userAsked: true)));
-        menu.Items.Add(Entry("Quit To-do for AI", () => Application.Current.Shutdown()));
+        menu.Items.Add(Entry("Quit Fetchup", () => Application.Current.Shutdown()));
     }
 
     /// <summary>A line that only says something.</summary>

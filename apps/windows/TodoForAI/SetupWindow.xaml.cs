@@ -74,7 +74,7 @@ public partial class SetupWindow : Window
             return;
         }
         Heading.Text = "Welcome back";
-        Intro.Text = "To-do for AI was on this PC before, and your list is still here.";
+        Intro.Text = "Fetchup was on this PC before, and your list is still here.";
         var n = store.OpenItems.Count;
         OldList.Text = s == null ? "Looking for your list…"
             : (s.Place == Core.ListPlace.Online ? "Online at " + (s.Provider ?? s.Database) : "On this PC")
@@ -155,7 +155,7 @@ public partial class SetupWindow : Window
             state.Problem);
         AddStep(s?.Cli != null, "todo command", s?.Cli ?? "Not installed yet (adds it to your PATH; no admin needed)");
 
-        Heading.Text = AllDone ? "To-do for AI is set up" : "Set up To-do for AI";
+        Heading.Text = AllDone ? "Fetchup is set up" : "Set up Fetchup";
         Intro.Text = "A to-do list you share with your AI agents. Each item keeps the context needed to pick the work up later, in any agent.";
         NextButton.Content = AllDone ? "Continue" : "Set up";
         NextButton.Visibility = Visibility.Visible;
@@ -220,6 +220,6 @@ public partial class SetupWindow : Window
         if (state.LastError != null) return;
         if (state.Status?.Cli == null) await state.InstallCommandLineTool();
         if (settingUpAgents && state.LastError == null)
-            state.Note("Restart your agents (Claude Code, Codex, Antigravity) to load To-do for AI.", appending: true);
+            state.Note("Restart your agents (Claude Code, Codex, Antigravity) to load Fetchup.", appending: true);
     }
 }

@@ -1,4 +1,4 @@
-// Command todo is To-do for AI: the background server, the MCP stdio
+// Command todo is Fetchup: the background server, the MCP stdio
 // bridge, and (next) the CLI, in one binary. The desktop app bundles it.
 package main
 
@@ -32,7 +32,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usage = `To-do for AI
+const usage = `Fetchup
 
 Usage:
   todo serve [--addr host:port] [--quiet]   run the server (MCP at /mcp)

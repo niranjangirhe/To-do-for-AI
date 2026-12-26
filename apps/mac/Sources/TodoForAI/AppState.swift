@@ -165,7 +165,7 @@ final class AppState {
         return Instance.isSideBySide
     }
 
-    /// Adds or removes the To-do for AI bridge in an agent's config.
+    /// Adds or removes the Fetchup bridge in an agent's config.
     func setAgent(_ agent: AgentStatus, enabled: Bool) async {
         guard !refusedSideBySide() else { return }
         await perform(enabled ? ["setup", agent.agent] : ["setup", "--remove", agent.agent])

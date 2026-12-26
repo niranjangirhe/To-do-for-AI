@@ -17,7 +17,7 @@ struct WelcomeBackStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SetupHeader(title: "Welcome back",
-                        text: "To-do for AI was on this Mac before, and your list is still here.")
+                        text: "Fetchup was on this Mac before, and your list is still here.")
             Form {
                 Section("Your list") { Text(place) }
                 if let problem {

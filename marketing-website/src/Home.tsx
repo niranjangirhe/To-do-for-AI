@@ -57,7 +57,7 @@ export function Home() {
             </p>
           </div>
           <div>
-            <p className="pen">with To-do for AI</p>
+            <p className="pen">with Fetchup</p>
             <p className="list-row note note-full">
               <Box />
               <span>
@@ -330,7 +330,7 @@ export function Home() {
           </Question>
           <Question q="How do I remove it?">
             <p>
-              Use <strong>Settings › General › Uninstall…</strong>. It also removes To-do for AI
+              Use <strong>Settings › General › Uninstall…</strong>. It also removes Fetchup
               from your agents. Your to-dos stay on your computer unless you choose to delete
               them.
             </p>
@@ -339,7 +339,7 @@ export function Home() {
       </Reveal>
 
       <Reveal as="section" id="download" className="download wrap" aria-labelledby="download-title">
-        <h2 id="download-title">download to-do for ai</h2>
+        <h2 id="download-title">download fetchup</h2>
         <p>Open it, follow the setup, and your agents are connected.</p>
         <div className="download-options">
           <div>

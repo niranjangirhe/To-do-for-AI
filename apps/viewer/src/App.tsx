@@ -85,7 +85,7 @@ function Page() {
   useSteadyList(wide && !place.full ? item : undefined)
 
   useEffect(() => {
-    if (!item) document.title = `${label} · To-do for AI`
+    if (!item) document.title = `${label} · Fetchup`
   }, [item, label])
 
   /** The open to-do, or the one the keyboard is on. */
@@ -262,18 +262,8 @@ function Header() {
   return (
     <header className="top">
       <Link href="/" className="brand">
-        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 64 64">
-          <rect x="6" y="6" width="52" height="52" rx="12" fill="#fffdf8" stroke="#26231f" strokeWidth="4" />
-          <path
-            d="M18 33l9 9 19-21"
-            fill="none"
-            stroke="#3f9d6c"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        To-do for AI
+        <img src="/favicon.svg" alt="" width="26" height="26" />
+        Fetchup
         <span className={problem ? 'dot dot-down' : live ? 'dot dot-live' : 'dot'} title={state}>
           <span className="offscreen">{state}</span>
         </span>
@@ -314,7 +304,7 @@ function Banner() {
       <p>
         {problem === 'signed-out' ? (
           <>
-            <strong>You’re signed out.</strong> Open the list from the To-do for AI app, or run <code>todo open</code>,
+            <strong>You’re signed out.</strong> Open the list from the Fetchup app, or run <code>todo open</code>,
             then come back here.
           </>
         ) : (

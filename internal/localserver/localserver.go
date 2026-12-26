@@ -1,4 +1,4 @@
-// Package localserver makes sure the local To-do for AI server is running
+// Package localserver makes sure the local Fetchup server is running
 // and is the same version as the binary asking. Used by `todo mcp`,
 // `todo open` and (later) the CLI and the Mac app.
 package localserver
@@ -29,7 +29,7 @@ type Health struct {
 	ProblemDetail string `json:"problem_detail,omitempty"`
 }
 
-// Probe returns the health of the To-do for AI server at baseURL, or an
+// Probe returns the health of the Fetchup server at baseURL, or an
 // error if nothing (or something else) answers there.
 func Probe(ctx context.Context, baseURL string) (*Health, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -45,7 +45,7 @@ func Probe(ctx context.Context, baseURL string) (*Health, error) {
 	defer resp.Body.Close()
 	var h Health
 	if err := json.NewDecoder(resp.Body).Decode(&h); err != nil || h.App != AppName || !h.OK {
-		return nil, fmt.Errorf("%s is not a To-do for AI server", baseURL)
+		return nil, fmt.Errorf("%s is not a Fetchup server", baseURL)
 	}
 	return &h, nil
 }
@@ -113,7 +113,7 @@ func Ensure(ctx context.Context, o Options) error {
 		return err == nil && !NeedsRestart(h.Version, o.Version)
 	})
 	if !ok {
-		return fmt.Errorf("started the local server but it didn't answer at %s within 8s; see the logs folder in the To-do for AI data folder", o.BaseURL)
+		return fmt.Errorf("started the local server but it didn't answer at %s within 8s; see the logs folder in the Fetchup data folder", o.BaseURL)
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func ensureManaged(ctx context.Context, o Options, log *slog.Logger) error {
 	// 15s: launchd holds a start back up to ThrottleInterval (10s) after a
 	// run that ended quickly.
 	if !waitFor(ctx, 15*time.Second, func() bool { _, err := Probe(ctx, o.BaseURL); return err == nil }) {
-		return fmt.Errorf("the local server, run by the To-do for AI app, didn't answer at %s within 15s; open the app to see what's wrong", o.BaseURL)
+		return fmt.Errorf("the local server, run by the Fetchup app, didn't answer at %s within 15s; open the app to see what's wrong", o.BaseURL)
 	}
 	return nil
 }

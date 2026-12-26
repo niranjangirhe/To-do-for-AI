@@ -1,4 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="6" y="6" width="52" height="52" rx="12" fill="#fffdf8" stroke="#26231f" stroke-width="4"/>
-  <path d="M18 33l9 9 19-21" fill="none" stroke="#3f9d6c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 5c13 0 20 7 20 18 0 13-8 20-20 20S12 36 12 23C12 12 19 5 32 5z" fill="#e3b178" stroke="#26231f" stroke-width="4"/>
+  <path d="M20 7C9 4 3 13 3 24c0 8 3 13 7 13 6 0 6-9 7-16 1-5 5-8 3-14z" fill="#8a5a34" stroke="#26231f" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M44 7c11-3 17 6 17 17 0 8-3 13-7 13-6 0-6-9-7-16-1-5-5-8-3-14z" fill="#8a5a34" stroke="#26231f" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="25.5" cy="20" r="3.2" fill="#26231f"/><circle cx="38.5" cy="20" r="3.2" fill="#26231f"/>
+  <ellipse cx="32" cy="28.5" rx="5" ry="3.8" fill="#26231f"/>
+  <rect x="13" y="35" width="38" height="26" rx="5" fill="#fff" stroke="#26231f" stroke-width="4"/>
+  <path d="M23 48.5l6.5 6L41 42" fill="none" stroke="#3f9d6c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

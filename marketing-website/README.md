@@ -1,6 +1,6 @@
-# To-do for AI: marketing website
+# Fetchup: marketing website
 
-The public website for To-do for AI. Built with React, TypeScript and Vite.
+The public website for Fetchup. Built with React, TypeScript and Vite.
 
 ## Run locally
 

@@ -22,7 +22,7 @@ func TestServesPageWithSecurityHeaders(t *testing.T) {
 		if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 			t.Errorf("%s: CSP %q", path, csp)
 		}
-		if !strings.Contains(rec.Body.String(), "To-do for AI") {
+		if !strings.Contains(rec.Body.String(), "Fetchup") {
 			t.Errorf("%s: body doesn't look like the viewer", path)
 		}
 	}

@@ -1,4 +1,4 @@
-# To-do for AI: Design Decisions
+# Fetchup: Design Decisions
 
 This document records what we decided while brainstorming. It is the source of truth for V1 scope.
 For the step-by-step build plan, see [PLAN.md](./PLAN.md). For use cases and marketing angles, see [USE-CASES.md](./USE-CASES.md).
@@ -117,7 +117,7 @@ A handoff is an item with `kind: handoff`, used to pass **halfway work from one 
 **One server that everything talks to.** The user installs a **desktop app** (macOS in V1; Windows in V2). The app sets up the **MCP connection** for agents and installs the **CLI**. Agents and the CLI all talk to the one server that the app runs on this computer.
 
 ```
-                 ┌──────── To-do for AI server (local in V1, hosted later) ────────┐
+                 ┌──────── Fetchup server (local in V1, hosted later) ────────┐
  Claude Code ─┐  │  /mcp   MCP over HTTP                                           │
  Codex ───────┼──┤                             ──► core ──► Postgres database      │
  Antigravity ─┘  │  /api   REST API                                                │
@@ -306,7 +306,7 @@ The server writes the sentences, so the Mac, Windows and web apps say the same. 
 | no connection | "Offline. 3 changes will sync later." |
 | first download | "Getting your list: 40%" |
 | wrong password, database gone | "Can’t sync with your online list.", and why in Settings |
-| online list of a newer version | "Update To-do for AI to sync." |
+| online list of a newer version | "Update Fetchup to sync." |
 | the local database can't be used | "Working without the copy on this computer." |
 | something was put aside | "1 change needs you" |
 

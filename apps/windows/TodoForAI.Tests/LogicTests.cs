@@ -334,7 +334,7 @@ static class LogicTests
 
     static void Config()
     {
-        var local = ServerConfig.Parse("# To-do for AI settings.\r\n\r\nmode = \"local\"\r\nport = 48102\r\ntoken = \"tfa_ab\"\r\nuser_name = \"Jane \\\"J\\\" D\\u00f6\"\r\n");
+        var local = ServerConfig.Parse("# Fetchup settings.\r\n\r\nmode = \"local\"\r\nport = 48102\r\ntoken = \"tfa_ab\"\r\nuser_name = \"Jane \\\"J\\\" D\\u00f6\"\r\n");
         Same(local, new Endpoint("http://127.0.0.1:48102", "tfa_ab"));
         Same(ServerConfig.ParseToml("user_name = \"Jane \\\"J\\\" D\\u00f6\\\\\"")["user_name"], "Jane \"J\" Dö\\");
         // Up to 0.2.0 the file could name a shared server.

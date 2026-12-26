@@ -57,12 +57,12 @@ function pages(): Plugin {
         writeFileSync(file, html)
       }
 
-      write('guides/', `Guides · To-do for AI`, GUIDES_DESCRIPTION)
+      write('guides/', `Guides · Fetchup`, GUIDES_DESCRIPTION)
       for (const guide of GUIDES) {
         const title = guide.title[0].toUpperCase() + guide.title.slice(1)
-        write(guidePath(guide.slug), `${title} · To-do for AI`, guide.description)
+        write(guidePath(guide.slug), `${title} · Fetchup`, guide.description)
       }
-      write('404.html', 'Page not found · To-do for AI', HOME_DESCRIPTION)
+      write('404.html', 'Page not found · Fetchup', HOME_DESCRIPTION)
       const lost = resolve(outDir, '404.html')
       writeFileSync(
         lost,

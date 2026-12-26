@@ -39,7 +39,8 @@ func appService() localserver.Service {
 func sideBySide() bool { return os.Getenv("TODO_FOR_AI_HOME") != "" }
 
 // taskName includes the user name: task names are shared by every account
-// on the machine.
+// on the machine. It has the app's old name, so that an update changes the
+// existing task and doesn't add a second one.
 func taskName() string {
 	u := os.Getenv("USERNAME")
 	if u == "" {
@@ -191,7 +192,7 @@ func taskXML(user, exe string) string {
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Runs the To-do for AI server for your AI agents. Added by To-do for AI; remove it from the app's Settings.</Description>
+    <Description>Runs the Fetchup server for your AI agents. Added by Fetchup; remove it from the app's Settings.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

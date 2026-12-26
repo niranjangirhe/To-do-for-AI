@@ -1,17 +1,5 @@
 export function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 64 64" aria-hidden="true">
-      <rect x="6" y="6" width="52" height="52" rx="12" fill="var(--paper-2)" stroke="var(--ink)" strokeWidth="4" />
-      <path
-        d="M18 33l9 9 19-21"
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <img className="mark" src="/favicon.svg" alt="" width="34" height="34" />
 }
 
 export function AppleIcon() {

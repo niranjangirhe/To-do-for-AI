@@ -33,8 +33,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
             let state = AppState.shared, store = ListStore.shared
             let count = store.phase == .ready ? store.items(in: .needs).count : 0
             let problem = state.problem ?? (store.phase == .signedOut ? "Can’t sign in to your list" : nil)
-            let label = problem.map { "To-do for AI: \($0)" }
-                ?? (count == 0 ? "To-do for AI" : "To-do for AI: \(Wording.count(count)) \(count == 1 ? "needs" : "need") you")
+            let label = problem.map { "Fetchup: \($0)" }
+                ?? (count == 0 ? "Fetchup" : "Fetchup: \(Wording.count(count)) \(count == 1 ? "needs" : "need") you")
             let image = NSImage(systemSymbolName: problem == nil ? "checklist" : "exclamationmark.triangle", accessibilityDescription: label)
             image?.isTemplate = true
             guard let button = item?.button else { return }
@@ -107,7 +107,7 @@ enum StatusMenu {
         if state.service == .needsApproval { menu.addItem(Item("Allow in Login Items…") { state.allowInLoginItems() }) }
         menu.addItem(.separator())
         if full {
-            menu.addItem(Item("Open To-do for AI", key: "o") { Windows.shared.showMain() })
+            menu.addItem(Item("Open Fetchup", key: "o") { Windows.shared.showMain() })
             menu.addItem(Item("Quick Add…") { QuickAdd.shared.show() })
             menu.addItem(.separator())
         }
@@ -144,7 +144,7 @@ enum StatusMenu {
         if Updater.shared.isAvailable { menu.addItem(Item("Check for Updates…") { Updater.shared.checkForUpdates() }) }
         if full {
             menu.addItem(Item("Settings…", key: ",") { Windows.shared.showSettings() })
-            menu.addItem(Item("Quit To-do for AI", key: "q") { NSApp.terminate(nil) })
+            menu.addItem(Item("Quit Fetchup", key: "q") { NSApp.terminate(nil) })
         } else {
             menu.addItem(Item("Server Settings…") { Windows.shared.showSettings(tab: .general) })
         }
@@ -222,12 +222,12 @@ private struct MenuPanel: View {
             return .handled
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("To-do for AI")
+        .accessibilityLabel("Fetchup")
     }
 
     private var commands: [Command] {
         [
-            Command(title: "Open To-do for AI", keys: "⌘O", shortcut: .init("o")) { StatusItem.shared.close(); Windows.shared.showMain() },
+            Command(title: "Open Fetchup", keys: "⌘O", shortcut: .init("o")) { StatusItem.shared.close(); Windows.shared.showMain() },
             Command(title: "Quick Add", keys: HotKey.shared.active?.label ?? "", shortcut: nil) { StatusItem.shared.close(); QuickAdd.shared.show() },
             Command(title: "Agents and Server", keys: "", shortcut: nil) { showServerMenu() },
             Command(title: "Settings", keys: "⌘,", shortcut: .init(",")) { StatusItem.shared.close(); Windows.shared.showSettings() },

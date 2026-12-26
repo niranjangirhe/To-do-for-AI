@@ -45,17 +45,17 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     private func app(_ services: NSMenu) -> NSMenu {
-        var items = [item("About To-do for AI", #selector(about)), .separator(),
+        var items = [item("About Fetchup", #selector(about)), .separator(),
                      item("Settings…", #selector(settings), ",")]
         if Updater.shared.isAvailable { items.append(item("Check for Updates…", #selector(updates))) }
         let s = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         s.submenu = services
         items += [.separator(), s, .separator(),
-                  standard("Hide To-do for AI", #selector(NSApplication.hide(_:)), "h"),
+                  standard("Hide Fetchup", #selector(NSApplication.hide(_:)), "h"),
                   standard("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
                   standard("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
-                  standard("Quit To-do for AI", #selector(NSApplication.terminate(_:)), "q")]
-        return menu("To-do for AI", items)
+                  standard("Quit Fetchup", #selector(NSApplication.terminate(_:)), "q")]
+        return menu("Fetchup", items)
     }
 
     private func file() -> NSMenu {
@@ -111,7 +111,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
 
     private func help() -> NSMenu {
-        menu("Help", [item("To-do for AI Help", #selector(openHelp), "?"), item("Set Up To-do for AI…", #selector(setup))])
+        menu("Help", [item("Fetchup Help", #selector(openHelp), "?"), item("Set Up Fetchup…", #selector(setup))])
     }
 
     // MARK: State

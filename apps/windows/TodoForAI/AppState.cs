@@ -271,7 +271,7 @@ public sealed class AppState : IListWork
         Changed?.Invoke();
     }
 
-    /// <summary>Adds or removes the To-do for AI bridge in an agent's config.</summary>
+    /// <summary>Adds or removes the Fetchup bridge in an agent's config.</summary>
     public Task SetAgent(AgentStatus agent, bool enabled) =>
         Perform(enabled ? ["setup", agent.Agent] : ["setup", "--remove", agent.Agent]);
 

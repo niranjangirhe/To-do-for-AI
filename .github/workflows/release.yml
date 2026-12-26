@@ -142,7 +142,7 @@ jobs:
             notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "To-do for AI ${GITHUB_REF_NAME#v}" "${notes[@]}" dist/release/*
+            --title "Fetchup ${GITHUB_REF_NAME#v}" "${notes[@]}" dist/release/*
 
       # Last, so the feed never points at a release that doesn't exist yet.
       - name: Publish the update feed
@@ -208,7 +208,7 @@ jobs:
           if ($env:TAG) {
             vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}" --token $env:GH_TOKEN --outputDir $out
           }
-          vpk pack --packId TodoForAI --packVersion $env:VERSION --packTitle 'To-do for AI' --packAuthors 'To-do for AI' `
+          vpk pack --packId TodoForAI --packVersion $env:VERSION --packTitle 'Fetchup' --packAuthors 'Fetchup' `
             --packDir dist/windows/app --mainExe TodoForAI.exe --icon apps/windows/TodoForAI/AppIcon.ico `
             --shortcuts StartMenuRoot --outputDir $out
           Get-ChildItem $out | Format-Table Name, Length
@@ -220,7 +220,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $out = 'dist/windows/releases'
-          $setup = "$out/To-do-for-AI-$env:VERSION-windows-setup.exe"
+          $setup = "$out/Fetchup-$env:VERSION-windows-setup.exe"
           Move-Item "$out/TodoForAI-win-Setup.exe" $setup
           # releases.win.json is what installed apps read to find updates.
           $files = @($setup, "$out/releases.win.json") + (Get-ChildItem "$out/TodoForAI-$env:VERSION-*.nupkg").FullName

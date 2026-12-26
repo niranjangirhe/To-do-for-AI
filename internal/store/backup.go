@@ -180,7 +180,7 @@ func Restore(ctx context.Context, address, path string) (items int, err error) {
 		return 0, ErrBadBackup
 	}
 	if head.Format > backupFormat || head.Schema > LatestVersion() {
-		return 0, errors.New("this backup was made by a newer version of To-do for AI; update the app, then try again")
+		return 0, errors.New("this backup was made by a newer version of Fetchup; update the app, then try again")
 	}
 
 	pool := stdlib.OpenDB(*cfg)

@@ -85,7 +85,7 @@ struct DetailView: View {
         .padding(.top, 6)
     }
 
-    /// "Needs you, Claude Code, To-do for AI"
+    /// "Needs you, Claude Code, Fetchup"
     private func meta(_ row: ItemSummary, _ item: Item?) -> String {
         var parts = [item.map(isAnswered) == true ? "Answered" : Wording.status(row.status, group: item?.group ?? row.group)]
         if let item {

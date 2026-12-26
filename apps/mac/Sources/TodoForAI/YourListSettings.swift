@@ -361,7 +361,7 @@ struct ConfirmMove: View {
             Text(title).font(.title3.bold())
             text(there)
             if move.upgrade {
-                Label("An older version of To-do for AI made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this Mac first.",
+                Label("An older version of Fetchup made this list. Using it here updates it, and older versions can’t open it after that: update the app on your other devices too. A backup is saved on this Mac first.",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.needs)
                     .fixedSize(horizontal: false, vertical: true)

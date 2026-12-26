@@ -8,7 +8,7 @@ import (
 	"log/slog"
 )
 
-var errServiceWindowsOnly = errors.New("`todo server enable` and `disable` are for Windows; on macOS the To-do for AI app registers the server with launchd")
+var errServiceWindowsOnly = errors.New("`todo server enable` and `disable` are for Windows; on macOS the Fetchup app registers the server with launchd")
 
 func enableService(string) error    { return errServiceWindowsOnly }
 func disableService() (bool, error) { return false, errServiceWindowsOnly }

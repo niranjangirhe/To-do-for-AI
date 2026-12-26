@@ -242,7 +242,7 @@ func clean(args []any) []any {
 }
 
 // ErrNewerSchema means the database was written by a newer version of the app.
-var ErrNewerSchema = errors.New("database was created by a newer version of To-do for AI; please upgrade")
+var ErrNewerSchema = errors.New("database was created by a newer version of Fetchup; please upgrade")
 
 // IsUnavailable reports whether err means the database couldn't be reached,
 // as opposed to a query that failed.

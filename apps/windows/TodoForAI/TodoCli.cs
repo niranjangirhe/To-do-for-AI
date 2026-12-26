@@ -60,7 +60,7 @@ public static class TodoCli
     /// </summary>
     public static async Task<string> Run(IEnumerable<string> args, string? input = null)
     {
-        var bin = Binary ?? throw new Failure("The todo program is missing from the app. Reinstall To-do for AI.");
+        var bin = Binary ?? throw new Failure("The todo program is missing from the app. Reinstall Fetchup.");
         var psi = new ProcessStartInfo(bin)
         {
             UseShellExecute = false,

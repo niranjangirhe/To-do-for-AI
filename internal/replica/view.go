@@ -156,7 +156,7 @@ func (c *Copy) brief(ctx context.Context) (v View, oldest time.Time, err error) 
 				v.Line = "Offline. " + changes(v.Waiting) + " will sync later."
 			}
 		case "newer_version":
-			v.State, v.Line = StateUpdate, "Update To-do for AI to sync."
+			v.State, v.Line = StateUpdate, "Update Fetchup to sync."
 		default:
 			v.State, v.Line = StateProblem, "Can’t sync with your online list."
 		}
