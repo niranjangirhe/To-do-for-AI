@@ -59,11 +59,20 @@ func (p *program) run(stdin string, args ...string) (stdout string, ok bool) {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.bin, args...)
-	cmd.Env, cmd.Stdin = p.env, strings.NewReader(stdin)
 	var out, errs bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errs
-	err := cmd.Run()
+	var err error
+	for {
+		out.Reset()
+		errs.Reset()
+		cmd := exec.CommandContext(ctx, p.bin, args...)
+		cmd.Env, cmd.Stdin = p.env, strings.NewReader(stdin)
+		cmd.Stdout, cmd.Stderr = &out, &errs
+		// Creating the database can take a busy CI computer longer than the
+		// server lets a request wait. Then do what the message says.
+		if err = cmd.Run(); err == nil || ctx.Err() != nil || !strings.Contains(errs.String(), "the database is still starting; try again") {
+			break
+		}
+	}
 	if strings.Contains(out.String()+errs.String(), "hunter2") {
 		p.t.Errorf("todo %v shows a password:\n%s%s", args, &out, &errs)
 	}

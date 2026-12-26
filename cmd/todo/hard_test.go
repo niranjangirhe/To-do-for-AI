@@ -264,6 +264,11 @@ func TestKilledAnywhere(t *testing.T) {
 		kills.Go(func() {
 			for round := range 9 {
 				c.start()
+				if round == 3 {
+					// On a slow computer every kill until now came before
+					// there was a database; from here on there is one.
+					c.until("open", func() bool { return c.call("GET", "projects", nil, nil) == http.StatusOK })
+				}
 				end := make(chan struct{})
 				var writers sync.WaitGroup
 				for w := range 3 {
@@ -340,6 +345,9 @@ func TestKilledAnywhere(t *testing.T) {
 		if gone++; !deleted {
 			t.Errorf("the saved step %s of %s is lost", note, id)
 		}
+	}
+	if len(saved) == 0 {
+		t.Error("nothing was saved, so nothing was tested")
 	}
 	t.Logf("%d rows, %d steps saved, %d gone with their to-do, %d changes need the user", len(want), len(saved), gone, aside)
 }

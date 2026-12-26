@@ -493,8 +493,15 @@ func TestNewerOnlineList(t *testing.T) {
 			t.Error("the list can't be read any more")
 		}
 	}
+	eventually(t, "quiet", func() bool { // one more look may be under way
+		n := d.line.Queries.Load()
+		time.Sleep(100 * time.Millisecond)
+		return n == d.line.Queries.Load()
+	})
+	// Trying again and again would keep the database awake. After two or
+	// three other problems the next try is 2 or 4 seconds later.
 	n := d.line.Queries.Load()
-	time.Sleep(300 * time.Millisecond) // trying again and again would keep the database awake
+	time.Sleep(4500 * time.Millisecond)
 	if d.line.Queries.Load() != n {
 		t.Error("it keeps asking")
 	}
