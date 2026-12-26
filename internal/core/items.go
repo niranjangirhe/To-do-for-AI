@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -273,27 +274,34 @@ func progressFor(ctx context.Context, q querier, id string) ([]ProgressEntry, er
 
 // ListFilter narrows a list. By default, finished (done/cancelled) items are left out.
 type ListFilter struct {
-	ProjectID     string
+	ProjectID     string // or NoProject
 	Repo          string // git remote; resolves to a project (no match → empty list)
 	Kind          Kind
 	Statuses      []Status
 	IncludeClosed bool
 	Tag           string
 	For           string
-	Query         string // full-text search
+	Query         string // words, or an item's ID
+	Match         Match  // which matches of Query; "" is all of them
+	Phrase        bool   // Query's words must be next to each other, in that order
 	Session       string // chat ID, or part of a chat name: items that chat created or touched
 	Limit         int
 	Cursor        string
 }
+
+// NoProject as ListFilter.ProjectID lists the items without a project.
+const NoProject = "none"
 
 // ListResult is one page of summaries.
 type ListResult struct {
 	Items      []ItemSummary `json:"items"`
 	NextCursor string        `json:"next_cursor,omitempty"`
 	Project    *Project      `json:"project,omitempty"` // set when filtered by project or repo
+	Search     *SearchInfo   `json:"search,omitempty"`  // set when ListFilter.Match is
 }
 
-// List returns item summaries, newest change first.
+// List returns item summaries: newest change first, or with a query the best
+// match first.
 func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	res := &ListResult{Items: []ItemSummary{}}
 	r := s.reader()
@@ -301,7 +309,13 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 	where := []string{"1=1"}
 	args := []any{}
 
+	if f.Match != "" && !slices.Contains(wordMatches, f.Match) && !slices.Contains(idMatches, f.Match) {
+		return nil, invalid("match", "must be best, context, all, id, linked or mentions")
+	}
+
 	switch {
+	case f.ProjectID == NoProject:
+		where = append(where, "i.project_id IS NULL")
 	case f.ProjectID != "":
 		p, err := projectByID(ctx, r, f.ProjectID)
 		if isNoRows(err) {
@@ -356,11 +370,6 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 			args = append(args, sessionArgs(v)...)
 		}
 	}
-	if q, qargs := matchAll(f.Query); q != "" {
-		where = append(where, "i.id IN (SELECT item_id FROM todo_for_ai.item_search WHERE everything @@ "+q+")")
-		args = append(args, qargs...)
-	}
-
 	limit := f.Limit
 	if limit <= 0 {
 		limit = DefaultListLimit
@@ -376,21 +385,39 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 		}
 		offset = n
 	}
+	order := "ORDER BY i.updated_at DESC, i.id DESC LIMIT ? OFFSET ?"
+	page := []any{limit + 1, offset}
+	var hits []found
+	if len(words(f.Query)) > 0 {
+		all, info, err := search(ctx, r, f, where, args)
+		if err != nil {
+			return nil, err
+		}
+		res.Search = info
+		hits = all[min(offset, len(all)):min(offset+limit+1, len(all))]
+		if len(hits) == 0 {
+			return res, nil
+		}
+		ids := make([]string, len(hits))
+		for i, h := range hits {
+			ids[i] = h.id
+		}
+		where, args = []string{"i.id = ANY(?::text[])"}, []any{ids}
+		order, page = "ORDER BY array_position(?::text[], i.id)", []any{ids}
+	}
 	auto := strings.TrimSuffix(strings.Repeat("?,", len(AutomaticSteps)), ",")
 	stepArgs := make([]any, 0, len(AutomaticSteps))
 	for _, st := range AutomaticSteps {
 		stepArgs = append(stepArgs, st)
 	}
-	args = append(append(stepArgs, args...), limit+1, offset)
+	args = append(append(stepArgs, args...), page...)
 
 	rows, err := r.QueryContext(ctx, `
 		SELECT i.id, i.kind, i.title, i.summary, COALESCE(p.name, ''), i.status, i.priority, i.updated_at,
 			(SELECT count(*) FROM todo_for_ai.progress pr WHERE pr.item_id = i.id AND pr.step NOT IN (`+auto+`)),
 			(SELECT count(*) FROM todo_for_ai.questions qu WHERE qu.item_id = i.id AND qu.status = 'open')
 		FROM todo_for_ai.items i LEFT JOIN todo_for_ai.projects p ON p.id = i.project_id
-		WHERE `+strings.Join(where, " AND ")+`
-		ORDER BY i.updated_at DESC, i.id DESC
-		LIMIT ? OFFSET ?`, args...)
+		WHERE `+strings.Join(where, " AND ")+` `+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -401,13 +428,17 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListResult, error) {
 			return nil, err
 		}
 		it.UpdatedAt = it.UpdatedAt.UTC()
+		if i := slices.IndexFunc(hits, func(h found) bool { return h.id == it.ID }); i >= 0 {
+			it.Match = hits[i].match
+		}
 		res.Items = append(res.Items, it)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(res.Items) > limit {
-		res.Items = res.Items[:limit]
+	// An item that a search found may be deleted since.
+	if max(len(res.Items), len(hits)) > limit {
+		res.Items = res.Items[:min(limit, len(res.Items))]
 		res.NextCursor = strconv.Itoa(offset + limit)
 	}
 	return res, nil

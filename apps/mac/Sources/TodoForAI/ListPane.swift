@@ -6,17 +6,18 @@ struct ListPane: View {
     @Bindable private var store = ListStore.shared
 
     var body: some View {
-        let groups = store.visible
-        let count = groups.reduce(0) { $0 + $1.items.count }
+        let searching = store.isSearching
+        let results = searching ? store.results : []
+        let groups = searching ? [] : store.visible
+        let count = searching ? results.count : groups.reduce(0) { $0 + $1.items.count }
         ZStack {
             List(selection: $store.selection) {
+                // Best match first, whatever its status.
+                ForEach(results) { row($0) }
+                if !results.isEmpty { MoreFound() }
                 ForEach(groups) { g in
                     Section {
-                        ForEach(g.items) { item in
-                            Row(item: item, isSelected: store.selection == item.id)
-                                .tag(item.id)
-                                .listRowBackground(SelectionBackground(isSelected: store.selection == item.id))
-                        }
+                        ForEach(g.items) { row($0) }
                     } header: {
                         Text(g.group.title)
                             .font(.callout.weight(.semibold))
@@ -32,34 +33,215 @@ struct ListPane: View {
             } primaryAction: { ids in
                 if let id = ids.first, store.row(id) != nil { Windows.shared.showItem(id) }
             }
-            if groups.isEmpty {
+            if count == 0 {
                 if store.searching || !store.isLoaded {
                     ProgressView().controlSize(.small)
                 } else {
                     VStack(spacing: 10) {
-                        Text(store.isSearching ? "Nothing found for “\(store.query)”."
+                        Text(searching ? nothingFound
                              : store.isFiltered ? "Nothing here matches the filter." : "Nothing here right now.")
                             .foregroundStyle(Theme.secondary)
                             .multilineTextAlignment(.center)
-                        if store.isFiltered, !store.isSearching {
-                            Button("Clear Filter") { store.filter = ListFilter() }
-                                .buttonStyle(.plain)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Theme.link)
+                        if searching, isNarrowed {
+                            Button("Clear Filters") { store.choose(store.searchChoices.widened) }.linkStyle()
+                        } else if store.isFiltered, !searching {
+                            Button("Clear Filter") { store.filter = ListFilter() }.linkStyle()
                         }
+                        if searching { MoreFound() }
                     }
                     .padding(30)
                 }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // A search looks through everything.
-            if !store.isSearching, store.scope.isProject || !store.projects.isEmpty { FilterBar() }
+            // A search looks through everything, and has badges of its own.
+            if searching { SearchBadges() } else if store.scope.isProject || !store.projects.isEmpty { FilterBar() }
         }
         .background(Theme.listBackground)
         .navigationTitle(store.isSearching ? "Search" : store.scope.title)
         .navigationSubtitle(Wording.count(count))
         .toolbar { NewItemButton() }
+    }
+
+    private func row(_ item: ItemSummary) -> some View {
+        Row(item: item, isSelected: store.selection == item.id)
+            .tag(item.id)
+            .listRowBackground(SelectionBackground(isSelected: store.selection == item.id))
+    }
+
+    /// The badges that leave something out don't count for an ID.
+    private var isNarrowed: Bool { store.searchChoices.isNarrowed && store.searchInfo?.id == nil }
+
+    private var nothingFound: String {
+        if store.searchInfo?.id != nil {
+            return switch store.searchInfo?.match {
+            case .linked: "No to-do is linked to it."
+            case .mentions: "No to-do mentions this ID."
+            default: "No to-do has this ID."
+            }
+        }
+        return "Nothing found for “\(store.query)”" + (isNarrowed ? " with these filters." : ".")
+    }
+}
+
+private extension Button {
+    /// A command in the list, in words.
+    @MainActor func linkStyle() -> some View {
+        buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.link)
+    }
+}
+
+/// After the results: what else the search found.
+private struct MoreFound: View {
+    private var store: ListStore { .shared }
+
+    var body: some View {
+        if let more = store.searchInfo?.more {
+            HStack(spacing: 8) {
+                Text(more.text).foregroundStyle(Theme.secondary)
+                Button("Show") {
+                    var c = store.searchChoices
+                    c.match = more.match
+                    store.choose(c)
+                }
+                .linkStyle()
+                .accessibilityLabel("Show: \(more.text)")
+            }
+            .font(.callout)
+            .padding(.vertical, 8)
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+        }
+    }
+}
+
+/// Under the search field while something is typed: which of the to-dos it
+/// found are listed.
+private struct SearchBadges: View {
+    private var store: ListStore { .shared }
+
+    var body: some View {
+        if let info = store.searchInfo {
+            Flow(spacing: 6) {
+                ForEach(info.offered, id: \.self) { m in
+                    let n = info.count(m)
+                    badge("\(m.title) \(n)", isOn: m == info.match, reads: "\(m.title), \(Wording.count(n))", help: m.help) { $0.match = m }
+                }
+                // An ID is one to-do: nothing to leave out.
+                if info.id == nil {
+                    badge("Exact phrase", isOn: store.searchChoices.phrase, help: "Only the words next to each other, in this order") { $0.phrase.toggle() }
+                    badge("Not done", isOn: store.searchChoices.notDone, help: "Leave out done and cancelled to-dos") { $0.notDone.toggle() }
+                    if !store.projects.isEmpty { projects }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.listBackground)
+        }
+    }
+
+    private func badge(_ title: String, isOn: Bool, reads: String? = nil, help: String,
+                       change: @escaping (inout SearchChoices) -> Void) -> some View {
+        Button {
+            var c = store.searchChoices
+            change(&c)
+            store.choose(c)
+        } label: {
+            Text(title).modifier(BadgeLook(isOn: isOn))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(reads ?? title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(help)
+    }
+
+    private var projects: some View {
+        let chosen = store.searchChoices.project
+        let name = switch chosen {
+        case .all: "All"
+        case .noProject: "No project"
+        case .project(let id): store.projects.first { $0.id == id }?.name ?? ""
+        }
+        return Menu {
+            Picker("Project", selection: Binding(get: { chosen }, set: { p in
+                var c = store.searchChoices
+                c.project = p
+                store.choose(c)
+            })) {
+                Text("All projects").tag(ProjectFilter.all)
+                ForEach(store.projects) { Text($0.name).tag(ProjectFilter.project(id: $0.id)) }
+                Text("No project").tag(ProjectFilter.noProject)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 5) {
+                Text("Project: \(name)").lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+            }
+            .modifier(BadgeLook(isOn: chosen != .all))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Project")
+        .accessibilityValue(name)
+        .help("Only one project")
+    }
+}
+
+/// The shape of the filter and the search's badges.
+private struct BadgeLook: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.callout.weight(.medium))
+            .foregroundStyle(isOn ? Theme.link : Theme.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(isOn ? Theme.accent.opacity(0.14) : Theme.hairline, in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+/// One after the other, on as many lines as it takes.
+private struct Flow: Layout {
+    let spacing: CGFloat
+
+    /// The split view also asks for the size at no width at all, and moves its
+    /// columns out of the window to make room for that many lines.
+    private let narrowest: CGFloat = 240
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        place(subviews, width: max(proposal.width ?? narrowest, narrowest)).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, place(subviews, width: bounds.width).frames) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func place(_ views: Subviews, width: CGFloat) -> (frames: [CGRect], size: CGSize) {
+        var frames: [CGRect] = []
+        var at = CGPoint.zero
+        var line: CGFloat = 0, widest: CGFloat = 0
+        for v in views {
+            var size = v.sizeThatFits(.unspecified)
+            // A long project name is cut, not the badge.
+            if size.width > width { size = v.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if at.x > 0, at.x + size.width > width {
+                at = CGPoint(x: 0, y: at.y + line + spacing)
+                line = 0
+            }
+            frames.append(CGRect(origin: at, size: size))
+            at.x += size.width + spacing
+            line = max(line, size.height)
+            widest = max(widest, at.x - spacing)
+        }
+        return (frames, CGSize(width: widest, height: at.y + line))
     }
 }
 
@@ -86,12 +268,7 @@ private struct FilterBar: View {
                     Text("\(kind): \(chosen)").lineLimit(1).truncationMode(.middle)
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
                 }
-                .font(.callout.weight(.medium))
-                .foregroundStyle(store.isFiltered ? Theme.link : Theme.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(store.isFiltered ? Theme.accent.opacity(0.14) : Theme.hairline, in: Capsule())
-                .contentShape(Capsule())
+                .modifier(BadgeLook(isOn: store.isFiltered))
             }
             .menuStyle(.button)
             .buttonStyle(.plain)

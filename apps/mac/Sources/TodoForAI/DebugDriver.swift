@@ -211,6 +211,11 @@ final class DebugDriver {
             }
             walk(w, 0)
             return "\n  " + found.joined(separator: "\n  ")
+        case "focus":  // where the keyboard is
+            guard let w = NSApp.keyWindow else { return "no key window" }
+            guard let v = w.firstResponder as? NSView else { return "\(type(of: w.firstResponder as Any)) (window)" }
+            let f = v.convert(v.bounds, to: nil)
+            return "\(type(of: v)) x=\(Int(f.minX)) y=\(Int(w.frame.height - f.maxY)) \(Int(f.width))x\(Int(f.height)) \((v as? NSControl)?.accessibilityLabel() ?? "")"
         case "panel": StatusItem.shared.show(); return "ok"
         case "reopen": return "\(NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: true) ?? true)"
         case "quickadd": QuickAdd.shared.show(); return "ok"
@@ -218,7 +223,7 @@ final class DebugDriver {
             return "\(await ListStore.shared.answer(a[1], question: a[2] == "-" ? nil : a[2], a[3...].joined(separator: " ")))"
         case "state":
             let s = ListStore.shared
-            return "sync=\(s.sync.map { "\($0.state) \($0.shortLine ?? "-")" } ?? "nil") keyboardNavigation=\(NSApp.isFullKeyboardAccessEnabled) page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })"
+            return "sync=\(s.sync.map { "\($0.state) \($0.shortLine ?? "-")" } ?? "nil") keyboardNavigation=\(NSApp.isFullKeyboardAccessEnabled) page=\(Pages.shared.page) phase=\(s.phase) scope=\(s.scope) filter=\(s.filter) sel=\(s.selection ?? "-") toast=\(s.toast?.text ?? "-") permission=\(Notifier.shared.permission) hotkey=\(HotKey.shared.active?.label ?? "-") \(HotKey.shared.problem ?? "") first=\(NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") clipboard=\(ListStore.pasteboard.string(forType: .string) ?? "-") undo=\(s.undoManager.undoActionName) rows=\(s.isSearching ? "\(s.results.map(\.title))" : "\(s.visible.map { "\($0.group.rawValue):\($0.items.map(\.title))" })") search=\(s.searchInfo.map { i in "\(i.match) \(i.offered.map { "\($0.title) \(i.count($0))" }) more=\(i.more?.text ?? "-") \(s.searchChoices)" } ?? "-")"
         default: return "unknown command"
         }
     }

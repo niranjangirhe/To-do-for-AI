@@ -64,7 +64,8 @@ func clipWord(w string) string {
 const vectorSQL = `(to_tsvector('pg_catalog.simple', ?) || to_tsvector('pg_catalog.english', ?))`
 
 // matchAll is a tsquery expression, with its arguments, that needs every
-// word of text to match, each as a prefix. Words hold only letters and
+// word of text to match: the last one as a prefix, as it may still be being
+// typed, the others whole ("it" doesn't match "item"). Words hold only letters and
 // digits, so typed text can never be a query syntax error. Empty if text
 // has no words.
 func matchAll(text string) (string, []any) {
@@ -74,8 +75,11 @@ func matchAll(text string) (string, []any) {
 	}
 	terms := make([]string, 0, len(ws))
 	args := make([]any, 0, 2*len(ws))
-	for _, w := range ws {
-		w = clipWord(w) + ":*"
+	for i, w := range ws {
+		w = clipWord(w)
+		if i == len(ws)-1 {
+			w += ":*"
+		}
 		terms = append(terms, `(to_tsquery('pg_catalog.simple', ?) || to_tsquery('pg_catalog.english', ?))`)
 		args = append(args, w, w)
 	}

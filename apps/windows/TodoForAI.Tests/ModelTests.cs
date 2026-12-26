@@ -11,11 +11,12 @@ sealed class FakeShell : IShell
 {
     public string? Clipboard;
     public bool ClipboardWorks = true;
-    public int Starts, Connections, Onlines;
+    public int Starts, Connections, Onlines, Agents;
     public bool Copy(string text) { if (ClipboardWorks) Clipboard = text; return ClipboardWorks; }
     public void StartServer() => Starts++;
     public void ShowListSettings() => Connections++;
     public void UseOnlineList() => Onlines++;
+    public void ShowAgentSettings() => Agents++;
 }
 
 static class ModelTests
@@ -82,6 +83,7 @@ static class ModelTests
         using var server = new System.Net.HttpListener();
         server.Prefixes.Add(address + "/");
         server.Start();
+        var finished = false;
         _ = Task.Run(async () =>
         {
             try
@@ -95,6 +97,11 @@ static class ModelTests
                         c.Response.SendChunked = true;
                         await c.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(":\n\n"));
                         await c.Response.OutputStream.FlushAsync();
+                        continue;
+                    }
+                    if (finished && c.Request.Url.Query.Contains("status=done"))
+                    {
+                        c.Response.Close(System.Text.Encoding.UTF8.GetBytes("""{"items":[{"id":"td_1","kind":"todo","title":"Old","status":"done","priority":"normal","updated_at":"2026-12-26T10:00:00Z"}]}"""), false);
                         continue;
                     }
                     c.Response.Close(System.Text.Encoding.UTF8.GetBytes("""{"items":[],"projects":[],"author":{"type":"human","name":"Test"}}"""), false);
@@ -114,6 +121,27 @@ static class ModelTests
         Check(shell.Onlines == 1 && shell.Connections == 0);
         m.SetServer(new ServerInfo(true, true, false, false, null, IsOnline: true));
         Check(m.Screen == Screen.Empty && !m.HasStateLink);
+
+        // Which agents are connected isn't known: only what the user can do.
+        Same((m.StateTitle, m.StateText, m.StateButton, m.HasStatePrompt, m.OffersNew), ("Try it out", "", "New to-do", false, false));
+        // None: the prompt couldn't work yet.
+        var info = new ServerInfo(true, true, false, false, null);
+        m.SetServer(info with { Agents = "" });
+        Same((m.StateButton, m.HasStatePrompt, m.OffersNew), ("Connect an agent", false, true));
+        Check(m.StateText.StartsWith("Connect an agent such as"), m.StateText);
+        m.StateAction();
+        Same(shell.Agents, 1);
+        m.SetServer(info with { Agents = "Claude Code or Codex" });
+        Same(m.StateText, "Paste this prompt into a new chat in Claude Code or Codex. Your first to-do then appears here by itself.");
+        Same((m.StateButton, m.StatePrompt, m.OffersNew), ("Copy prompt", Wording.FirstPrompt, true));
+        m.StateAction();
+        Same((shell.Clipboard, m.Toast?.Text, m.HasDialog), (Wording.FirstPrompt, "Copied", false));
+        Check(m.Nav.All(n => n.Count == ""));
+
+        // Everything is finished: an empty view, not a first start.
+        finished = true;
+        await store.Refresh();
+        Same((m.Screen, m.EmptyText), (Screen.List, "Nothing here right now."));
         store.Close();
     }
 }

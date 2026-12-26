@@ -31,17 +31,7 @@ struct MainView: View {
                     .background(Theme.detailBackground)
                     .overlay(alignment: .bottomLeading) { settings }
             case .ready where store.isEmpty:
-                StateScreen(symbol: "checklist", title: "No to-dos yet",
-                            text: "Add one yourself, or tell an agent:\n“save this as a to-do for later.”") {
-                    Button("New To-do") { Actions.newItem() }.prominentButton()
-                    if state.status != nil, state.place == .thisMac {
-                        Button("Use an Online List…") { Windows.shared.showSettings(tab: .list, choosing: .online) }
-                            .buttonStyle(.plain)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Theme.link)
-                    }
-                }
-                .overlay(alignment: .bottomLeading) { settings }
+                TryItOut().overlay(alignment: .bottomLeading) { settings }
             case .ready:
                 split
             case .stopped:
@@ -125,6 +115,48 @@ struct MainView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .searchable(text: $store.query, placement: .toolbar, prompt: "Search")
+    }
+}
+
+/// A list without a single to-do: a prompt to give an agent, so that the
+/// first one appears here by itself.
+private struct TryItOut: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let agents = (state.status?.agents ?? []).filter(\.configured).map(\.name)
+        StateScreen(symbol: "checklist", title: "Try it out",
+                    text: state.status == nil ? "" : Wording.tryItOut(agents: agents)) {
+            if !agents.isEmpty {
+                Text(Wording.firstPrompt)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(Theme.listBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline))
+                    .frame(maxWidth: 400)
+                Button("Copy Prompt") { ListStore.shared.copyFirstPrompt() }.prominentButton()
+                Text(Wording.tryItOutHint).font(.callout).foregroundStyle(Theme.secondary)
+            } else if state.status != nil {
+                Button("Connect an Agent") { Windows.shared.showSettings(tab: .agents) }.prominentButton()
+            }
+            HStack(spacing: 20) {
+                link("New To-do") { Actions.newItem() }
+                if state.status != nil, state.place == .thisMac {
+                    link("Use an Online List…") { Windows.shared.showSettings(tab: .list, choosing: .online) }
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .fontWeight(.semibold)
+            .foregroundStyle(Theme.link)
     }
 }
 

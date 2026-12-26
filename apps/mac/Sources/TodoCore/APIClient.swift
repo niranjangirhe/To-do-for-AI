@@ -54,16 +54,23 @@ public struct APIClient: Sendable {
 
     // MARK: Items
 
-    private struct Page: Decodable { var items: [ItemSummary]; var nextCursor: String? }
+    private struct Page: Decodable { var items: [ItemSummary]; var nextCursor: String?; var search: SearchInfo? }
 
     /// Every matching item, page by page. Without a filter: the open ones.
-    public func list(statuses: [String] = [], projectID: String? = nil, query: String? = nil,
-                     includeDone: Bool = false) async throws -> [ItemSummary] {
+    public func list(statuses: [String] = [], projectID: String? = nil) async throws -> [ItemSummary] {
         var q = [URLQueryItem(name: "limit", value: "100")]
         if !statuses.isEmpty { q.append(.init(name: "status", value: statuses.joined(separator: ","))) }
         if let projectID { q.append(.init(name: "project_id", value: projectID)) }
-        if let query { q.append(.init(name: "q", value: query)) }
-        if includeDone { q.append(.init(name: "include_done", value: "true")) }
+        return try await pages(q).items
+    }
+
+    /// What a search finds, best first, and how many there are of each kind.
+    public func search(_ text: String, _ choices: SearchChoices) async throws -> (items: [ItemSummary], info: SearchInfo?) {
+        try await pages([URLQueryItem(name: "limit", value: "100"), .init(name: "q", value: text)] + choices.query)
+    }
+
+    private func pages(_ q: [URLQueryItem]) async throws -> (items: [ItemSummary], info: SearchInfo?) {
+        var info: SearchInfo?
         var all: [ItemSummary] = []
         var seen: Set<String> = []
         var cursor: String?
@@ -71,11 +78,12 @@ public struct APIClient: Sendable {
             let page: Page = try await get("items", q + (cursor.map { [.init(name: "cursor", value: $0)] } ?? []))
             // Pages are offsets, so an item that moved between two requests
             // can come twice.
+            if cursor == nil { info = page.search }
             all += page.items.filter { seen.insert($0.id).inserted }
             guard page.nextCursor != cursor else { break }
             cursor = page.nextCursor
         } while !(cursor ?? "").isEmpty
-        return all
+        return (all, info)
     }
 
     public func item(_ id: String, progressOnly: Bool = false) async throws -> Item {

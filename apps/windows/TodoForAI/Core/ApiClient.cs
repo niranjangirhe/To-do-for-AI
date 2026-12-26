@@ -84,8 +84,16 @@ public sealed class ApiClient : IDisposable
 
     /// <summary>Every page of a list. The cursor is an offset, so a change
     /// between pages can repeat a row; the first one wins.</summary>
-    public async Task<List<ItemSummary>> ListAll(string query, CancellationToken stop = default)
+    public async Task<List<ItemSummary>> ListAll(string query, CancellationToken stop = default) => (await Pages(query, stop)).Items;
+
+    /// <summary>What a search found, best match first, and how much there is
+    /// of each kind.</summary>
+    public Task<(List<ItemSummary> Items, SearchInfo? Info)> Search(string text, SearchChoices choices, CancellationToken stop = default) =>
+        Pages("q=" + Uri.EscapeDataString(text) + "&" + choices.Query, stop);
+
+    async Task<(List<ItemSummary> Items, SearchInfo? Info)> Pages(string query, CancellationToken stop)
     {
+        SearchInfo? info = null;
         var all = new List<ItemSummary>();
         var seen = new HashSet<string>();
         string? cursor = null;
@@ -94,10 +102,11 @@ public sealed class ApiClient : IDisposable
             var page = await List(query + "&limit=100" + (cursor == null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)), stop);
             foreach (var i in page.Items ?? [])
                 if (seen.Add(i.Id)) all.Add(i);
+            info ??= page.Search;
             if (page.NextCursor == cursor) break;
             cursor = page.NextCursor;
         } while (!string.IsNullOrEmpty(cursor));
-        return all;
+        return (all, info);
     }
 
     public Task<Item> GetItem(string id, CancellationToken stop = default) => Get<Item>(Path(id), stop);

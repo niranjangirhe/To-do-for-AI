@@ -135,7 +135,7 @@ public sealed record SyncChange(string Id, string Reason, string? ItemId, string
 
 public sealed record MadeChange(string What, string? Text, Author Author, DateTimeOffset At);
 
-public sealed record ItemPage(List<ItemSummary>? Items, string? NextCursor);
+public sealed record ItemPage(List<ItemSummary>? Items, string? NextCursor, SearchInfo? Search = null);
 public sealed record CreateResult(Item Item, List<ItemSummary>? Similar);
 public sealed record VersionList(List<ContextVersion>? Versions);
 public sealed record VersionText(string Context);

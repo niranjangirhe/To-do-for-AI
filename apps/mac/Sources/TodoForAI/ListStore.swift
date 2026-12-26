@@ -34,6 +34,10 @@ final class ListStore {
     private var projectIDs: [String: [String]] = [:]
     private var projectDoneIDs: [String: [String]] = [:]
     private var resultIDs: [String]?
+    /// How many of each kind the search on screen found.
+    private(set) var searchInfo: SearchInfo?
+    /// The badges under the search field.
+    private(set) var searchChoices = SearchChoices()
     private var details: [String: Item] = [:]
     /// Items that need the person or are running, with their progress.
     private var live: [String: Item] = [:]
@@ -184,9 +188,11 @@ final class ListStore {
     var isSearching: Bool { !trimmedQuery.isEmpty }
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// The groups on screen for the chosen view, or for the search.
+    /// What the search found, in the server's order: best first.
+    var results: [ItemSummary] { (resultIDs ?? []).compactMap(row) }
+
+    /// The groups on screen for the chosen view.
     var visible: [GroupedItems] {
-        if isSearching { return GroupedItems.split((resultIDs ?? []).compactMap(row)) }
         if scope == .activity { return [] }  // ActivityView has its own rows
         let group = shownGroup
         return GroupedItems.split(rows(in: shownProject, done: group == .done)
@@ -251,10 +257,11 @@ final class ListStore {
         disconnect()
         if !sameList {
             // Another list: nothing here belongs to it.
-            rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; projectDoneIDs = [:]; resultIDs = nil
+            rows = [:]; openIDs = []; doneIDs = nil; projectIDs = [:]; projectDoneIDs = [:]; resultIDs = nil; searchInfo = nil
             details = [:]; live = [:]; projects = []; me = ""
             sync = nil
             selection = nil
+            searchChoices = SearchChoices()
             scope = .overview
             filter = ListFilter()
             undoManager.removeAllActions()
@@ -344,7 +351,7 @@ final class ListStore {
     private func fetch() async {
         guard let api else { return }
         let atSaves = saves
-        let project = shownProject, wantsDone = shownGroup == .done, search = isSearching ? trimmedQuery : nil
+        let project = shownProject, wantsDone = shownGroup == .done, search = isSearching ? trimmedQuery : nil, choices = searchChoices
         do {
             async let open = api.list()
             async let projects = api.projects()
@@ -355,7 +362,8 @@ final class ListStore {
                 inProject = (id, try await api.list(projectID: id))
                 if wantsDone { doneInProject = try await api.list(statuses: ItemGroup.done.statuses, projectID: id) }
             }
-            let results: [ItemSummary]? = if let search { try await self.search(search, api) } else { nil }
+            let found = if let search { try await self.search(search, choices, api) } else { nil as Found? }
+            let results = found?.items
             let (o, p, m) = try await (open, projects, me)
             // Finished items pile up, so they are fetched only for their own
             // view, or to tell an empty list from a finished one.
@@ -389,7 +397,7 @@ final class ListStore {
             self.me = m.name
             if let inProject { projectIDs = [inProject.0: inProject.1.map(\.id)] }
             projectDoneIDs = if let inProject, let doneInProject { [inProject.0: doneInProject.map(\.id)] } else { [:] }
-            if let results, search == trimmedQuery { resultIDs = results.map(\.id); searching = false }
+            if let found, search == trimmedQuery, choices == searchChoices { show(found) }
             live = progress
             changeCount += 1
             failures = 0
@@ -491,35 +499,60 @@ final class ListStore {
         searchTask?.cancel()
         guard isSearching else {
             resultIDs = nil
+            searchInfo = nil
+            searchChoices = SearchChoices()
             searching = false
             fixSelection()
             return
         }
+        searchSoon(after: .milliseconds(200))  // while typing
+    }
+
+    /// A badge was clicked.
+    func choose(_ choices: SearchChoices) {
+        guard choices != searchChoices, isSearching else { return }
+        searchChoices = choices
+        searchTask?.cancel()
+        searchSoon(after: .zero)
+    }
+
+    private func searchSoon(after pause: Duration) {
         searching = true
-        let text = trimmedQuery
+        let text = trimmedQuery, choices = searchChoices
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: pause)
             guard !Task.isCancelled, let api else { return }
-            guard let found = try? await search(text, api), !Task.isCancelled, text == trimmedQuery else {
+            guard let found = try? await search(text, choices, api), !Task.isCancelled,
+                  text == trimmedQuery, choices == searchChoices else {
                 if !Task.isCancelled { searching = false; refresh() }
                 return
             }
-            for r in found { rows[r.id] = r }
-            resultIDs = found.map(\.id)
-            searching = false
+            for r in found.items { rows[r.id] = r }
+            let best = resultIDs?.first
+            show(found)
+            // The best match is the one to read, not what an earlier letter found.
+            if let first = resultIDs?.first, first != best { selection = first }
             fixSelection()
             refresh()  // for the last steps of rows seen here first
         }
     }
 
-    /// The server's word search, plus the to-do whose ID was typed.
-    private func search(_ text: String, _ api: APIClient) async throws -> [ItemSummary] {
-        var found = try await api.list(query: text, includeDone: true)
-        if text.range(of: "^td_[a-z0-9]+$", options: [.regularExpression, .caseInsensitive]) != nil,
-           let item = try await loadDetail(text.lowercased(), api), !found.contains(where: { $0.id == item.id }) {
-            found.insert(item.asSummary, at: 0)
+    private typealias Found = (items: [ItemSummary], info: SearchInfo?)
+
+    private func show(_ found: Found) {
+        // From words to an ID, or back, the badges start over.
+        if let was = searchInfo, let now = found.info, (was.id == nil) != (now.id == nil) { searchChoices = SearchChoices() }
+        searchInfo = found.info
+        resultIDs = found.items.map(\.id)
+        searching = false
+    }
+
+    private func search(_ text: String, _ choices: SearchChoices, _ api: APIClient) async throws -> Found {
+        do { return try await api.search(text, choices) } catch APIError.refused(_, "project_id") {
+            // The chosen project was deleted.
+            searchChoices.project = .all
+            return try await api.search(text, searchChoices)
         }
-        return found
     }
 
     /// Something is always selected when the list has rows.
@@ -530,7 +563,7 @@ final class ListStore {
             if let selection, row(selection) == nil { self.selection = nil }
             return
         }
-        let ids = visible.flatMap(\.items).map(\.id)
+        let ids = (isSearching ? results : visible.flatMap(\.items)).map(\.id)
         if let selection, row(selection) != nil {
             // A finished item stays on screen until another is chosen.
             if ids.contains(selection) || justChanged == selection { return }
@@ -822,6 +855,7 @@ final class ListStore {
     // MARK: Copying
 
     func copyPrompt(_ id: String) { copy(Wording.prompt(for: id)) }
+    func copyFirstPrompt() { copy(Wording.firstPrompt) }
     func copyID(_ id: String) { copy(id) }
     /// All of the context as it was written, in Markdown. It can be too long
     /// to show in a message.

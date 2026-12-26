@@ -279,6 +279,15 @@ In this order: the first ones are the most likely to be wrong. If a window doesn
 11. **Keys:** Ctrl+N, Ctrl+Shift+C, Ctrl+Enter, Ctrl+F, Ctrl+Z (also while typing), F2, F5, Delete, Esc.
 12. **Taskbar.** The number on the button; none at zero. Right click on it: New to-do, with the app running and not running.
 12. **States.** Stop the server (Start brings the list back), a wrong token, an online database that goes away (the last copy stays with a notice, changes are off) and comes back, an empty list.
-13. **Theme changes while running:** light to dark, a high-contrast theme and back.
-14. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.
-15. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the app folder is really gone after Settings → Uninstall too (`Updater.RemoveAppAfterQuit`: its quoting for `cmd.exe` was fixed without a Windows PC to try it on), the `CLSID` and `AppUserModelId` keys and the settings are gone; the to-dos are kept.
+13. **Search and its badges** (written on a Mac, never seen on a real PC).
+    - Ctrl+F, type two words: the badges appear under the heading, the best match is first and open. Click Context, All, Exact phrase, Not done; the one that is on has a green border and text. Clicking the one that is on leaves it on.
+    - `Project: All` opens a menu below it. A long project name is cut, not the badge. Badges wrap onto more lines in a narrow window and at 200% scale.
+    - "… more in the context  Show" after the last result: Show works with the mouse, the line itself can't be chosen, and the arrow keys pass it without getting stuck.
+    - Paste "Start the to-do td_…": only that to-do. `td_nothing`: "No to-do has this ID."
+    - A word that only a finished to-do has, then Not done: "Nothing found … with these filters." and Clear filters.
+    - Tab goes from the search box to every badge and then the list; Space switches a badge and the focus stays on it. Narrator says name, number and whether it is on.
+    - All of it in dark and in a high-contrast theme.
+14. **First start.** With a new, empty list: "Try it out" names the connected agents, Copy prompt copies, and pasting it into a new chat makes the to-do appear by itself. With no agent connected the button is Connect an agent and opens Settings, Agents. Finish the only to-do: "Nothing here right now.", not "Try it out".
+15. **Theme changes while running:** light to dark, a high-contrast theme and back.
+16. **Narrator** reads rows, buttons, messages and errors. 125%, 150% and 200% scale.
+17. **Update** from 0.2: the app comes back, the `WebView2` folder is gone. **Uninstall** (Settings, and Apps & features): the app folder is really gone after Settings → Uninstall too (`Updater.RemoveAppAfterQuit`: its quoting for `cmd.exe` was fixed without a Windows PC to try it on), the `CLSID` and `AppUserModelId` keys and the settings are gone; the to-dos are kept.

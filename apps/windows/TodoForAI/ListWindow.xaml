@@ -56,6 +56,16 @@
                        Foreground="{DynamicResource SecondaryTextBrush}" />
         </DataTemplate>
 
+        <!-- After what a search found -->
+        <DataTemplate DataType="{x:Type core:MoreRow}">
+            <WrapPanel>
+                <TextBlock Text="{Binding Text}" FontSize="13" VerticalAlignment="Center"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                <Button Style="{StaticResource LinkButton}" Content="Show" Height="26" Padding="8,0" FontSize="13" Click="ShowMoreFound_Click"
+                        AutomationProperties.Name="{Binding ButtonLabel}" />
+            </WrapPanel>
+        </DataTemplate>
+
         <DataTemplate DataType="{x:Type core:ItemRow}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -731,6 +741,27 @@
                                         </DockPanel>
                                     </Button>
                                 </DockPanel>
+                                <!-- Which of the to-dos a search found are listed -->
+                                <ItemsControl ItemsSource="{Binding Badges}" Margin="20,10,10,0" Focusable="False"
+                                              Visibility="{Binding ShowsBadges, Converter={StaticResource Show}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type core:SearchBadge}">
+                                            <ToggleButton Style="{StaticResource Badge}" IsChecked="{Binding IsOn, Mode=OneWay}" Click="Badge_Click"
+                                                          AutomationProperties.Name="{Binding ReadAs}" ToolTip="{Binding Help}">
+                                                <DockPanel>
+                                                    <local:Glyph DockPanel.Dock="Right" Kind="Down" IconSize="12" Margin="7,1,0,0"
+                                                                 Visibility="{Binding IsMenu, Converter={StaticResource Show}}" />
+                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </ToggleButton>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <ListBox x:Name="Rows" Grid.Row="1" Style="{StaticResource PlainList}" Padding="8,0,8,12"
                                          ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                                          ItemContainerStyle="{StaticResource EntryRow}" SelectionChanged="Rows_SelectionChanged"
@@ -750,9 +781,12 @@
                                         </ContextMenu>
                                     </ListBox.ContextMenu>
                                 </ListBox>
-                                <TextBlock Grid.Row="1" Text="{Binding EmptyText}" Style="{StaticResource Secondary}" TextAlignment="Center"
-                                           Margin="24,40" VerticalAlignment="Top" IsHitTestVisible="False"
-                                           Visibility="{Binding HasEmptyText, Converter={StaticResource Show}}" />
+                                <StackPanel Grid.Row="1" Margin="24,40" VerticalAlignment="Top"
+                                            Visibility="{Binding HasEmptyText, Converter={StaticResource Show}}">
+                                    <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Secondary}" TextAlignment="Center" IsHitTestVisible="False" />
+                                    <Button Style="{StaticResource LinkButton}" Content="Clear filters" HorizontalAlignment="Center" Click="ClearBadges_Click"
+                                            Visibility="{Binding OffersClear, Converter={StaticResource Show}}" />
+                                </StackPanel>
                             </Grid>
                         </Border>
 
@@ -896,8 +930,16 @@
                                 <TextBlock Text="{Binding StateTitle}" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"
                                            Margin="0,14,0,6" AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock Text="{Binding StateText}" Style="{StaticResource Secondary}" TextAlignment="Center" LineHeight="21" />
+                                <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="14,12"
+                                        Visibility="{Binding HasStatePrompt, Converter={StaticResource Show}}">
+                                    <TextBlock Text="{Binding StatePrompt}" TextWrapping="Wrap" LineHeight="21" />
+                                </Border>
                                 <Button Style="{StaticResource AccentButton}" Content="{Binding StateButton}" HorizontalAlignment="Center"
                                         MinWidth="110" Margin="0,18,0,0" Click="State_Click" />
+                                <TextBlock Text="{Binding StateHint}" Style="{StaticResource Small}" TextAlignment="Center" Margin="0,12,0,0"
+                                           Visibility="{Binding HasStatePrompt, Converter={StaticResource Show}}" />
+                                <Button Style="{StaticResource LinkButton}" Content="New to-do" HorizontalAlignment="Center"
+                                        Margin="0,10,0,0" Visibility="{Binding OffersNew, Converter={StaticResource Show}}" Click="New_Click" />
                                 <Button Style="{StaticResource LinkButton}" Content="{Binding StateLink}" HorizontalAlignment="Center"
                                         Margin="0,4,0,0" Visibility="{Binding HasStateLink, Converter={StaticResource Show}}" Click="StateLink_Click" />
                             </StackPanel>

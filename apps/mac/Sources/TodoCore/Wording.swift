@@ -29,6 +29,22 @@ public enum Names {
 
 public enum Wording {
     public static func prompt(for id: String) -> String { "Start the to-do \(id)" }
+    /// For a first to-do, in any agent and folder: it works in an empty chat.
+    public static let firstPrompt = "Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide."
+
+    /// "Claude Code, Codex or Antigravity"
+    public static func anyOf(_ names: [String]) -> String {
+        names.count < 2 ? names.first ?? "" : names.dropLast().joined(separator: ", ") + " or " + names.last!
+    }
+
+    /// Above firstPrompt; without agents, why it isn't there.
+    public static func tryItOut(agents: [String]) -> String {
+        agents.isEmpty
+            ? "Connect an agent such as Claude Code or Codex. Then it can save to-dos here for you."
+            : "Paste this prompt into a new chat in \(anyOf(agents)). Your first to-do then appears here by itself."
+    }
+    public static let tryItOutHint = "If the agent was open before you connected it, restart it first."
+
     /// The final note the server asks for when the person ticks an item off.
     public static let doneNote = "Marked as done by the user."
 

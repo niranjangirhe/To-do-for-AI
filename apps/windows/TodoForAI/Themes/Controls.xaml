@@ -161,6 +161,39 @@
         <Setter Property="Padding" Value="10,0" />
     </Style>
 
+    <!-- One of the badges under the search field -->
+    <Style x:Key="Badge" TargetType="ToggleButton">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Margin" Value="0,0,6,6" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Back" CornerRadius="14" BorderThickness="1" SnapsToDevicePixels="True"
+                            Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource ControlLineBrush}">
+                        <Border x:Name="Shade" CornerRadius="13" Background="Transparent">
+                            <ContentPresenter Margin="11,0" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shade" Property="Background" Value="{DynamicResource HoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shade" Property="Background" Value="{DynamicResource PressedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource CommandButton}">
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
     </Style>
@@ -520,6 +553,18 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="ListBoxItem">
                             <ContentPresenter Margin="12,14,12,4" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </DataTrigger>
+            <!-- "12 more in the context": its button works, the line can't
+                 be chosen. -->
+            <DataTrigger Binding="{Binding IsMore}" Value="True">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <ContentPresenter Margin="12,6,12,4" />
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>

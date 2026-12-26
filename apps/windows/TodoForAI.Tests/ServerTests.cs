@@ -28,6 +28,7 @@ static class ServerTests
         agentHttp.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer " + endpoint.Token);
         agentHttp.DefaultRequestHeaders.Add("X-Todo-Author", "agent:claude-code");
         await Client();
+        await Search();
         await Activity();
         await Window();
         await Paging();
@@ -83,6 +84,99 @@ static class ServerTests
         catch (ApiException e) { Same(e.Kind, kind); return e; }
         Check(false, "expected " + kind);
         return null;
+    }
+
+    /// <summary>Best match first, the badges, and an ID.</summary>
+    static async Task Search()
+    {
+        var store = new TodoStore { FirstRetry = TimeSpan.FromMilliseconds(50) };
+        var m = new MainModel(store, new FakeShell());
+        var made = new List<string>();
+        string Rows() => string.Join("|", m.Entries.OfType<ItemRow>().Select(r => r.Title));
+        string Badges() => string.Join(",", m.Badges.Select(b => b.Label + (b.IsOn ? "*" : "")));
+        SearchBadge Badge(string key) => m.Badges.Single(b => b.Key == key);
+        async Task<string> Make(string title, string summary, string context, string? repo = null)
+        {
+            var id = (await Agent("POST", "/items", new { title, summary, context, repo })).GetProperty("item").GetProperty("id").GetString()!;
+            made.Add(id);
+            return id;
+        }
+        try
+        {
+            m.SetServer(new ServerInfo(true, true, false, false, null));
+            var exact = await Make("Quagga herd counter", "Counts them.", "", "https://github.com/example/To-do-for-AI");
+            await Agent("PATCH", $"/items/{exact}", new { status = "in_progress" });
+            var done = await Make("Feed the quagga", "The herd is hungry.", "See " + exact);
+            await Agent("POST", $"/items/{done}/complete", new { note = "Done in a test." });
+            var inside = await Make("Something else", "No animals here.", "It mentions a quagga herd deep inside, and " + exact);
+            store.ConnectTo(endpoint);
+            await Until(() => m.Screen == Screen.List);
+            Check(!m.ShowsBadges);
+
+            m.SearchText = "quagga herd";
+            await Until(() => m.ShowsBadges);
+            Same(Rows(), "Quagga herd counter|Feed the quagga");
+            Same(Badges(), "Best matches 2*,Context 1,All 3,Exact phrase,Not done,Project: All");
+            Same(Badge("best").ReadAs, "Best matches, 2 to-dos");
+            Check(!m.Entries.OfType<HeaderRow>().Any() && m.ShowsFilter == false);
+            Same(m.Detail?.Id, exact);
+            Same((m.Entries[^1] as MoreRow)?.Text, "1 more in the context");
+            m.Selected = m.Entries[^1];
+            Same(m.Detail?.Id, exact);
+            await m.ShowMore();
+            Same((Rows(), Badge("context").IsOn, m.Entries.Count), ("Something else", true, 1));
+            await m.Choose(Badge("all"));
+            Same(Rows(), "Quagga herd counter|Feed the quagga|Something else");
+            await m.Choose(Badge("all"));
+            Check(Badge("all").IsOn, "one is always on");
+            await m.Choose(Badge("notdone"));
+            Same(Rows(), "Quagga herd counter|Something else");
+            await m.Choose(Badge("phrase"));
+            Check(Badge("phrase").IsOn && Badge("notdone").IsOn);
+            m.ProjectChoices().Single(c => c.Label == "No project").Choose();
+            await Until(() => Rows() == "Something else");
+            Same((Badge("project").Label, m.ProjectChoices().Single(c => c.Chosen).Label), ("Project: No project", "No project"));
+            // Typing on keeps them; then they leave nothing.
+            m.SearchText = "herd counter";
+            await Until(() => m.OffersClear);
+            Same(m.EmptyText, "Nothing found for “herd counter” with these filters.");
+            await m.ClearSearchFilters();
+            Same((Rows(), m.EmptyText, m.OffersClear, store.Choices), ("Quagga herd counter", "", false, new SearchChoices("all")));
+
+            // An ID is only that to-do, whatever was chosen for words.
+            m.SearchText = "Start the to-do " + exact;
+            await Until(() => store.SearchInfo is { IsId: true });
+            await Until(() => Rows() == "Quagga herd counter");
+            Same((Badges(), m.Detail?.Id), ("This to-do 1*,Mentions 2", exact));
+            Same((m.Entries[^1] as MoreRow)?.Text, "Mentioned in 2 other to-dos");
+            await m.ShowMore();
+            Check(m.Entries.OfType<ItemRow>().Count() == 2 && Badge("mentions").IsOn);
+            // Back to words: they start over.
+            m.SearchText = "quagga";
+            await Until(() => store.SearchInfo is { IsId: false });
+            Same((Rows(), store.Choices), ("Quagga herd counter|Feed the quagga", new SearchChoices()));
+            m.SearchText = "td_nothing";
+            await Until(() => m.EmptyText == "No to-do has this ID.");
+            Check(!m.OffersClear);
+            m.SearchText = "deep inside";
+            await Until(() => Rows() == "Something else");
+            Check(Badge("context").IsOn && !m.Badges.Any(b => b.Key == "best"), "nothing better: the context by itself");
+
+            // A deleted project doesn't stay chosen.
+            m.SearchText = "quagga";
+            await Until(() => m.HasDetail && Rows().StartsWith("Quagga"));
+            await store.Choose(new SearchChoices(Project: "pr_nothing"));
+            Same((Rows(), store.Choices.Project), ("Quagga herd counter|Feed the quagga", null));
+            await m.Choose(Badge("notdone"));
+            m.SearchText = "";
+            Check(!m.ShowsBadges && m.Badges.Count == 0 && store.Choices == new SearchChoices());
+            Check(m.Entries.OfType<HeaderRow>().Any() && !m.Entries.OfType<MoreRow>().Any());
+        }
+        finally
+        {
+            foreach (var id in made) await Agent("DELETE", "/items/" + id);
+            store.Close();
+        }
     }
 
     /// <summary>What happened to all to-dos, in the list's place.</summary>
@@ -443,7 +537,7 @@ static class ServerTests
             Same(m.ViewTitle, "Search results");
             await Until(() => Row(editId) != null);
             m.SearchText = "zzqqxx";
-            await Until(() => m.EmptyText == "Nothing matches your search.");
+            await Until(() => m.EmptyText == "Nothing found for “zzqqxx”.");
             Check(m.Escape() && !m.IsSearching);
             await Until(() => m.Entries.Count > 0);
             shell.ClipboardWorks = false;

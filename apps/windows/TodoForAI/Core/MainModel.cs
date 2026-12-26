@@ -8,7 +8,12 @@ using System.Threading.Tasks;
 namespace TodoForAI.Core;
 
 /// <summary>What the app knows about the server from `todo status`.</summary>
-public sealed record ServerInfo(bool Known, bool Running, bool Busy, bool StoppedByUser, string? Problem, bool IsOnline = false);
+public sealed record ServerInfo(bool Known, bool Running, bool Busy, bool StoppedByUser, string? Problem, bool IsOnline = false)
+{
+    /// <summary>The agents that are connected, as in Wording.AnyOf: "" for
+    /// none, null while that isn't known.</summary>
+    public string? Agents { get; init; }
+}
 
 /// <summary>What only Windows can do, so the models stay testable.</summary>
 public interface IShell
@@ -19,6 +24,8 @@ public interface IShell
     void ShowListSettings();
     /// <summary>The same settings, with the online list chosen.</summary>
     void UseOnlineList();
+    /// <summary>Settings, where agents are connected.</summary>
+    void ShowAgentSettings();
 }
 
 /// <summary>What fills the window when there is no list to show.</summary>
@@ -241,6 +248,7 @@ public sealed class MainModel : Observable
             Raise(nameof(ShowsFilter));
             Raise(nameof(ViewTitle));
             Raise(nameof(ShowsBarSearch));
+            Raise(nameof(ShowsBadges));
             DetailOpen = false;
             typing?.Cancel();
             typing = new CancellationTokenSource();
@@ -254,8 +262,92 @@ public sealed class MainModel : Observable
         try { if (IsSearching) await Task.Delay(200, stop); }
         catch (OperationCanceledException) { return; }
         await store.SetSearch(searchText);
-        if (!stop.IsCancellationRequested) { Update(); SelectFirst(); }
+        if (!stop.IsCancellationRequested) SelectBest();
     }
+
+    /// <summary>The first result when it was last looked at.</summary>
+    string? best;
+
+    /// <summary>After another search or badge: the best match is the one to
+    /// read, not what an earlier letter found.</summary>
+    void SelectBest()
+    {
+        Update();
+        var first = IsSearching ? Entries.OfType<ItemRow>().FirstOrDefault() : null;
+        if (first != null && first.Id != best && !narrow) Selected = first;
+        best = first?.Id;
+        SelectFirst();
+    }
+
+    // The badges under the search field
+
+    readonly Dictionary<string, SearchBadge> badges = [];
+    public ObservableCollection<SearchBadge> Badges { get; } = [];
+    public bool ShowsBadges => IsSearching && store.SearchInfo != null;
+
+    void UpdateBadges()
+    {
+        var want = new List<SearchBadge>();
+        void Add(string key, string label, string readAs, string help, bool isOn)
+        {
+            if (!badges.TryGetValue(key, out var b)) badges[key] = b = new SearchBadge(key);
+            b.Show(label, readAs, help, isOn);
+            want.Add(b);
+        }
+        if (IsSearching && store.SearchInfo is { } info)
+        {
+            var c = store.Choices;
+            foreach (var m in info.Offered)
+                Add(m, $"{SearchInfo.Title(m)} {info.Count(m)}", $"{SearchInfo.Title(m)}, {Wording.Count(info.Count(m))}", SearchInfo.Help(m), m == info.Match);
+            // An ID is one to-do: nothing to leave out.
+            if (!info.IsId)
+            {
+                Add("phrase", "Exact phrase", "Exact phrase", "Only the words next to each other, in this order", c.Phrase);
+                Add("notdone", "Not done", "Not done", "Leave out done and cancelled to-dos", c.NotDone);
+                if (store.Projects.Count > 0)
+                {
+                    var name = "Project: " + (c.Project == null ? "All" : c.Project == SearchChoices.NoProject ? "No project" : store.Projects.FirstOrDefault(p => p.Id == c.Project)?.Name ?? "");
+                    Add("project", name, name, "Only one project", c.Project != null);
+                }
+            }
+        }
+        Lists.Sync(Badges, want);
+        Raise(nameof(ShowsBadges));
+    }
+
+    /// <summary>A badge was clicked; the project's one opens ProjectChoices
+    /// instead.</summary>
+    public Task Choose(SearchBadge badge) => badge.Key switch
+    {
+        "phrase" => Choose(store.Choices with { Phrase = !store.Choices.Phrase }),
+        "notdone" => Choose(store.Choices with { NotDone = !store.Choices.NotDone }),
+        "project" => Task.CompletedTask,
+        var match => Choose(store.Choices with { Match = match }),
+    };
+
+    /// <summary>"12 more in the context": Show.</summary>
+    public Task ShowMore() => store.SearchInfo?.More is { } more ? Choose(store.Choices with { Match = more.Match }) : Task.CompletedTask;
+    public Task ClearSearchFilters() => Choose(store.Choices.Widen());
+
+    async Task Choose(SearchChoices choices)
+    {
+        await store.Choose(choices);
+        SelectBest();
+    }
+
+    public IReadOnlyList<FilterChoice> ProjectChoices()
+    {
+        FilterChoice Of(string label, string? id) => new(label, store.Choices.Project == id, () => _ = Choose(store.Choices with { Project = id }));
+        return [Of("All projects", null), .. store.Projects.Select(p => Of(p.Name, p.Id)), Of("No project", SearchChoices.NoProject)];
+    }
+
+    /// <summary>The badges leave out what the search would find. With an ID
+    /// they don't count.</summary>
+    bool IsSearchNarrowed => IsSearching && store.Choices.IsNarrowed && store.SearchInfo is not { IsId: true };
+
+    string NothingFound() => store.SearchInfo is { IsId: true } info
+        ? info.Match switch { "linked" => "No to-do is linked to it.", "mentions" => "No to-do mentions this ID.", _ => "No to-do has this ID." }
+        : $"Nothing found for “{searchText.Trim()}”" + (IsSearchNarrowed ? " with these filters." : ".");
 
     // The list
 
@@ -319,6 +411,9 @@ public sealed class MainModel : Observable
     /// <summary>In the list's place when this view has nothing.</summary>
     public string EmptyText { get => emptyText; private set { if (Set(ref emptyText, value)) Raise(nameof(HasEmptyText)); } }
     public bool HasEmptyText => emptyText.Length > 0;
+    bool offersClear;
+    /// <summary>Below it: nothing was found because of the badges.</summary>
+    public bool OffersClear { get => offersClear; private set => Set(ref offersClear, value); }
 
     // The open to-do
 
@@ -427,6 +522,7 @@ public sealed class MainModel : Observable
         }
         UpdateNav();
         UpdateRows();
+        UpdateBadges();
         UpdateDetail();
         UpdateScreen();
         Raise(nameof(ViewTitle));
@@ -540,6 +636,7 @@ public sealed class MainModel : Observable
             want.Add(row);
         }
         ShowEntries(want);
+        OffersClear = false;
         EmptyText = Entries.Count > 0 ? "" : activityProblem.Length > 0 ? activityProblem : activityFor == null ? "Loading…" : "Nothing has happened yet.";
         if (store.State == StoreState.Ready && activityFor != store.LoadedAt) _ = LoadActivity(older: false);
     }
@@ -557,16 +654,14 @@ public sealed class MainModel : Observable
     void UpdateRows()
     {
         if (ShowsActivity) { UpdateActivity(); return; }
+        if (IsSearching) { UpdateResults(); return; }
         var now = Now();
-        IEnumerable<ItemSummary> items =
-            IsSearching ? (store.Search == searchText.Trim() ? store.Found ?? [] : [])
-            : ShownGroup == Group.Done ? store.DoneItems
-            : store.OpenItems;
-        if (!IsSearching && ShownProject is { } project) items = items.Where(i => IsIn(i, project));
+        IEnumerable<ItemSummary> items = ShownGroup == Group.Done ? store.DoneItems : store.OpenItems;
+        if (ShownProject is { } project) items = items.Where(i => IsIn(i, project));
         var want = new List<ListEntry>();
         foreach (var g in Enum.GetValues<Group>())
         {
-            if (!IsSearching && ShownGroup is { } only && only != g) continue;
+            if (ShownGroup is { } only && only != g) continue;
             var members = items.Where(i => store.GroupOf(i) == g).ToList();
             if (members.Count == 0) continue;
             var name = Wording.GroupName(g);
@@ -575,11 +670,32 @@ public sealed class MainModel : Observable
             foreach (var i in members) want.Add(Row(i, g, now));
         }
         ShowEntries(want);
+        OffersClear = false;
         EmptyText = Entries.Count > 0 ? ""
-            : IsSearching ? (store.Search != searchText.Trim() || store.Found == null ? "Searching…" : "Nothing matches your search.")
             : ShownGroup == Group.Done && !store.DoneLoaded ? "Loading…"
             : IsFiltered ? "Nothing here matches the filter."
             : "Nothing here right now.";
+    }
+
+    readonly MoreRow moreRow = new();
+
+    /// <summary>Best match first, whatever its status, so without headings.
+    /// While typing, the last results stay until the next are there.</summary>
+    void UpdateResults()
+    {
+        var now = Now();
+        var want = new List<ListEntry>();
+        foreach (var i in store.Found ?? []) want.Add(Row(i, store.GroupOf(i), now));
+        var nothing = want.Count == 0;
+        if (store.Found != null && store.SearchInfo?.More is { } more)
+        {
+            moreRow.Show(more.Text, more.Match);
+            want.Add(moreRow);
+        }
+        ShowEntries(want);
+        var ready = store.HasFound(searchText.Trim());
+        OffersClear = nothing && ready && IsSearchNarrowed;
+        EmptyText = !nothing ? "" : ready ? NothingFound() : "Searching…";
     }
 
     ItemRow Row(ItemSummary i, Group g, DateTimeOffset now)
@@ -655,6 +771,12 @@ public sealed class MainModel : Observable
     public string StateButton { get; private set; } = "";
     public string StateLink { get; private set; } = "";
     public bool HasStateLink => StateLink.Length > 0;
+    /// <summary>For the first to-do: what to paste into an agent.</summary>
+    public string StatePrompt { get; private set; } = "";
+    public bool HasStatePrompt => StatePrompt.Length > 0;
+    public string StateHint => Wording.TryItOutHint;
+    /// <summary>"New to-do" as a link, below the main button.</summary>
+    public bool OffersNew => screen == Screen.Empty && server.Agents != null;
     public Icon StateIcon { get; private set; }
     /// <summary>Over the list, when it can't be opened any more but a copy is
     /// still in memory.</summary>
@@ -684,12 +806,13 @@ public sealed class MainModel : Observable
         var hasCopy = store.LoadedAt != null;
         // An empty view of a list that has items somewhere is only that
         // view's "Nothing here right now".
-        var hasItems = store.OpenItems.Count > 0 || store.Projects.Count > 0 || IsSearching || ShownGroup == Group.Done || ShowsActivity;
+        var hasItems = store.HasItems || store.Projects.Count > 0 || IsSearching || ShownGroup == Group.Done || ShowsActivity;
         var now = Decide(store.State, hasCopy, hasItems, server);
         var problem = FormModel.Sentence(store.Problem ?? "");
         (StateIcon, StateTitle, StateText, StateButton, StateLink) = now switch
         {
-            Screen.Empty => (Icon.Overview, "No to-dos yet", "Add one yourself, or tell an agent: “save this as a to-do for later.”", "New to-do",
+            Screen.Empty => (Icon.Overview, "Try it out", server.Agents is { } agents ? Wording.TryItOut(agents) : "",
+                server.Agents switch { null => "New to-do", "" => "Connect an agent", _ => "Copy prompt" },
                 server is { Known: true, IsOnline: false } ? "Use an online list…" : ""),
             Screen.Stopped => (Icon.Offline, "The list is stopped",
                 "Agents can’t save or read to-dos until you start it again. Nothing was lost." + (server.Problem != null ? "\n\n" + server.Problem : ""), "Start", ""),
@@ -697,6 +820,7 @@ public sealed class MainModel : Observable
             Screen.Failed => (Icon.Info, "The list can’t be loaded right now", problem, "Try again", "List settings"),
             _ => (Icon.None, "", "", "", ""),
         };
+        StatePrompt = now == Screen.Empty && server.Agents is { Length: > 0 } ? Wording.FirstPrompt : "";
         var banner = now != Screen.List || store.State == StoreState.Ready ? ""
             : problem + $" You’re seeing the last copy from {Wording.Clock(store.LoadedAt!.Value)}. Changes are off until it reconnects.";
         if (banner != Banner)
@@ -706,13 +830,18 @@ public sealed class MainModel : Observable
         }
         Screen = now;
         Raise(nameof(StateIcon)); Raise(nameof(StateTitle)); Raise(nameof(StateText)); Raise(nameof(StateButton));
-        Raise(nameof(StateLink)); Raise(nameof(HasStateLink));
+        Raise(nameof(StateLink)); Raise(nameof(HasStateLink)); Raise(nameof(StatePrompt)); Raise(nameof(HasStatePrompt)); Raise(nameof(OffersNew));
     }
 
     /// <summary>The button on the screens above.</summary>
     public void StateAction()
     {
-        if (screen == Screen.Empty) NewItem();
+        if (screen == Screen.Empty)
+        {
+            if (server.Agents == null) NewItem();
+            else if (server.Agents.Length == 0) shell.ShowAgentSettings();
+            else Copy(Wording.FirstPrompt, "Copied");
+        }
         else if (screen == Screen.Stopped) shell.StartServer();
         else TryAgain();
     }

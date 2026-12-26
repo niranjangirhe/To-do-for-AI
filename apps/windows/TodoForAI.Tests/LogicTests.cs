@@ -367,6 +367,9 @@ static class LogicTests
         Same(Wording.GroupOf("cancelled"), Group.Done);
         Same(Wording.StatusName("cancelled"), "Cancelled");
         Same(Wording.Prompt("td_abc"), "Start the to-do td_abc");
+        Same(Wording.AnyOf([]) + "|" + Wording.AnyOf(["A"]) + "|" + Wording.AnyOf(["A", "B"]) + "|" + Wording.AnyOf(["A", "B", "C"]), "|A|A or B|A, B or C");
+        Same(new SearchInfo("td_a", "id", new() { ["mentions"] = 1 }).More?.Text, "Mentioned in 1 to-do");
+        Same(new SearchChoices("all", true, false, "a b").Query, "match=all&phrase=true&include_done=true&project_id=a%20b");
         Same(Wording.AgentName("claude-code"), "Claude Code");
         Same(Wording.AgentName("my_bot-two"), "my_bot-two"); // as on the Mac
         Same(Wording.ForName("codex", "sam"), "Codex");

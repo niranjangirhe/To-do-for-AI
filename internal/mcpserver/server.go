@@ -114,6 +114,12 @@ func summaryLine(it core.ItemSummary) string {
 	} else if it.OpenQuestions > 1 {
 		fmt.Fprintf(&b, " · %d open questions", it.OpenQuestions)
 	}
+	switch it.Match {
+	case core.MatchContext:
+		b.WriteString(" · found in its context")
+	case core.MatchMentions:
+		b.WriteString(" · only mentions this id")
+	}
 	fmt.Fprintf(&b, " · %s — %s", ago(it.UpdatedAt), it.Title)
 	if it.Summary != "" {
 		fmt.Fprintf(&b, "\n  %s", strings.ReplaceAll(it.Summary, "\n", " "))

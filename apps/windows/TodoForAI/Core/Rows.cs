@@ -53,8 +53,10 @@ public sealed record FilterChoice(string Label, bool Chosen, Action Choose);
 public abstract class ListEntry : Observable
 {
     public abstract bool IsHeader { get; }
-    /// <summary>The to-do that choosing the line opens; null for a heading.</summary>
+    /// <summary>The to-do that choosing the line opens; null for a line
+    /// that can't be chosen.</summary>
     public virtual string? Opens => null;
+    public bool IsMore => this is MoreRow;
     /// <summary>What a screen reader says for the line.</summary>
     public abstract string ReadAs { get; }
 }
@@ -65,6 +67,27 @@ public sealed class HeaderRow(string label) : ListEntry
     public override bool IsHeader => true;
     public override string ReadAs => Label;
     public override string ToString() => Label;
+}
+
+/// <summary>After what a search found: what else there is, with a button to
+/// show it.</summary>
+public sealed class MoreRow : ListEntry
+{
+    public string Text { get; private set; } = "";
+    /// <summary>The badge it stands for.</summary>
+    public string Match { get; private set; } = "";
+    public override bool IsHeader => false;
+    public string ButtonLabel => "Show: " + Text;
+    public override string ReadAs => Text;
+
+    public void Show(string text, string match)
+    {
+        if ((text, match) == (Text, Match)) return;
+        (Text, Match) = (text, match);
+        RaiseAll();
+    }
+
+    public override string ToString() => Text;
 }
 
 public sealed class ItemRow(string id) : ListEntry

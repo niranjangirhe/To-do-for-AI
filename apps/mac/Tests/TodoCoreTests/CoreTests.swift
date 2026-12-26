@@ -491,7 +491,9 @@ struct Server {
         let made = try await api.create(NewItem(title: "Test a+b & ü", for: name))
         #expect(made.for == name)
         #expect(try await events.value == made.id)
-        #expect(try await api.list(query: "a+b").contains { $0.id == made.id })
+        #expect(try await api.search("a+b", SearchChoices()).items.contains { $0.id == made.id })
+        let byID = try await api.search("Start the to-do \(made.id)", SearchChoices())
+        #expect(byID.items.map(\.id) == [made.id] && byID.info?.match == .id && byID.info?.id == made.id)
 
         try await api.addProgress(made.id, step: "Asked", note: "Which?")
         let blocked = try await api.update(made.id, ItemChanges(status: "blocked"))
@@ -515,6 +517,47 @@ struct Server {
         do { _ = try await APIClient(endpoint: wrong).projects(); Issue.record("should fail") } catch let e as APIError {
             guard case .unreachable = e else { Issue.record("\(e)"); return }
         }
+    }
+}
+
+@Suite struct Searching {
+    private func info(_ json: String) throws -> SearchInfo { try TodoJSON.decoder.decode(SearchInfo.self, from: Data(json.utf8)) }
+
+    @Test func badgesForWords() throws {
+        let i = try info(#"{"match":"best","counts":{"best":2,"context":11,"all":13}}"#)
+        #expect(i.offered == [.best, .context, .all] && i.count(.context) == 11)
+        #expect(i.more?.text == "11 more in the context" && i.more?.match == .context)
+        // Nothing in the context: no badge for it, and nothing more to show.
+        let few = SearchInfo(match: .best, counts: [.best: 2, .all: 2])
+        #expect(few.offered == [.best, .all] && few.more == nil)
+        // The chosen one stays, also without results.
+        #expect(SearchInfo(match: .best, counts: [:]).offered == [.best])
+        #expect(SearchInfo(match: .context, counts: [.context: 1, .all: 1]).more == nil)
+    }
+
+    @Test func badgesForAnID() throws {
+        let i = try info(#"{"id":"td_dwx17n","match":"id","counts":{"id":1,"linked":0,"mentions":9}}"#)
+        #expect(i.offered == [.id, .mentions] && i.more?.text == "Mentioned in 9 other to-dos")
+        #expect(SearchInfo(id: "td_x", match: .id, counts: [.mentions: 1]).more?.text == "Mentioned in 1 to-do")
+        #expect(SearchInfo(id: "td_x", match: .mentions, counts: [.id: 1, .mentions: 1]).more == nil)
+    }
+
+    @Test func choices() {
+        var c = SearchChoices()
+        #expect(!c.isNarrowed)
+        c.match = .all
+        #expect(!c.isNarrowed)
+        c.phrase = true
+        c.project = .noProject
+        #expect(c.isNarrowed && c.widened.match == .all && !c.widened.isNarrowed)
+    }
+
+    @Test func firstPrompt() {
+        #expect(Wording.anyOf(["Codex"]) == "Codex")
+        #expect(Wording.anyOf(["Claude Code", "Codex"]) == "Claude Code or Codex")
+        #expect(Wording.anyOf(["A", "B", "C"]) == "A, B or C")
+        #expect(Wording.tryItOut(agents: ["Codex"]).contains("a new chat in Codex."))
+        #expect(Wording.tryItOut(agents: []).hasPrefix("Connect an agent"))
     }
 }
 

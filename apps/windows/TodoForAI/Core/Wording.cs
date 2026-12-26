@@ -44,6 +44,24 @@ public static class Wording
 
     public static string Prompt(string id) => "Start the to-do " + id;
 
+    /// <summary>For a first to-do, in any agent and folder: it works in an
+    /// empty chat.</summary>
+    public const string FirstPrompt = "Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide.";
+
+    /// <summary>"Claude Code, Codex or Antigravity"</summary>
+    public static string AnyOf(IReadOnlyList<string> names) =>
+        names.Count < 2 ? names.FirstOrDefault() ?? "" : string.Join(", ", names.Take(names.Count - 1)) + " or " + names[^1];
+
+    /// <summary>Above FirstPrompt; without agents, why it isn't there.
+    /// `agents` is from AnyOf.</summary>
+    public static string TryItOut(string agents) => agents.Length == 0
+        ? "Connect an agent such as Claude Code or Codex. Then it can save to-dos here for you."
+        : $"Paste this prompt into a new chat in {agents}. Your first to-do then appears here by itself.";
+    public const string TryItOutHint = "If the agent was open before you connected it, restart it first.";
+
+    /// <summary>"1 to-do", "3 to-dos"</summary>
+    public static string Count(int n) => n == 1 ? "1 to-do" : $"{n} to-dos";
+
     public const string DoneNote = "Marked as done by the user.";
 
     // Names

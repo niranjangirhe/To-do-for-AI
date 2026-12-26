@@ -179,6 +179,8 @@ func (a *api) listItems(w http.ResponseWriter, r *http.Request) {
 		Repo: q.Get("repo"), ProjectID: q.Get("project_id"), Kind: core.Kind(q.Get("kind")),
 		Query: q.Get("q"), Tag: q.Get("tag"), For: q.Get("for"), Cursor: q.Get("cursor"),
 		Session:       q.Get("session"),
+		Match:         core.Match(q.Get("match")),
+		Phrase:        q.Get("phrase") == "true" || q.Get("phrase") == "1",
 		IncludeClosed: q.Get("include_done") == "true" || q.Get("include_done") == "1",
 	}
 	for _, s := range q["status"] {

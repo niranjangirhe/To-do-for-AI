@@ -103,6 +103,9 @@ type ItemSummary struct {
 	// OpenQuestions counts questions waiting for the user. An item with one
 	// needs the user, whatever its status. Set by List only.
 	OpenQuestions int `json:"open_questions,omitempty"`
+	// Match is how a search found it: best, context, id, linked or mentions.
+	// Set by List only.
+	Match Match `json:"match,omitempty"`
 }
 
 // AutomaticSteps are progress steps the service writes on its own when an

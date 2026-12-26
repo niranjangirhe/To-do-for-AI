@@ -96,7 +96,7 @@ func (t *tools) register(s *mcp.Server) {
 
 type listIn struct {
 	Repo        string   `json:"repo,omitempty" jsonschema:"Git remote URL; limits results to that project"`
-	Query       string   `json:"query,omitempty" jsonschema:"Words to search for in title, notes, summary and context"`
+	Query       string   `json:"query,omitempty" jsonschema:"Words to search for in title, notes, summary and context, best match first; or an item id"`
 	Kind        string   `json:"kind,omitempty" jsonschema:"todo or handoff"`
 	Status      []string `json:"status,omitempty" jsonschema:"Only these statuses: open, in_progress, blocked, picked_up, done, cancelled"`
 	IncludeDone bool     `json:"include_done,omitempty" jsonschema:"Include done and cancelled items"`

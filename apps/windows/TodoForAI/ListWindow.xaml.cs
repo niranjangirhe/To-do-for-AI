@@ -469,6 +469,27 @@ public partial class ListWindow : Window
         menu.IsOpen = true;
     }
 
+    void Badge_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { DataContext: SearchBadge badge } button) return;
+        if (badge.IsMenu)
+        {
+            var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom, MaxHeight = 480 };
+            foreach (var choice in main.ProjectChoices())
+            {
+                var item = new MenuItem { Header = new TextBlock { Text = choice.Label }, IsCheckable = true, IsChecked = choice.Chosen };
+                item.Click += (_, _) => choice.Choose();
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        }
+        else Run(() => main.Choose(badge));
+        // It switched itself; back to what the model says.
+        button.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateTarget();
+    }
+
+    void ShowMoreFound_Click(object sender, RoutedEventArgs e) => Run(main.ShowMore);
+    void ClearBadges_Click(object sender, RoutedEventArgs e) => Run(main.ClearSearchFilters);
     void ClearFilter_Click(object sender, RoutedEventArgs e) { main.ClearFilter(); Later(FocusList); }
 
     void Menu_Click(object sender, RoutedEventArgs e) => main.NavOpen = !main.NavOpen;

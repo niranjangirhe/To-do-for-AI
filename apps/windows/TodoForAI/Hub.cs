@@ -99,7 +99,10 @@ public sealed class Hub : IShell
             Store.ConnectTo(ServerConfig.Load(string.IsNullOrEmpty(s.DataFolder) ? ServerConfig.DefaultHome : s.DataFolder), list);
         }
         YourList.SetStatus(s?.List, state.Busy);
-        Main.SetServer(new ServerInfo(s != null, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem, s?.Place == ListPlace.Online));
+        Main.SetServer(new ServerInfo(s != null, s?.Running == true, state.Busy, state.StoppedByUser, state.Problem, s?.Place == ListPlace.Online)
+        {
+            Agents = s?.Agents is { } agents ? Wording.AnyOf(agents.Where(a => a.Configured).Select(a => a.Name).ToList()) : null,
+        });
         // It just came up: don't wait for the next attempt.
         var now = s?.Running == true;
         if (now && !running && Store.State != StoreState.Ready) _ = Store.RetryNow();
@@ -278,6 +281,8 @@ public sealed class Hub : IShell
     }
 
     public void ShowListSettings() => AppWindows.ShowSettings(SettingsTab.YourList);
+
+    public void ShowAgentSettings() => AppWindows.ShowSettings(SettingsTab.Agents);
 
     public void UseOnlineList()
     {

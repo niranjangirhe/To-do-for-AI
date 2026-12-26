@@ -54,6 +54,9 @@ public sealed class TodoStore
     List<ItemSummary> done = [];
     List<ItemSummary>? found;
     string search = "";
+    /// <summary>The text that Found is for.</summary>
+    string foundFor = "";
+    bool anyFinished;
     readonly Dictionary<string, Item> progress = [];
     /// <summary>Statuses shown before the server confirmed them.</summary>
     readonly Dictionary<string, string> pending = [];
@@ -81,8 +84,17 @@ public sealed class TodoStore
     public IReadOnlyList<ItemSummary> DoneItems =>
         All.Where(i => GroupOf(i) == Group.Done).DistinctBy(i => i.Id).OrderByDescending(i => i.UpdatedAt).ToList();
 
-    /// <summary>Null while the search is running.</summary>
+    /// <summary>There is a to-do somewhere, open or finished.</summary>
+    public bool HasItems => open.Count > 0 || done.Count > 0 || anyFinished;
+
+    /// <summary>What the search found, best match first. While another one
+    /// runs it is still what the last one found; null before the first.</summary>
     public IReadOnlyList<ItemSummary>? Found => found;
+    /// <summary>Found is for this text.</summary>
+    public bool HasFound(string text) => found != null && foundFor == text;
+    public SearchInfo? SearchInfo { get; private set; }
+    /// <summary>The badges under the search field.</summary>
+    public SearchChoices Choices { get; private set; } = new();
     public string Search => search;
 
     public ItemSummary? Find(string id) => All.FirstOrDefault(i => i.Id == id) ?? found?.FirstOrDefault(i => i.Id == id);
@@ -104,6 +116,7 @@ public sealed class TodoStore
         Generation++;
         halfAnswered.Clear();
         open = []; done = []; found = null; Projects = []; Me = "";
+        anyFinished = false; SearchInfo = null; Choices = new();
         progress.Clear(); pending.Clear();
         DoneLoaded = false; LoadedAt = null; Problem = null; Sync = null;
         State = StoreState.Loading;
@@ -249,16 +262,20 @@ public sealed class TodoStore
     {
         var c = client;
         if (c == null || stop == null) return;
-        var (generation, change, token, query) = (Generation, changes, stop.Token, search);
+        var (generation, change, token, query, choices) = (Generation, changes, stop.Token, search, Choices);
         try
         {
             var openTask = c.ListAll("", token);
             var doneTask = WantDone ? c.ListAll("status=done,cancelled", token) : Task.FromResult<List<ItemSummary>>([]);
             var projectsTask = c.Projects(token);
             var meTask = Me.Length == 0 ? c.MyName(token) : Task.FromResult(Me);
-            var foundTask = query.Length > 0 ? Search_(c, query, token) : Task.FromResult<List<ItemSummary>?>(null);
+            var foundTask = query.Length > 0 ? Search_(c, query, choices, token) : Task.FromResult<(List<ItemSummary> Items, SearchInfo? Info)>(([], null));
             await Task.WhenAll(openTask, doneTask, projectsTask, meTask, foundTask);
-            var details = await LoadProgress(c, openTask.Result.Concat(foundTask.Result ?? []), token);
+            var details = await LoadProgress(c, openTask.Result.Concat(foundTask.Result.Items), token);
+            // Finished to-dos pile up, so without their own view they are only
+            // looked for to tell a finished list from an empty one.
+            var finished = doneTask.Result.Count > 0;
+            if (openTask.Result.Count == 0 && !WantDone) finished = (await c.List("status=done,cancelled&limit=1", token)).Items is { Count: > 0 };
             if (generation != Generation || c != client) return;
             if (change != changes) { again = true; return; }
 
@@ -267,7 +284,20 @@ public sealed class TodoStore
             DoneLoaded = WantDone;
             Projects = projectsTask.Result;
             Me = meTask.Result;
-            if (query == search) found = foundTask.Result; else again = true;
+            anyFinished = finished;
+            if (query != search || choices != Choices) again = true;
+            else if (choices.Project is { } p && p != SearchChoices.NoProject && Projects.All(x => x.Id != p))
+            {
+                Choices = choices with { Project = null };
+                again = true;
+            }
+            else if (query.Length > 0)
+            {
+                // From words to an ID, or back, the badges start over.
+                if (SearchInfo is { } was && foundTask.Result.Info is { } now && was.IsId != now.IsId) Choices = new();
+                (found, SearchInfo) = foundTask.Result;
+                foundFor = query;
+            }
             progress.Clear();
             foreach (var d in details) progress[d.Id] = d;
             State = StoreState.Ready;
@@ -294,8 +324,14 @@ public sealed class TodoStore
         };
     }
 
-    static async Task<List<ItemSummary>?> Search_(ApiClient c, string query, CancellationToken token) =>
-        await c.ListAll("include_done=true&q=" + Uri.EscapeDataString(query), token);
+    static async Task<(List<ItemSummary> Items, SearchInfo? Info)> Search_(ApiClient c, string query, SearchChoices choices, CancellationToken token)
+    {
+        try { return await c.Search(query, choices, token); }
+        catch (ApiException e) when (e is { Kind: ApiFailure.Invalid, Field: "project_id" })
+        {
+            return ([], null); // it was deleted: Load goes on without it
+        }
+    }
 
     /// <summary>List rows don't say the last step or who asks, so rows that
     /// show one load their progress, again only when they changed.</summary>
@@ -333,9 +369,18 @@ public sealed class TodoStore
         text = text.Trim();
         if (text == search) return Task.CompletedTask;
         search = text;
-        found = null;
+        if (text.Length == 0) (found, SearchInfo, Choices) = (null, null, new());
         Changed?.Invoke();
         return text.Length == 0 ? Task.CompletedTask : Refresh();
+    }
+
+    /// <summary>A badge under the search field was clicked.</summary>
+    public Task Choose(SearchChoices choices)
+    {
+        if (choices == Choices || search.Length == 0) return Task.CompletedTask;
+        Choices = choices;
+        Changed?.Invoke();
+        return Refresh();
     }
 
     // Changing
