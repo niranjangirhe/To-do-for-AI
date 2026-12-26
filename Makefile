@@ -28,9 +28,9 @@ install: build
 	mkdir -p $(HOME)/.local/bin
 	# Copy then rename: overwriting a binary in place makes macOS kill it.
 	cp todo $(HOME)/.local/bin/.todo.new && mv -f $(HOME)/.local/bin/.todo.new $(HOME)/.local/bin/todo
-	mkdir -p $(HOME)/.local/lib/todo-for-ai
-	rm -rf $(HOME)/.local/lib/todo-for-ai/postgres
-	cp -R build/postgres/$(PG_PLATFORM) $(HOME)/.local/lib/todo-for-ai/postgres
+	mkdir -p $(HOME)/.local/lib/fetchup
+	rm -rf $(HOME)/.local/lib/fetchup/postgres
+	cp -R build/postgres/$(PG_PLATFORM) $(HOME)/.local/lib/fetchup/postgres
 
 # The Mac app, ad-hoc signed, in dist/. See scripts/build-mac-app.sh.
 mac-app:

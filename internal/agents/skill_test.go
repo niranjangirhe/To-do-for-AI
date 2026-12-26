@@ -8,7 +8,7 @@ import (
 )
 
 func skillFile(home, base string) string {
-	return filepath.Join(home, base, "skills", "todo-for-ai", "SKILL.md")
+	return filepath.Join(home, base, "skills", "fetchup", "SKILL.md")
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -86,7 +86,7 @@ func TestSkillUpdates(t *testing.T) {
 	}
 
 	// One from an older version is replaced, by the bridge or by setup.
-	old := "---\nname: todo-for-ai\n---\nold"
+	old := "---\nname: fetchup\n---\nold"
 	for _, update := range []func() (bool, error){
 		func() (bool, error) { return e.RefreshSkill(Codex) },
 		func() (bool, error) { return e.Setup(Codex, todoBin, true) },

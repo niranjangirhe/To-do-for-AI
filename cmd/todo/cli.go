@@ -128,7 +128,7 @@ const cliUsage = `Usage:
   todo cli install [--user]
 
 Windows: copies todo.exe and todow.exe to
-%LOCALAPPDATA%\Programs\todo-for-ai\bin and adds that folder to your PATH
+%LOCALAPPDATA%\Programs\fetchup\bin and adds that folder to your PATH
 (no admin needed; --user is ignored).
 
 macOS and Linux:
@@ -165,7 +165,7 @@ func cliCmd(args []string) error {
 		return errors.New("this is a `go run` build in a temp folder; install a built todo instead")
 	}
 	if windowsSideBySide() {
-		return errors.New("TODO_FOR_AI_HOME is set; the todo command on the PATH belongs to the default data folder, so it isn't replaced")
+		return errors.New("FETCHUP_HOME is set; the todo command on the PATH belongs to the default data folder, so it isn't replaced")
 	}
 	if runtime.GOOS == "windows" {
 		// A copy in a fixed folder on the user PATH (no admin, no symlink).
@@ -174,7 +174,12 @@ func cliCmd(args []string) error {
 			return err
 		}
 		fmt.Printf("✓  todo: %s\n", stable)
-		return repointAgents(stable)
+		if err := repointAgents(stable); err != nil {
+			return err
+		}
+		// An open agent chat still runs the old copy; next time, then.
+		_, _ = removeCLIDir(oldWindowsBinDir())
+		return nil
 	}
 	userHome, err := os.UserHomeDir()
 	if err != nil {

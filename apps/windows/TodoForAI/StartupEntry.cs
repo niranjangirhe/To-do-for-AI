@@ -14,8 +14,9 @@ public static class StartupEntry
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    // The app's old name; under a new one, the old entry would stay behind.
-    const string ValueName = "To-do for AI";
+    const string ValueName = "Fetchup";
+    /// <summary>The entry's name before 0.6; Match renames it.</summary>
+    const string OldName = "To-do for AI";
 
     /// <summary>Started by Windows at sign-in, not by the user: no window.</summary>
     public const string Background = "--background";
@@ -41,6 +42,7 @@ public static class StartupEntry
         if (!Available) return;
         try
         {
+            RenameOld();
             if (StartAtSignIn.ShouldWrite(AppSettings.StartupEntryWritten, Read(RunKey) as string, Command)) Write();
             AppSettings.StartupEntryWritten = true;
         }
@@ -65,6 +67,18 @@ public static class StartupEntry
         Delete(ApprovedKey);
     }
 
+    /// <summary>Also takes along whether the user switched it off.</summary>
+    static void RenameOld()
+    {
+        foreach (var path in new[] { ApprovedKey, RunKey })
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+            if (key?.GetValue(OldName) is not { } value) continue;
+            if (key.GetValue(ValueName) == null) key.SetValue(ValueName, value, key.GetValueKind(OldName));
+            key.DeleteValue(OldName, throwOnMissingValue: false);
+        }
+    }
+
     static void Write()
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
@@ -85,5 +99,6 @@ public static class StartupEntry
     {
         using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
         key?.DeleteValue(ValueName, throwOnMissingValue: false);
+        key?.DeleteValue(OldName, throwOnMissingValue: false);
     }
 }

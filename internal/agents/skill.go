@@ -24,7 +24,10 @@ var Skill string
 
 // skillMark, next to the skill, holds the hash of what we wrote. A file
 // without it, or that no longer matches, is the user's: never touched.
-const skillMark = ".installed-by-todo-for-ai"
+const (
+	skillMark    = ".installed-by-fetchup"
+	oldSkillMark = ".installed-by-todo-for-ai"
+)
 
 // skillDir is where agent id looks for our skill. Codex and both
 // Antigravity apps share ~/.agents/skills.
@@ -54,14 +57,17 @@ func skillHash(s string) string {
 }
 
 func (e Env) skillState(id string) (skillState, error) {
-	dir := e.skillDir(id)
+	return readSkillState(e.skillDir(id), skillMark)
+}
+
+func readSkillState(dir, markName string) (skillState, error) {
 	have, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return skillMissing, nil
 	} else if err != nil {
 		return skillTheirs, err
 	}
-	mark, err := os.ReadFile(filepath.Join(dir, skillMark))
+	mark, err := os.ReadFile(filepath.Join(dir, markName))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return skillTheirs, err
 	}
@@ -136,12 +142,16 @@ func (e Env) removeSkill(id string) (bool, error) {
 	if err != nil || (st != skillCurrent && st != skillOutdated) {
 		return false, err
 	}
-	for _, name := range []string{"SKILL.md", skillMark} {
+	return true, deleteSkill(dir, skillMark)
+}
+
+func deleteSkill(dir, markName string) error {
+	for _, name := range []string{"SKILL.md", markName} {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, err
+			return err
 		}
 	}
 	// Only if nothing else is in it; the skills folder itself stays.
 	_ = os.Remove(dir)
-	return true, nil
+	return nil
 }

@@ -5,7 +5,7 @@ import TodoCore
 /// Debug builds only, and only for a side-by-side copy: drives the app and
 /// takes pictures of its own windows without the Accessibility and Screen
 /// Recording permissions. Reads commands, one per line, from debug.cmd in
-/// TODO_FOR_AI_HOME and answers in debug.out.
+/// FETCHUP_HOME and answers in debug.out.
 ///
 ///     windows                      lists the windows, by number
 ///     shot <window> <file.png>     a picture of one of the app's own windows, by
@@ -29,7 +29,7 @@ import TodoCore
 final class DebugDriver {
     static let shared = DebugDriver()
     private var timer: Timer?
-    private let home = ProcessInfo.processInfo.environment["TODO_FOR_AI_HOME"] ?? ""
+    private let home = Instance.home
 
     func start() {
         guard Instance.isSideBySide else { return }

@@ -35,7 +35,7 @@ func printJSON(v any) error {
 func cliLinks() []string {
 	if runtime.GOOS == "windows" {
 		if d := windowsBinDir(); d != "" {
-			return []string{filepath.Join(d, "todo.exe")}
+			return []string{filepath.Join(d, "todo.exe"), filepath.Join(oldWindowsBinDir(), "todo.exe")}
 		}
 		return nil
 	}
@@ -396,17 +396,17 @@ func configCmd(ctx context.Context, home string, args []string) error {
 // --- todo uninstall ---
 
 // windowsSideBySide reports a Windows copy run with its own data folder
-// (TODO_FOR_AI_HOME), as in testing. Agent entries, the todo command on the
+// (FETCHUP_HOME), as in testing. Agent entries, the todo command on the
 // PATH and the scheduled task are one per user and belong to the default
 // data folder, so such a copy leaves them alone.
 func windowsSideBySide() bool {
-	return runtime.GOOS == "windows" && os.Getenv("TODO_FOR_AI_HOME") != ""
+	return runtime.GOOS == "windows" && config.HomeOverride() != ""
 }
 
 // uninstallSideBySide stops the server of this data folder and, if asked,
 // deletes the folder; nothing else.
 func uninstallSideBySide(ctx context.Context, home string, deleteData bool) error {
-	fmt.Println("TODO_FOR_AI_HOME is set: agent entries, the todo command and the background service are left alone.")
+	fmt.Println("FETCHUP_HOME is set: agent entries, the todo command and the background service are left alone.")
 	if err := stopForUninstall(ctx, home); err != nil {
 		return err
 	}
@@ -420,6 +420,7 @@ func uninstallSideBySide(ctx context.Context, home string, deleteData bool) erro
 	if err := removeDataFolder(home); err != nil {
 		return err
 	}
+	config.RemoveOldLinks(home)
 	fmt.Printf("✓  deleted %s\n", home)
 	return nil
 }
@@ -468,7 +469,7 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 
 	// A copy with a data folder of its own, as in testing: the agent entries
 	// and the todo command belong to the installed app.
-	if os.Getenv("TODO_FOR_AI_HOME") != "" {
+	if config.HomeOverride() != "" {
 		return uninstallSideBySide(ctx, home, *deleteData)
 	}
 
@@ -541,6 +542,7 @@ func uninstallCmd(ctx context.Context, home string, args []string) error {
 		} else if err := removeDataFolder(home); err != nil {
 			problems = append(problems, err.Error())
 		} else {
+			config.RemoveOldLinks(home)
 			fmt.Printf("✓  deleted %s\n", home)
 			fmt.Print(online)
 		}

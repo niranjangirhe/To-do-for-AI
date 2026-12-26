@@ -13,7 +13,7 @@ import (
 
 // loadEnv makes the test binary load the config of the folder it names and
 // print the token, as one of many `todo` processes would.
-const loadEnv = "TODO_FOR_AI_TEST_LOAD"
+const loadEnv = "FETCHUP_TEST_LOAD"
 
 func TestMain(m *testing.M) {
 	if home := os.Getenv(loadEnv); home != "" {

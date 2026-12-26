@@ -42,7 +42,7 @@ function swap(html: string, from: string, to: string): string {
 function pages(): Plugin {
   let outDir = ''
   return {
-    name: 'todo-for-ai-pages',
+    name: 'fetchup-pages',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)

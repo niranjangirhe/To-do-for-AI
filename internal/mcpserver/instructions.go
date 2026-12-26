@@ -13,7 +13,7 @@ const Instructions = `Fetchup: a to-do list for the user and their agents. Other
 - Write decisions in the context at once.
 - Split work: link parts to a parent.
 - Finish: complete_item, what was done and where.
-If you have the todo-for-ai skill, load it before you work on an item.
+If you have the fetchup skill, load it before you work on an item.
 
 Create an item (create_item) when the user wants something saved for later, or you find work worth doing outside the current task (tell the user).
 Create a handoff (kind "handoff") only when the user asks for one, or when your context window is almost full; then tell the user. Other unfinished work stays in its item: write where it stands in the context.

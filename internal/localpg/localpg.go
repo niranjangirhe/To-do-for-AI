@@ -39,7 +39,7 @@ import (
 const Major = 18
 
 // EnvBinaries overrides where Postgres's bin/, lib/ and share/ are.
-const EnvBinaries = "TODO_FOR_AI_POSTGRES"
+const EnvBinaries = "FETCHUP_POSTGRES"
 
 const (
 	user     = "todo"
@@ -117,7 +117,7 @@ func Binaries() (string, error) {
 		}
 	}
 	candidates = append(candidates,
-		filepath.Join(dir, "..", "lib", "todo-for-ai", "postgres"),
+		filepath.Join(dir, "..", "lib", "fetchup", "postgres"),
 		filepath.Join(dir, BuildDir()),
 	)
 	for _, d := range candidates {

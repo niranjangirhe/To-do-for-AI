@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from 'react'
  * only makes moving between pages instant.
  */
 const BASE = import.meta.env.BASE_URL
-const CHANGE = 'todo-for-ai:navigate'
+const CHANGE = 'fetchup:navigate'
 
 /** The page's path without the site's base: "" for home, "guides/first-to-do/". */
 export function currentPath(): string {

@@ -60,6 +60,9 @@ func readJSONEntry(path string) (*entry, error) {
 	}
 	raw, ok := servers[ServerName]
 	if !ok {
+		raw, ok = servers[oldName]
+	}
+	if !ok {
 		return nil, nil
 	}
 	var je jsonEntry
@@ -98,6 +101,10 @@ func writeJSONEntry(path string, want *entry, claude bool) error {
 		}
 		servers[ServerName] = raw
 	}
+	return writeServers(path, obj, servers)
+}
+
+func writeServers(path string, obj, servers map[string]json.RawMessage) error {
 	rawServers, err := json.Marshal(servers)
 	if err != nil {
 		return err
@@ -116,7 +123,7 @@ func writeJSONEntry(path string, want *entry, claude bool) error {
 
 // --- Codex: ~/.codex/config.toml ---
 // Edited as text so the user's comments, order and other tables stay as
-// they are. Only our [mcp_servers.todo-for-ai] table (and its sub-tables)
+// they are. Only our [mcp_servers.fetchup] table (and its sub-tables)
 // is replaced. The result is parsed again before it is written.
 
 type codexFile struct {
@@ -132,6 +139,9 @@ func parseCodex(text string) (*entry, error) {
 		return nil, err
 	}
 	s, ok := f.MCPServers[ServerName]
+	if !ok {
+		s, ok = f.MCPServers[oldName]
+	}
 	if !ok {
 		return nil, nil
 	}
@@ -154,9 +164,9 @@ func readCodexEntry(path string) (*entry, error) {
 }
 
 // isOurTable reports whether a TOML table header line names our table or
-// one of its sub-tables, e.g. [mcp_servers.todo-for-ai] or
-// [mcp_servers."todo-for-ai".env].
-func isOurTable(line string) (header, ours bool) {
+// one of its sub-tables, e.g. [mcp_servers.fetchup] or
+// [mcp_servers."fetchup".env].
+func isOurTable(line, server string) (header, ours bool) {
 	t := strings.TrimSpace(line)
 	if !strings.HasPrefix(t, "[") {
 		return false, false
@@ -166,18 +176,18 @@ func isOurTable(line string) (header, ours bool) {
 		name = name[:i]
 	}
 	name = strings.NewReplacer(`"`, "", `'`, "", " ", "", "\t", "").Replace(name)
-	base := "mcp_servers." + ServerName
+	base := "mcp_servers." + server
 	return true, name == base || strings.HasPrefix(name, base+".")
 }
 
-// editCodex returns text with our table set to want, or removed when want
-// is nil.
-func editCodex(text string, want *entry) string {
+// dropCodexTable returns text without the tables of server, and without
+// blank lines at the end.
+func dropCodexTable(text, server string) string {
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines)+4)
 	in := false
 	for _, l := range lines {
-		if header, ours := isOurTable(l); header {
+		if header, ours := isOurTable(l, server); header {
 			in = ours
 		}
 		if !in {
@@ -188,7 +198,13 @@ func editCodex(text string, want *entry) string {
 	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 		out = out[:len(out)-1]
 	}
-	s := strings.Join(out, "\n")
+	return strings.Join(out, "\n")
+}
+
+// editCodex returns text with our table set to want, or removed when want
+// is nil.
+func editCodex(text string, want *entry) string {
+	s := dropCodexTable(text, ServerName)
 	if want != nil {
 		quoted := make([]string, len(want.Args))
 		for i, a := range want.Args {

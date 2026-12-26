@@ -153,7 +153,7 @@ func ParseAddress(address string) (*pgx.ConnConfig, error) {
 	// (Supabase port 6543) don't support them.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
 	if cfg.RuntimeParams["application_name"] == "" {
-		cfg.RuntimeParams["application_name"] = "todo-for-ai"
+		cfg.RuntimeParams["application_name"] = "fetchup"
 	}
 	return cfg, nil
 }

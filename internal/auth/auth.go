@@ -86,7 +86,7 @@ func (m *Manager) Require(allowSession bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		via := m.Identify(r)
 		if via == ViaNone || (via == ViaSession && !allowSession) {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="todo-for-ai"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="fetchup"`)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":{"code":"unauthorized","message":"Missing or wrong access token. In a browser, open this page from the Fetchup app or run ` + "`todo open`" + `."}}`))

@@ -6,12 +6,29 @@ using TodoForAI.Core;
 
 namespace TodoForAI;
 
-/// <summary>The app's own small settings, in HKCU\Software\To-do for AI
+/// <summary>The app's own small settings, in HKCU\Software\Fetchup
 /// (the items and the server config live in the todo data folder).</summary>
 public static class AppSettings
 {
-    // The app's old name; renaming the key would lose the settings in it.
-    const string Key = @"Software\To-do for AI";
+    const string Key = @"Software\Fetchup";
+    /// <summary>The key's name before 0.6; its settings are taken along.</summary>
+    const string OldKey = @"Software\To-do for AI";
+
+    static AppSettings()
+    {
+        try
+        {
+            using (var old = Registry.CurrentUser.OpenSubKey(OldKey))
+            {
+                if (old == null) return;
+                using var now = Registry.CurrentUser.CreateSubKey(Key);
+                foreach (var name in old.GetValueNames())
+                    if (now.GetValue(name) == null) now.SetValue(name, old.GetValue(name)!, old.GetValueKind(name));
+            }
+            Registry.CurrentUser.DeleteSubKeyTree(OldKey, throwOnMissingSubKey: false);
+        }
+        catch (Exception e) { Updater.Log("settings: " + e.Message); }
+    }
 
     /// <summary>The setup window was closed once; it doesn't open by itself
     /// again.</summary>

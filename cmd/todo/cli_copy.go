@@ -18,9 +18,15 @@ import (
 // windowsBinDir is where the Windows app puts todo.exe and todow.exe: a
 // stable path for agent configs and the PATH, outside the app's versioned
 // install folder.
-func windowsBinDir() string {
+func windowsBinDir() string { return windowsProgramsDir("fetchup") }
+
+// oldWindowsBinDir is where versions before 0.6 put them. "todo cli install"
+// moves the agents and the PATH over and then deletes it.
+func oldWindowsBinDir() string { return windowsProgramsDir("todo-for-ai") }
+
+func windowsProgramsDir(name string) string {
 	if l := os.Getenv("LOCALAPPDATA"); l != "" {
-		return filepath.Join(l, "Programs", "todo-for-ai", "bin")
+		return filepath.Join(l, "Programs", name, "bin")
 	}
 	return ""
 }

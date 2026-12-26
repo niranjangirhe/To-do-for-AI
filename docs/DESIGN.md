@@ -322,4 +322,4 @@ Whatever could lose or hide unsent changes first tries to send them, and then re
 - **`todo reset` and `todo uninstall --delete-data`:** `--discard-unsent` goes on, and the changes are gone.
 - **`todo sync`** sends now and says what is left.
 - A `postgres` folder that only holds a copy doesn't count as a list on this computer.
-- **`todo uninstall` with `TODO_FOR_AI_HOME` set** leaves agent entries, the `todo` command and the service alone on every system. They belong to the installed app.
+- **`todo uninstall` with `FETCHUP_HOME` set** leaves agent entries, the `todo` command and the service alone on every system. They belong to the installed app.

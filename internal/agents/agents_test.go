@@ -97,7 +97,7 @@ func TestCodexSetupKeepsTheRestOfTheFile(t *testing.T) {
 		t.Fatalf("setup: %v, changed=%v", err, changed)
 	}
 	got := read(t, path)
-	want := codexConfig + "\n[mcp_servers.todo-for-ai]\ncommand = " + tomlQuote(todoBin) + "\nargs = [\"mcp\", \"--agent\", \"codex\"]\n"
+	want := codexConfig + "\n[mcp_servers.fetchup]\ncommand = " + tomlQuote(todoBin) + "\nargs = [\"mcp\", \"--agent\", \"codex\"]\n"
 	if got != want {
 		t.Fatalf("config.toml:\n%s\nwant:\n%s", got, want)
 	}
@@ -129,11 +129,11 @@ func TestCodexReplacesOldEntryInTheMiddle(t *testing.T) {
 	path := filepath.Join(home, ".codex", "config.toml")
 	write(t, path, `model = "x"
 
-[mcp_servers."todo-for-ai"] # old
+[mcp_servers."fetchup"] # old
 command = "/old/todo"
 args = ["mcp"]
 
-[mcp_servers.todo-for-ai.env]
+[mcp_servers.fetchup.env]
 X = "1"
 
 [other]
@@ -178,7 +178,7 @@ func TestCodexHome(t *testing.T) {
 	if _, err := e.Setup(Codex, todoBin, false); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(read(t, filepath.Join(dir, "config.toml")), "[mcp_servers.todo-for-ai]") {
+	if !strings.Contains(read(t, filepath.Join(dir, "config.toml")), "[mcp_servers.fetchup]") {
 		t.Fatal("entry not written under CODEX_HOME")
 	}
 }
@@ -227,7 +227,7 @@ func TestAntigravityOldLayout(t *testing.T) {
 
 func TestClaudeCodeUsesItsCLI(t *testing.T) {
 	e, home := testEnv(t)
-	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers": {"todo-for-ai": {"type": "stdio", "command": "/old/todo", "args": ["mcp"]}}}`)
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers": {"fetchup": {"type": "stdio", "command": "/old/todo", "args": ["mcp"]}}}`)
 	e.LookPath = func(name string) (string, error) {
 		if name == "claude" {
 			return "/opt/homebrew/bin/claude", nil
@@ -243,8 +243,8 @@ func TestClaudeCodeUsesItsCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"/opt/homebrew/bin/claude mcp remove --scope user todo-for-ai",
-		"/opt/homebrew/bin/claude mcp add --scope user todo-for-ai -- " + todoBin + " mcp --agent claude-code",
+		"/opt/homebrew/bin/claude mcp remove --scope user fetchup",
+		"/opt/homebrew/bin/claude mcp add --scope user fetchup -- " + todoBin + " mcp --agent claude-code",
 	}
 	if !slices.Equal(ran, want) {
 		t.Fatalf("ran:\n%s", strings.Join(ran, "\n"))
@@ -274,7 +274,7 @@ func TestClaudeCodeWithoutCLI(t *testing.T) {
 func TestStatusReportsMissingCommand(t *testing.T) {
 	e, home := testEnv(t)
 	write(t, filepath.Join(home, ".gemini", "config", "mcp_config.json"),
-		`{"mcpServers": {"todo-for-ai": {"command": "/gone/todo", "args": ["mcp"]}}}`)
+		`{"mcpServers": {"fetchup": {"command": "/gone/todo", "args": ["mcp"]}}}`)
 	st, _ := e.Status(Antigravity)
 	if !st.Configured || !strings.Contains(st.Problem, "/gone/todo") {
 		t.Fatalf("status: %+v", st)
@@ -284,7 +284,7 @@ func TestStatusReportsMissingCommand(t *testing.T) {
 func TestStatusReportsURLEntry(t *testing.T) {
 	e, home := testEnv(t)
 	write(t, filepath.Join(home, ".claude.json"),
-		`{"mcpServers": {"todo-for-ai": {"type": "http", "url": "http://192.0.2.1:47821/mcp"}}}`)
+		`{"mcpServers": {"fetchup": {"type": "http", "url": "http://192.0.2.1:47821/mcp"}}}`)
 	st, _ := e.Status(ClaudeCode)
 	if !st.Configured || st.Command != "" || !strings.Contains(st.Problem, "server URL") {
 		t.Fatalf("status: %+v", st)

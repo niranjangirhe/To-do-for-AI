@@ -22,10 +22,23 @@ public static class ServerConfig
 {
     public const int DefaultPort = 47821;
 
+    /// <summary>The data folder of a copy run beside the installed one, as in
+    /// testing, or null. TODO_FOR_AI_HOME is the name before 0.6.</summary>
+    public static string? HomeOverride =>
+        Environment.GetEnvironmentVariable("FETCHUP_HOME") is { Length: > 0 } h ? h
+        : Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME") is { Length: > 0 } old ? old : null;
+
     public static string DefaultHome =>
-        Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME") is { Length: > 0 } h
-            ? h
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "todo-for-ai");
+        HomeOverride ?? HomeIn(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    /// <summary>While only a folder with the name from before 0.6 exists, that
+    /// one is in use; the server moves it (internal/config/config.go).</summary>
+    public static string HomeIn(string localAppData)
+    {
+        var home = Path.Combine(localAppData, "fetchup");
+        var old = Path.Combine(localAppData, "todo-for-ai");
+        return !Directory.Exists(home) && Directory.Exists(old) ? old : home;
+    }
 
     /// <summary>Null when the file isn't there yet (`todo` makes it) or has
     /// no token.</summary>

@@ -455,7 +455,7 @@ func TestFullDisk(t *testing.T) {
 	if err := os.Chmod(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	p.home, p.env = home, append(p.env, "TODO_FOR_AI_HOME="+home)
+	p.home, p.env = home, append(p.env, "FETCHUP_HOME="+home)
 	c := newComputer(t, p, u.String(), "on")
 	c.start()
 	c.synced()

@@ -48,7 +48,7 @@ To add a guide: add it to `GUIDES` in `src/routes.ts`, write its sections in `sr
 - `src/release.ts`: release version and download URLs (version read from `public/appcast.xml` at build time in `vite.config.ts`)
 - `src/index.css`: styles. Colours are variables at the top, once for the light page and once for the dark one
 - `index.html`: page title and Open Graph / Twitter social preview metadata for the home page
-- `public/screenshots/`: compressed WebP screenshots of the app (captured from an isolated `TODO_FOR_AI_HOME` local list with invented example to-dos)
+- `public/screenshots/`: compressed WebP screenshots of the app (captured from an isolated `FETCHUP_HOME` local list with invented example to-dos)
 - `public/og-image.png`: 1200×630 social preview image
 - `public/appcast.xml`: Mac update feed, written by the release workflow: do not edit by hand
 - `public/favicon.svg`: logo / favicon

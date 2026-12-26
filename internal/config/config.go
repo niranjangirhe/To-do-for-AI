@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,53 +51,133 @@ type Config struct {
 	UserName string `toml:"user_name"`
 }
 
+// HomeOverride is the data folder set by FETCHUP_HOME, or "" (tests and
+// side-by-side copies set it). TODO_FOR_AI_HOME is its name before 0.6.
+func HomeOverride() string {
+	if h := os.Getenv("FETCHUP_HOME"); h != "" {
+		return h
+	}
+	return os.Getenv("TODO_FOR_AI_HOME")
+}
+
 // Home is the folder holding config.toml, postgres/ (the list) and logs/.
-// TODO_FOR_AI_HOME overrides it (used by tests and for side-by-side installs).
+//
+// It had other names before. While only a folder with an old name exists,
+// that is the one in use, for every process alike: the server moves it when
+// it starts (MoveHome), and nothing else does.
 func Home() (string, error) {
-	if h := os.Getenv("TODO_FOR_AI_HOME"); h != "" {
+	if h := HomeOverride(); h != "" {
 		return h, nil
 	}
+	home, old, err := homes()
+	if err != nil {
+		return "", err
+	}
+	return pickHome(home, old), nil
+}
+
+// homes returns the data folder's place, and where older versions had it.
+func homes() (home string, old []string, err error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "", fmt.Errorf("find config folder: %w", err)
+		return "", nil, fmt.Errorf("find config folder: %w", err)
 	}
-	home := filepath.Join(dir, "todo-for-ai")
 	if runtime.GOOS == "windows" {
 		// %APPDATA% roams between machines in some networks, which is wrong
 		// for a database that is open all day and a per-machine token
 		// (docs/WINDOWS-APP-PLAN.md W5).
 		if local := os.Getenv("LOCALAPPDATA"); local != "" {
-			return moveHome(home, filepath.Join(local, "todo-for-ai")), nil
+			return filepath.Join(local, "fetchup"), []string{filepath.Join(local, oldHomeName), filepath.Join(dir, oldHomeName)}, nil
 		}
 	}
-	return home, nil
+	return filepath.Join(dir, "fetchup"), []string{filepath.Join(dir, oldHomeName)}, nil
 }
 
-// moveHome moves the data folder from old to new once, and returns the one
-// to use. If the move fails (a running server of an older version has the
-// database open), old is used until a later start can move it.
-//
-// A Postgres that may still be running from old (its postmaster.pid exists)
-// keeps the folder where it is: Windows lets Postgres's files be renamed
-// while open, and moving them under a running database would break it. The
-// pid file goes away when that server stops, and the next start moves it.
-func moveHome(old, new string) string {
-	if _, err := os.Stat(new); err == nil {
-		return new
+// oldHomeName is the data folder's name before the app was called Fetchup.
+const oldHomeName = "todo-for-ai"
+
+func pickHome(home string, old []string) string {
+	if _, err := os.Stat(home); err == nil {
+		return home
 	}
-	if _, err := os.Stat(old); err != nil {
-		return new
-	}
-	if _, err := os.Stat(filepath.Join(old, "postgres", "data", "postmaster.pid")); err == nil {
-		return old
-	}
-	if err := os.Rename(old, new); err != nil {
-		if _, err := os.Stat(new); err == nil {
-			return new // another todo process moved it first
+	for _, o := range old {
+		if _, err := os.Stat(o); err == nil {
+			return o
 		}
-		return old
 	}
-	return new
+	return home
+}
+
+// MoveHome gives a data folder with an old name its present one, and returns
+// the folder to use: home itself if there is nothing to move, or if it can't
+// be moved now (Windows, while a program has a file in it open).
+//
+// Only for the server, before it opens anything in the folder: it must hold
+// the server's port, and the folder's Postgres must have stopped.
+func MoveHome(home string) (string, error) {
+	if HomeOverride() != "" {
+		return home, nil
+	}
+	to, old, err := homes()
+	if err != nil {
+		return home, err
+	}
+	return moveHome(home, to, old)
+}
+
+// NeedsMove reports whether home is a data folder with an old name.
+func NeedsMove(home string) bool {
+	if HomeOverride() != "" {
+		return false
+	}
+	_, old, err := homes()
+	return err == nil && slices.Contains(old, home)
+}
+
+// oldLinkAge is how long the link at the old place stays.
+const oldLinkAge = 7 * 24 * time.Hour
+
+func moveHome(home, to string, old []string) (string, error) {
+	if !slices.Contains(old, home) {
+		if home == to {
+			removeOldLinks(to, old, oldLinkAge)
+		}
+		return home, nil
+	}
+	if _, err := os.Stat(to); err == nil {
+		return to, nil // another process moved it
+	}
+	if err := os.Rename(home, to); err != nil {
+		return home, err
+	}
+	if runtime.GOOS != "windows" {
+		// Agents that are still open run an older `todo mcp` that has the old
+		// path in memory. Without the folder it would make a new, empty one
+		// and could serve that. On Windows they keep the folder from moving.
+		if err := os.Symlink(to, home); err != nil {
+			return to, fmt.Errorf("link the old data folder to the new one: %w", err)
+		}
+	}
+	return to, nil
+}
+
+// RemoveOldLinks deletes what MoveHome left at the old places, with home.
+func RemoveOldLinks(home string) {
+	if to, old, err := homes(); err == nil && home == to {
+		removeOldLinks(to, old, 0)
+	}
+}
+
+func removeOldLinks(to string, old []string, age time.Duration) {
+	for _, o := range old {
+		st, err := os.Lstat(o)
+		if err != nil || st.Mode()&os.ModeSymlink == 0 || time.Since(st.ModTime()) < age {
+			continue
+		}
+		if target, err := os.Readlink(o); err == nil && target == to {
+			os.Remove(o)
+		}
+	}
 }
 
 // OnlineDatabase is the address of the online database in use, or else of

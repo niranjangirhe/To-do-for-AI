@@ -863,7 +863,7 @@ final class ListStore {
 
     /// A driven test copy must not replace what the person has copied.
     #if DEBUG
-    static let pasteboard = Instance.isSideBySide ? NSPasteboard(name: .init("ai.todo-for-ai.test")) : .general
+    static let pasteboard = Instance.isSideBySide ? NSPasteboard(name: .init("dev.fetchup.test")) : .general
     #else
     static let pasteboard = NSPasteboard.general
     #endif

@@ -8,7 +8,7 @@ import (
 )
 
 // Prompts become slash commands in clients that support them
-// (e.g. /mcp__todo-for-ai__save-for-later in Claude Code).
+// (e.g. /mcp__fetchup__save-for-later in Claude Code).
 func registerPrompts(s *mcp.Server) {
 	add := func(p *mcp.Prompt, build func(args map[string]string) string) {
 		s.AddPrompt(p, func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {

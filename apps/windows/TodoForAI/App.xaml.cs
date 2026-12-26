@@ -22,7 +22,7 @@ public partial class App : Application
     /// normal one.</summary>
     static readonly string Instance = AppState.SideBySide
         ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME")!.ToLowerInvariant())))[..12]
+            System.Text.Encoding.UTF8.GetBytes(Core.ServerConfig.HomeOverride!.ToLowerInvariant())))[..12]
         : "";
     static readonly string MutexName = @"Local\TodoForAI.App" + Instance;
     /// <summary>Pipe names are machine-wide, so the user name keeps two

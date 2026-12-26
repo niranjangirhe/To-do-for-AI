@@ -27,7 +27,7 @@ You can also run Fetchup without the desktop app and use the list in your browse
 ```sh
 git clone https://github.com/niranjangirhe/To-do-for-AI.git
 cd To-do-for-AI
-make install      # puts todo in ~/.local/bin, with its own Postgres in ~/.local/lib/todo-for-ai
+make install      # puts todo in ~/.local/bin, with its own Postgres in ~/.local/lib/fetchup
 todo setup all    # connects the agents you have installed
 todo open         # opens your list in the browser
 ```
@@ -38,7 +38,7 @@ If `todo` isn't found, add `~/.local/bin` to your `PATH`.
 - **The server doesn't start at login.** It starts when you run `todo open` or when an agent needs it. `todo server stop` stops it.
 - **It doesn't update itself.** Run `git pull` and `make install` again, then `todo open`.
 - **What only the apps have:** the menu bar or tray panel, Quick Add from anywhere, and desktop notifications.
-- **To remove it:** run `todo uninstall`, then `rm -rf ~/.local/bin/todo ~/.local/lib/todo-for-ai`. Your to-dos are kept unless you add `--delete-data`.
+- **To remove it:** run `todo uninstall`, then `rm -rf ~/.local/bin/todo ~/.local/lib/fetchup`. Your to-dos are kept unless you add `--delete-data`.
 
 Don't install this next to the Mac app: they would share one list and one server.
 
@@ -171,7 +171,7 @@ About an online list:
 
 ### Uninstalling the Mac app
 
-Use **Settings › General › Uninstall…**. It stops the server, takes the server and the app out of Login Items, removes Fetchup from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/todo-for-ai/` unless you choose **Delete everything**.
+Use **Settings › General › Uninstall…**. It stops the server, takes the server and the app out of Login Items, removes Fetchup from Claude Code, Codex and Antigravity, removes the `todo` command (an admin password may be needed for `/usr/local/bin/todo`), and moves the app to the Trash. Your items stay in `~/Library/Application Support/fetchup/` unless you choose **Delete everything**.
 
 Without the app, `todo uninstall` does the same from a terminal (`--delete-data` to delete the items too). If you only drag the app to the Trash, macOS removes the login items, but agents keep an entry pointing at a `todo` that no longer exists. Remove those with `claude mcp remove todo-for-ai`, or by deleting the `todo-for-ai` entry in `~/.codex/config.toml` and `~/.gemini/config/mcp_config.json`, plus `sudo rm /usr/local/bin/todo`.
 
@@ -179,7 +179,7 @@ Without the app, `todo uninstall` does the same from a terminal (`--delete-data`
 
 The [installer](#install) works for your user only (no admin password) and puts Fetchup in the Start menu and the tray. The first window sets up the server, the `todo` command and your agents, and asks where to keep your list.
 
-The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\todo-for-ai`.
+The app updates itself from GitHub releases. Your items are kept in `%LOCALAPPDATA%\fetchup`.
 
 To uninstall, use **Settings › General › Uninstall…** (tick the box to delete your items too), or remove "Fetchup" in Windows Settings › Apps, which keeps your items. Both stop the server and its database, remove the startup task, the `todo` command and the Fetchup entry in each agent.
 

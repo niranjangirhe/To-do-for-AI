@@ -79,7 +79,12 @@ func writePostgresLocation(dir string) error {
 // removeCLIWindows deletes the copies installCLIWindows made and takes the
 // folder off the user PATH.
 func removeCLIWindows() (bool, error) {
-	dir := windowsBinDir()
+	old, oldErr := removeCLIDir(oldWindowsBinDir())
+	removed, err := removeCLIDir(windowsBinDir())
+	return old || removed, errors.Join(oldErr, err)
+}
+
+func removeCLIDir(dir string) (bool, error) {
 	if dir == "" {
 		return false, nil
 	}
@@ -94,7 +99,7 @@ func removeCLIWindows() (bool, error) {
 		// A todo.exe still in use by an open agent chat can't be deleted.
 		return true, fmt.Errorf("couldn't delete %s (close agent chats that use Fetchup, then delete it): %w", dir, err)
 	}
-	os.Remove(filepath.Dir(dir)) // Programs\todo-for-ai, if now empty
+	os.Remove(filepath.Dir(dir)) // Programs\fetchup, if now empty
 	return true, nil
 }
 

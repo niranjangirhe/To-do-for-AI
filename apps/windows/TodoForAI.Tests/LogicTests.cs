@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using TodoForAI.Core;
 using static TodoForAI.Tests.Program;
@@ -346,6 +347,16 @@ static class LogicTests
         Same(ServerConfig.Parse("port = 48_102 # test\ntoken = \"x\"")!.BaseUrl, "http://127.0.0.1:48102");
         Check(!local!.ToString().Contains("tfa_"), "the token must not be in ToString");
         Check(ServerConfig.Load("/nowhere") == null);
+
+        // The data folder: the one from before 0.6 until the server moves it.
+        var root = Path.Combine(Path.GetTempPath(), "fetchup-" + Guid.NewGuid().ToString("N"));
+        string now = Path.Combine(root, "fetchup"), old = Path.Combine(root, "todo-for-ai");
+        Same(ServerConfig.HomeIn(root), now);
+        Directory.CreateDirectory(old);
+        Same(ServerConfig.HomeIn(root), old);
+        Directory.CreateDirectory(now);
+        Same(ServerConfig.HomeIn(root), now);
+        Directory.Delete(root, recursive: true);
     }
 
     static void Sse()

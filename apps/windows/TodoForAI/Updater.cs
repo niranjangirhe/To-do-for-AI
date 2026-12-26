@@ -21,7 +21,7 @@ namespace TodoForAI;
 /// can't start it again from this folder; then anything still running from
 /// the folder is ended. The new version registers the task again when it
 /// starts. Agents keep working throughout: they run the copy of todo.exe in
-/// %LOCALAPPDATA%\Programs\todo-for-ai\bin, which is outside this folder.
+/// %LOCALAPPDATA%\Programs\fetchup\bin, which is outside this folder.
 /// </summary>
 public static class Updater
 {
@@ -33,7 +33,7 @@ public static class Updater
 
     /// <summary>Testing only: a folder or web address with Velopack
     /// packages (vpk pack's output) to update from instead of GitHub.</summary>
-    public const string SourceEnv = "TODO_FOR_AI_UPDATES";
+    public const string SourceEnv = "FETCHUP_UPDATES";
 
     static UpdateManager Manager => manager ??= Environment.GetEnvironmentVariable(SourceEnv) is { Length: > 0 } source
         ? new UpdateManager(source)
@@ -63,9 +63,7 @@ public static class Updater
     {
         try
         {
-            var home = Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME") is { Length: > 0 } h
-                ? h : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "todo-for-ai");
-            var dir = Path.Combine(home, "logs");
+            var dir = Path.Combine(Core.ServerConfig.DefaultHome, "logs");
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, "app.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
         }

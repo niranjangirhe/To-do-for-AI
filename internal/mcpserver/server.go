@@ -30,7 +30,7 @@ const (
 
 // New builds the MCP server.
 func New(svc *core.Service, version string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "Fetchup", Version: version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "fetchup", Title: "Fetchup", Version: version},
 		&mcp.ServerOptions{
 			Instructions: Instructions,
 			// No logging capability: we don't send log messages to clients.

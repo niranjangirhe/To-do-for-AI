@@ -89,4 +89,4 @@ On 2026-12-23, with the installed app in Windows Sandbox (Windows 11) and a seco
 - [ ] A real Neon or Supabase database from the Windows app
 - [ ] Windows 10
 
-Use a separate `TODO_FOR_AI_HOME` with its own port and an empty test database. Never test against the user's real list.
+Use a separate `FETCHUP_HOME` with its own port and an empty test database. Never test against the user's real list.

@@ -30,10 +30,10 @@ public sealed class AppState : IListWork
     /// user turned that off (StartupEntry).</summary>
     public bool Fallback { get; private set; }
 
-    /// <summary>Run with its own data folder (TODO_FOR_AI_HOME), as in
+    /// <summary>Run with its own data folder (FETCHUP_HOME), as in
     /// testing: `todo` then leaves the per-user task, the todo command and
     /// agents alone, and the app leaves its startup entry alone.</summary>
-    public static bool SideBySide => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TODO_FOR_AI_HOME"));
+    public static bool SideBySide => ServerConfig.HomeOverride != null;
 
     /// <summary>Raised on the UI thread after any property changes.</summary>
     public event Action? Changed;
@@ -392,7 +392,7 @@ public sealed class AppState : IListWork
         }
     }
 
-    // Command-line tool (Windows: a copy in %LOCALAPPDATA%\Programs\todo-for-ai\bin
+    // Command-line tool (Windows: a copy in %LOCALAPPDATA%\Programs\fetchup\bin
     // on the user PATH; no admin needed).
 
     public async Task InstallCommandLineTool()

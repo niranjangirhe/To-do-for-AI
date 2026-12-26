@@ -57,49 +57,59 @@ func TestOldSharedServerSettings(t *testing.T) {
 
 func TestMoveHome(t *testing.T) {
 	dir := t.TempDir()
-	old, new := filepath.Join(dir, "roaming", "todo-for-ai"), filepath.Join(dir, "local", "todo-for-ai")
-	os.MkdirAll(filepath.Dir(new), 0o700)
-
-	// Nothing yet: use the new folder.
-	if got := moveHome(old, new); got != new {
-		t.Fatalf("fresh: %s", got)
+	to, old, older := filepath.Join(dir, "fetchup"), filepath.Join(dir, "todo-for-ai"), filepath.Join(dir, "roaming")
+	olds := []string{old, older}
+	move := func(want string) {
+		t.Helper()
+		got, err := moveHome(pickHome(to, olds), to, olds)
+		if err != nil || got != want {
+			t.Fatalf("moved to %s, %v; want %s", got, err, want)
+		}
 	}
 
-	// Data in the old folder only: moved once.
+	// Nothing yet: the new folder, and nothing is made.
+	move(to)
+	if _, err := os.Lstat(old); err == nil {
+		t.Fatal("made something at the old place")
+	}
+
+	// Data in an old folder: that one is in use until it is moved.
+	for _, o := range olds {
+		os.MkdirAll(o, 0o700)
+		os.WriteFile(filepath.Join(o, "config.toml"), []byte("port = 47821\n"), 0o600)
+		if got := pickHome(to, olds); got != o {
+			t.Fatalf("in use before the move: %s", got)
+		}
+		move(to)
+		if _, err := os.Stat(filepath.Join(to, "config.toml")); err != nil {
+			t.Fatal("config.toml wasn't moved")
+		}
+		if got := pickHome(to, olds); got != to {
+			t.Fatalf("in use after the move: %s", got)
+		}
+		if runtime.GOOS != "windows" {
+			// A program with the old path in memory finds the same files.
+			if _, err := os.Stat(filepath.Join(o, "config.toml")); err != nil {
+				t.Fatal("the old path leads nowhere")
+			}
+			move(to) // the next start: too early to remove the link
+			if _, err := os.Lstat(o); err != nil {
+				t.Fatal("the link is gone at once")
+			}
+			removeOldLinks(to, olds, 0)
+		}
+		if _, err := os.Lstat(o); !os.IsNotExist(err) {
+			t.Fatal("something is left at the old place")
+		}
+		os.RemoveAll(to)
+	}
+
+	// Both exist: the new one is used and the old one is left alone.
 	os.MkdirAll(old, 0o700)
-	os.WriteFile(filepath.Join(old, "config.toml"), []byte("port = 47821\n"), 0o600)
-	if got := moveHome(old, new); got != new {
-		t.Fatalf("move: %s", got)
-	}
-	if _, err := os.Stat(filepath.Join(new, "config.toml")); err != nil {
-		t.Fatal("config.toml wasn't moved")
-	}
-	if _, err := os.Stat(old); !os.IsNotExist(err) {
-		t.Fatal("old folder still there")
-	}
-
-	// Both exist: the new one wins and the old one is left alone.
-	os.MkdirAll(old, 0o700)
-	if got := moveHome(old, new); got != new {
-		t.Fatalf("both: %s", got)
-	}
-}
-
-func TestMoveHomeKeepsRunningPostgres(t *testing.T) {
-	dir := t.TempDir()
-	old, new := filepath.Join(dir, "roaming", "todo-for-ai"), filepath.Join(dir, "local", "todo-for-ai")
-	os.MkdirAll(filepath.Dir(new), 0o700)
-	pid := filepath.Join(old, "postgres", "data", "postmaster.pid")
-	os.MkdirAll(filepath.Dir(pid), 0o700)
-	os.WriteFile(pid, []byte("123\n"), 0o600)
-
-	// Postgres may be running from the old folder: stay there.
-	if got := moveHome(old, new); got != old {
-		t.Fatalf("in use: %s", got)
-	}
-	// Stopped: moved on the next start.
-	os.Remove(pid)
-	if got := moveHome(old, new); got != new {
-		t.Fatalf("after stop: %s", got)
+	os.MkdirAll(to, 0o700)
+	move(to)
+	removeOldLinks(to, olds, 0)
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("a real folder at the old place was removed")
 	}
 }

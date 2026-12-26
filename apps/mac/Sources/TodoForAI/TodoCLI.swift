@@ -1,13 +1,18 @@
 import Foundation
 import TodoCore
 
-/// A copy run with its own data folder (TODO_FOR_AI_HOME), as in testing.
+/// A copy run with its own data folder (FETCHUP_HOME), as in testing.
 /// The launchd service, login items, the todo command, agent configs and
 /// updates belong to the installed app, so such a copy leaves them alone.
 enum Instance {
-    static let isSideBySide = !(ProcessInfo.processInfo.environment["TODO_FOR_AI_HOME"] ?? "").isEmpty
+    /// Its data folder, or "". TODO_FOR_AI_HOME is the name before 0.6.
+    static let home: String = {
+        let env = ProcessInfo.processInfo.environment
+        return ["FETCHUP_HOME", "TODO_FOR_AI_HOME"].compactMap { env[$0] }.first { !$0.isEmpty } ?? ""
+    }()
+    static let isSideBySide = !home.isEmpty
 
-    static let explanation = "This copy runs with its own data folder (TODO_FOR_AI_HOME), so agents, Login Items, the todo command and updates are left alone."
+    static let explanation = "This copy runs with its own data folder (FETCHUP_HOME), so agents, Login Items, the todo command and updates are left alone."
 
     static func refuseIfSideBySide() throws {
         if isSideBySide { throw TodoCLI.Failure(message: explanation) }

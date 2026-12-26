@@ -213,5 +213,6 @@ func TestBridgeStartsServer(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	os.Unsetenv("TODO_FOR_AI_HOME")
+	os.Unsetenv("FETCHUP_HOME")
 	pgtest.Main(m)
 }

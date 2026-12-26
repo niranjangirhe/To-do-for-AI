@@ -25,6 +25,7 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/agents"
 	"github.com/niranjangirhe/To-do-for-AI/internal/bridge"
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
+	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/server"
 	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
@@ -52,7 +53,7 @@ Usage:
   todo uninstall [--delete-data]            remove agent entries and the CLI link
   todo version
 
-Data folder: %s (override with TODO_FOR_AI_HOME)
+Data folder: %s (override with FETCHUP_HOME)
 `
 
 func main() {
@@ -124,6 +125,8 @@ func serve(ctx context.Context, home string, args []string) (err error) {
 	service := fs.Bool("service", false, "run by the desktop app's system service: log to the logs folder")
 	fs.Parse(args)
 
+	home, moveErr := adoptHome(ctx, home, *addr)
+
 	level := slog.LevelInfo
 	if *quiet {
 		level = slog.LevelWarn
@@ -138,6 +141,9 @@ func serve(ctx context.Context, home string, args []string) (err error) {
 		}
 	}
 	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: level}))
+	if moveErr != nil {
+		log.Warn("the data folder keeps its old name for now", "folder", home, "err", moveErr)
+	}
 	if *service {
 		// main prints the error to stderr, which nobody sees here.
 		defer func() {
@@ -176,11 +182,56 @@ func serve(ctx context.Context, home string, args []string) (err error) {
 		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log, Agents: connectedAgents,
 	}
 	gate := server.NewGate(opt)
+	if config.HomeOverride() == "" {
+		go renameAgentEntries(log) // `claude mcp` can take seconds
+	}
 	closeDatabase := serveDatabase(ctx, home, cfg, gate, opt, log)
 	err = server.Serve(ctx, ln, gate, log)
 	shutdown()
 	closeDatabase()
 	return err
+}
+
+// adoptHome moves a data folder that still has its old name, and returns the
+// folder to use. It does so before the log is opened, because Windows can't
+// move a folder with an open file in it. While another server has the port,
+// the folder is that one's, and stays.
+func adoptHome(ctx context.Context, home, addr string) (string, error) {
+	if !config.NeedsMove(home) {
+		return config.MoveHome(home)
+	}
+	cfg, err := config.Load(home)
+	if err != nil {
+		return home, nil // serve reports it
+	}
+	if addr == "" {
+		addr = "127.0.0.1:" + strconv.Itoa(cfg.Port)
+	}
+	ln, err := server.Listen(ctx, addr)
+	if err != nil {
+		return home, nil // so is this
+	}
+	defer ln.Close()
+	if err := localpg.Stop(ctx, home); err != nil {
+		return home, err
+	}
+	return config.MoveHome(home)
+}
+
+// renameAgentEntries gives entries and guides that older versions added to
+// the agents their present name.
+func renameAgentEntries(log *slog.Logger) {
+	env, err := agents.Default()
+	if err != nil {
+		return
+	}
+	for _, id := range agents.IDs {
+		if changed, err := env.Rename(id); err != nil {
+			log.Warn("agent entry not renamed", "agent", id, "err", err)
+		} else if changed {
+			log.Warn("agent entry renamed; restart the agent to use it", "agent", id, "name", agents.ServerName)
+		}
+	}
 }
 
 // connectedAgents names the agents that have the bridge in their config.
@@ -215,7 +266,7 @@ func runBridge(ctx context.Context, home string, args []string) error {
 
 	// The app was updated: so is the guide it installed for this agent. Not
 	// from a test copy with its own data folder.
-	if *agent != "" && os.Getenv("TODO_FOR_AI_HOME") == "" {
+	if *agent != "" && config.HomeOverride() == "" {
 		if env, err := agents.Default(); err == nil && slices.Contains(agents.IDs, *agent) {
 			if changed, err := env.RefreshSkill(*agent); err != nil {
 				log.Warn("agent guide not updated", "err", err)

@@ -1,6 +1,6 @@
 ---
-name: todo-for-ai
-description: What Fetchup (formerly To-do for AI) is for and how to work with it. It is the to-do list the user shares with their agents (MCP server "todo-for-ai", item ids like td_8f2k3x). Use when starting or finishing a to-do, saving work for later, looking for what was decided or done before, splitting work between agents, or wanting to ask the user a question about a to-do.
+name: fetchup
+description: What Fetchup (formerly To-do for AI) is for and how to work with it. It is the to-do list the user shares with their agents (MCP server "fetchup", item ids like td_8f2k3x). Use when starting or finishing a to-do, saving work for later, looking for what was decided or done before, splitting work between agents, or wanting to ask the user a question about a to-do.
 ---
 
 # Working with Fetchup

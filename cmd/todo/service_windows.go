@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"unicode/utf16"
 
+	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localserver"
 )
 
@@ -32,27 +33,31 @@ func appService() localserver.Service {
 	return taskService{name: taskName()}
 }
 
-// sideBySide reports a copy run with its own data folder (TODO_FOR_AI_HOME).
+// sideBySide reports a copy run with its own data folder (FETCHUP_HOME).
 // The scheduled task is one per user and always serves the default data
 // folder, so such a copy must never start, end, register or remove it:
 // that would act on the user's real server.
-func sideBySide() bool { return os.Getenv("TODO_FOR_AI_HOME") != "" }
+func sideBySide() bool { return config.HomeOverride() != "" }
 
 // taskName includes the user name: task names are shared by every account
-// on the machine. It has the app's old name, so that an update changes the
-// existing task and doesn't add a second one.
-func taskName() string {
+// on the machine.
+func taskName() string { return "Fetchup Server (" + taskUser() + ")" }
+
+// oldTaskName is the task's name before 0.6. enableService and
+// disableService remove it.
+func oldTaskName() string { return "To-do for AI Server (" + taskUser() + ")" }
+
+func taskUser() string {
 	u := os.Getenv("USERNAME")
 	if u == "" {
 		u = "user"
 	}
-	u = strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`\/:*?"<>|`, r) {
 			return '_'
 		}
 		return r
 	}, u)
-	return "To-do for AI Server (" + u + ")"
 }
 
 // schtasks runs schtasks.exe without a console window: todo may itself be
@@ -142,7 +147,7 @@ func (s taskService) Restart() error {
 // enableService registers the task to run exe at log on, and starts it.
 func enableService(exe string) error {
 	if sideBySide() {
-		return errors.New("TODO_FOR_AI_HOME is set; the scheduled task always serves the default data folder, so it isn't changed for another one")
+		return errors.New("FETCHUP_HOME is set; the scheduled task always serves the default data folder, so it isn't changed for another one")
 	}
 	user := os.Getenv("USERNAME")
 	if d := os.Getenv("USERDOMAIN"); d != "" {
@@ -160,6 +165,9 @@ func enableService(exe string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := removeTask(oldTaskName()); err != nil {
+		return err
+	}
 	name := taskName()
 	if _, err := schtasks("/Create", "/TN", name, "/XML", f.Name(), "/F"); err != nil {
 		return err
@@ -172,12 +180,17 @@ func disableService() (bool, error) {
 	if sideBySide() {
 		return false, nil
 	}
-	s := taskService{name: taskName()}
-	if _, err := schtasks("/Query", "/TN", s.name); err != nil {
+	old, oldErr := removeTask(oldTaskName())
+	removed, err := removeTask(taskName())
+	return old || removed, errors.Join(oldErr, err)
+}
+
+func removeTask(name string) (bool, error) {
+	if _, err := schtasks("/Query", "/TN", name); err != nil {
 		return false, nil
 	}
-	schtasks("/End", "/TN", s.name)
-	if _, err := schtasks("/Delete", "/TN", s.name, "/F"); err != nil {
+	schtasks("/End", "/TN", name)
+	if _, err := schtasks("/Delete", "/TN", name, "/F"); err != nil {
 		return false, err
 	}
 	return true, nil

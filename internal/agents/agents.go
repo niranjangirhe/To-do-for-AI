@@ -1,7 +1,7 @@
 // Package agents adds, checks and removes the `todo mcp` bridge in each
 // agent's own MCP config: Claude Code, Codex and Antigravity.
 //
-// Edits are merge-only: only our one entry ("todo-for-ai") changes, every
+// Edits are merge-only: only our one entry ("fetchup") changes, every
 // write is atomic, and the first time a file is changed a backup is kept
 // next to it. Formats and paths are in docs/research/agents.md.
 //
@@ -21,10 +21,15 @@ import (
 )
 
 // ServerName is the name of our entry in every agent's config.
-const ServerName = "todo-for-ai"
+const ServerName = "fetchup"
+
+// oldName is what our entry and guide were called before 0.6. Entries with it
+// are read like ours, and renamed by Setup, by Remove and when the server
+// starts (Rename).
+const oldName = "todo-for-ai"
 
 // BackupSuffix is added to a config file's name for the one-time backup.
-const BackupSuffix = ".todo-for-ai.bak"
+const BackupSuffix = ".fetchup.bak"
 
 // Agent IDs.
 const (
@@ -281,6 +286,13 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 	if !filepath.IsAbs(todoPath) {
 		return false, fmt.Errorf("the todo path must be absolute, got %q", todoPath)
 	}
+	renamed, err := e.Rename(id)
+	if err != nil {
+		return false, err
+	}
+	if renamed {
+		defer func() { changed = true }()
+	}
 	st, err := e.Status(id)
 	if err != nil {
 		return false, err
@@ -319,6 +331,9 @@ func (e Env) Setup(id, todoPath string, force bool) (changed bool, err error) {
 // reports whether anything changed.
 func (e Env) Remove(id string) (changed bool, err error) {
 	e = e.withDefaults()
+	if _, err := e.Rename(id); err != nil {
+		return false, err
+	}
 	if changed, err = e.removeEntry(id); err != nil {
 		return changed, err
 	}

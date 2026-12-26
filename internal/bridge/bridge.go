@@ -83,7 +83,7 @@ func Run(ctx context.Context, opt Options) error {
 		}
 	}
 
-	local := mcp.NewServer(&mcp.Implementation{Name: "todo-for-ai", Title: "Fetchup", Version: opt.Version},
+	local := mcp.NewServer(&mcp.Implementation{Name: "fetchup", Title: "Fetchup", Version: opt.Version},
 		&mcp.ServerOptions{Instructions: defs.instructions, Capabilities: &mcp.ServerCapabilities{}})
 	for _, t := range defs.tools {
 		local.AddTool(t, b.forwardTool)
