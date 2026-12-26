@@ -17,6 +17,7 @@ import TodoCore
 ///     type <text>
 ///     swipe <window> <x> <y> <dx>  a two-finger swipe
 ///     scroll <window> <x> <y> <dy>  what is at that place, down by dy
+///     scrollx <window> <x> <y> <dx>  the same, sideways
 ///     menu <Menu>/<Item>           performs it if enabled
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
@@ -134,6 +135,20 @@ final class DebugDriver {
             s.reflectScrolledClipView(s.contentView)
             try? await Task.sleep(for: .milliseconds(300))
             return "at \(Int(s.contentView.bounds.minY)) of \(Int(doc.frame.height))"
+        case "scrollx":
+            guard let w = window(a[1]) else { return "no window" }
+            let at = NSPoint(x: num(2), y: w.frame.height - num(3))
+            func wide(_ v: NSView) -> NSScrollView? {
+                v.subviews.reversed().lazy.compactMap(wide).first
+                    ?? (v as? NSScrollView).flatMap { $0.convert($0.bounds, to: nil).contains(at) && ($0.documentView?.frame.width ?? 0) > $0.frame.width ? $0 : nil }
+            }
+            guard let s = w.contentView.flatMap(wide), let doc = s.documentView else { return "nothing to scroll" }
+            var to = s.contentView.bounds
+            to.origin.x += num(4)
+            s.contentView.scroll(to: s.contentView.constrainBoundsRect(to).origin)
+            s.reflectScrolledClipView(s.contentView)
+            try? await Task.sleep(for: .milliseconds(300))
+            return "at \(Int(s.contentView.bounds.minX)) of \(Int(doc.frame.width)), \(Int(s.frame.width)) shown"
         case "rowactions":  // <row>: what a swipe on that row offers
             func table(_ v: NSView) -> NSTableView? {
                 if let t = v as? NSTableView, t.numberOfRows > Int(num(1)), t.window?.toolbar != nil, t.frame.width > 260 { return t }

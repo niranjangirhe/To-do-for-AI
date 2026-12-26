@@ -36,7 +36,7 @@ The first two could also be fixed in the current app before the redesign ships.
 - **Light:** New to-do asks for a title and who it is for (me, an agent, someone else). Progress is the agent's last step in words, never a percentage.
 - **Power:** copy the prompt from the keyboard, see what is running, and search or run commands from the palette.
 
-Everyone gets the same screen, so the Simple / Advanced switch goes away. The ID is looked up often, so it sits at the top; the notes for the agent are at the bottom.
+Everyone gets the same screen, so the Simple / Advanced switch goes away. The ID is looked up often, so it sits at the top; the context is at the bottom.
 
 ## Behaviour
 
@@ -49,7 +49,7 @@ Everyone gets the same screen, so the Simple / Advanced switch goes away. The ID
 - **Questions and warnings from the app** are drawn in its own design, never as a system dialog.
 - **Editing while an agent works:** allowed. The change appears in Progress so the agent can see it.
 - **An open to-do (Mac and Windows, `td_n3a0yg`)** starts with title, status, the ID with a copy button, priority and tags, and the last change with who made it. The ID is also on every row of the list. Links say who added them, and a question closed without an answer says when. All of it was already recorded; nothing is recorded for display only.
-- **Progress** has the steps and the changes to the notes for the agent in one timeline, newest first, with the chat a step came from.
+- **Progress** has the steps and the changes to the context in one timeline, newest first, with the chat a step came from.
 - **Long text** (over 400 characters or 6 line breaks) in progress, your notes, and earlier questions and answers is cut to five lines with "Show more". A question that waits for you is always shown in full. Of more than 10 progress entries the newest 10 show, with "Show more" for the rest. What was opened stays open when something changes.
 - **Activity (Mac and Windows):** what happened to all to-dos, as the last view in the sidebar, in the list's place with the clicked to-do beside it. Newest first, 100 at a time. The Mac also has it as a window (Window > Activity).
 - **Someone else:** a plain name on the to-do. Real sharing belongs to `td_h6ndpz`.

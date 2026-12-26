@@ -1,7 +1,7 @@
 import SwiftUI
 import TodoCore
 
-/// One to-do: its ID and details, the question, progress and notes for the agent.
+/// One to-do: its ID and details, the question, progress and context.
 struct DetailView: View {
     let id: String
     /// In a window of its own: a linked to-do then opens in another one.
@@ -155,14 +155,14 @@ struct DetailView: View {
             Divider()
             Button { showContext.toggle() } label: {
                 HStack {
-                    SectionTitle("Notes for the agent")
+                    SectionTitle("Context")
                     Spacer()
                     Text(showContext ? "Hide" : "Show").fontWeight(.semibold).foregroundStyle(Theme.link)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Notes for the agent")
+            .accessibilityLabel("Context")
             .accessibilityValue(showContext ? "Shown" : "Hidden")
             if showContext {
                 MarkdownView(text: context)

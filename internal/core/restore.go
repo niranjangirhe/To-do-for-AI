@@ -204,9 +204,9 @@ func (op *Op) Describe() (what, text string) {
 		var in contextArgs
 		args(&in)
 		if in.Mode == ContextReplace {
-			return "Rewrote the notes for the agent", in.Body
+			return "Rewrote the context", in.Body
 		}
-		return "Added to the notes for the agent", in.Body
+		return "Added to the context", in.Body
 	case "progress":
 		var in progressArgs
 		args(&in)

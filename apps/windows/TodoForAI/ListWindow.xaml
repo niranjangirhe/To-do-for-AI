@@ -345,11 +345,11 @@
                                              local:Ui.Placeholder="For you and other people" AutomationProperties.Name="Notes" />
                                     <TextBlock Text="{Binding NotesError}" Style="{StaticResource FieldError}" />
 
-                                    <TextBlock Text="Notes for the agent" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
+                                    <TextBlock Text="Context" Style="{StaticResource FieldLabel}" Margin="0,16,0,6" />
                                     <TextBox Style="{StaticResource LongField}" MinHeight="120" MaxHeight="280"
                                              FontFamily="{StaticResource CodeFont}" FontSize="13"
                                              Text="{Binding Context, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="Notes for the agent" />
+                                             AutomationProperties.Name="Context" />
                                     <TextBlock Text="{Binding ContextError}" Style="{StaticResource FieldError}" />
                                 </StackPanel>
                             </StackPanel>
@@ -383,7 +383,7 @@
             </Border>
         </DataTemplate>
 
-        <!-- One line of a version of the notes for the agent -->
+        <!-- One line of a version of the context -->
         <DataTemplate x:Key="DiffTemplate" DataType="{x:Type core:DiffLine}">
             <Border Padding="14,1.5" AutomationProperties.Name="{Binding ReadAs}">
                 <Border.Style>
@@ -454,7 +454,7 @@
                                 <!-- Only the lines on screen are drawn: there can be thousands. -->
                                 <ItemsControl ItemsSource="{Binding Lines}" ItemTemplate="{StaticResource DiffTemplate}"
                                               VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True"
-                                              AutomationProperties.Name="The notes in this version">
+                                              AutomationProperties.Name="The context in this version">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
@@ -862,13 +862,13 @@
                                             <StackPanel>
                                                 <DockPanel Height="46">
                                                     <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ContextLabel}"
-                                                            Click="ContextToggle_Click" ToolTip="Show or hide the notes for the agent" />
-                                                    <TextBlock Text="Notes for the agent" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                            Click="ContextToggle_Click" ToolTip="Show or hide the context" />
+                                                    <TextBlock Text="Context" FontWeight="SemiBold" VerticalAlignment="Center"
                                                                AutomationProperties.HeadingLevel="Level3" />
                                                 </DockPanel>
                                                 <RichTextBox Style="{StaticResource ReadOnlyText}" Margin="0,2,11,16" local:Ui.Markdown="{Binding ShownContext}"
                                                              Visibility="{Binding ContextOpen, Converter={StaticResource Show}}"
-                                                             AutomationProperties.Name="Notes for the agent" />
+                                                             AutomationProperties.Name="Context" />
                                                 <StackPanel Visibility="{Binding ContextOpen, Converter={StaticResource Show}}">
                                                     <Button Style="{StaticResource MoreButton}" Content="{Binding EarlierLabel}" Margin="-8,-8,0,12" Click="History_Click"
                                                             Visibility="{Binding HasEarlierVersions, Converter={StaticResource Show}}" />

@@ -840,7 +840,7 @@ public sealed class MainModel : Observable
         Dialog = new FormModel(store, ShownProject?.ProjectId);
     }
 
-    /// <summary>The earlier versions of the notes for the agent.</summary>
+    /// <summary>The earlier versions of the context.</summary>
     public void ShowHistory()
     {
         if (detail?.Item is not { ContextVersions: { Count: > 0 } versions } || store.Client is not { } c) return;

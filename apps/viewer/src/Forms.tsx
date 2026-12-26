@@ -448,7 +448,7 @@ function EditForm({ start }: { start: Item }) {
             {(p) => <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} {...p} />}
           </Field>
           <Field
-            label="Notes for the agent"
+            label="Context"
             hint="Everything an agent needs to do this. Markdown works. Older versions are kept."
             value={context}
             max={65536}

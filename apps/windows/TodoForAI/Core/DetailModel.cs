@@ -147,7 +147,7 @@ public sealed class DetailModel(string id) : Observable
     public string Facts { get; private set; } = "";
     /// <summary>"Last changed by Claude Code, 5 min ago"</summary>
     public string Changed { get; private set; } = "";
-    /// <summary>How many versions of the notes for the agent came before
+    /// <summary>How many versions of the context came before
     /// this one.</summary>
     public int EarlierVersions => Item is { ContextVersion: > 1 } i ? i.ContextVersion - 1 : 0;
     public bool HasEarlierVersions => EarlierVersions > 0;

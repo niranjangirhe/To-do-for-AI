@@ -55,7 +55,7 @@ static class LogicTests
         var d = new DetailModel("td_1");
         d.Show(item, "open", "sam", At(60 * 60 * 24 * 2));
         Same(string.Join("|", d.Steps.Select(s => s.What)),
-            "Marked as done|Changed the notes for the agent|Built|Built|Changed the notes for the agent|Started|Created this to-do");
+            "Marked as done|Changed the context|Built|Built|Changed the context|Started|Created this to-do");
         Same(d.Steps[4].By, "by you");
         Same(d.Steps[0].When, "2 days ago");
         Same(d.Facts, "Normal priority · Tags: a, b");
@@ -67,7 +67,7 @@ static class LogicTests
         d.Show(item with { ContextVersion = 1, ContextVersions = [new(1, Claude, t0)] }, "open", "sam", t0);
         Check(d.Steps.Count == 5 && !d.HasEarlierVersions);
         d.Show(item with { ContextVersion = 1, ContextVersions = [new(1, Claude, At(5))] }, "open", "sam", t0);
-        Same(d.Steps[4].What, "Changed the notes for the agent");
+        Same(d.Steps[4].What, "Changed the context");
 
         // Ten are shown, with no button; with eleven there is one.
         var many = Enumerable.Range(0, 10).Select(n => P(n, "Step " + n)).ToArray();
@@ -114,7 +114,7 @@ static class LogicTests
         Check(ActivityEntry.Merge(A(150, 250), A(0, 120)).SequenceEqual(A(150, 250)));
         // Less than a page is everything there is.
         Check(ActivityEntry.Merge(A(0, 5), A(0, 9)).SequenceEqual(A(0, 5)));
-        Same(Wording.ActivityText(new(DateTimeOffset.UnixEpoch, Claude, "td_1", "T", "todo", "context", Version: 2)), "Changed the notes for the agent");
+        Same(Wording.ActivityText(new(DateTimeOffset.UnixEpoch, Claude, "td_1", "T", "todo", "context", Version: 2)), "Changed the context");
         Same(Wording.ActivityText(new(DateTimeOffset.UnixEpoch, Claude, "td_1", "T", "handoff", "progress", "created")), "Created this handoff");
     }
 
@@ -466,6 +466,7 @@ static class LogicTests
         b = Markdown.Parse("a **bold\ntext** b\n- item\n  more");
         Check(b[0].Spans.Single(s => s.Bold).Text == "bold\ntext" && b[1].Kind == BlockKind.Item);
         Same(string.Concat(b[1].Spans.Select(s => s.Text)), "item\nmore");
+        MdTables();
         var s = Markdown.Spans("see [docs](https://a.example/x) or [bad](javascript:alert(1)) at https://b.example/y. End");
         Same(string.Join("|", s.Where(x => x.Link != null).Select(x => x.Link)), "https://a.example/x|https://b.example/y");
         Same(string.Concat(s.Select(x => x.Text)), "see docs or [bad](javascript:alert(1)) at https://b.example/y. End");
@@ -484,6 +485,45 @@ static class LogicTests
         Markdown.Parse(new string('*', 60000));
         Markdown.Parse(string.Concat(Enumerable.Repeat("[a](", 15000)));
         Check(clock.Elapsed < TimeSpan.FromSeconds(6), clock.Elapsed.ToString());
+    }
+
+    static string Here([System.Runtime.CompilerServices.CallerFilePath] string file = "") => System.IO.Path.GetDirectoryName(file)!;
+    static string Text(IReadOnlyList<MdSpan> spans) => string.Concat(spans.Select(s => s.Text));
+
+    /// <summary>The same cases as in the Mac app's CoreTests.</summary>
+    static void MdTables()
+    {
+        string Show(string text) => string.Join(" ", Markdown.Parse(text).Select(b => b.Kind + (b.Level > 0 ? b.Level.ToString() : "") + ":"
+            + (b.Table is { } t ? string.Join(",", t.Align) + "/" + string.Join("/", t.Rows.Select(r => string.Join(",", r.Select(Text)))) : b.Marker + Text(b.Spans))));
+        // No outer pipes, a short and a long row, a line break, `<br>` as code.
+        Same(Show("Name | Count | Note\n:-- | --: | :-:\na | 1\nb<br/>c | 2 | `<br>` | extra\n\nafter | that"),
+            "Table:Left,Right,Center/Name,Count,Note/a,1,/b\nc,2,<br> Paragraph:after | that");
+        Same(Show("| A | B |\r\n|---|:-:|\r\n| 1 | x \\| y |"), "Table:Left,Center/A,B/1,x | y");
+        Same(Show("a | b\n- | x"), "Paragraph:a | b Item:•| x");
+        Check(Markdown.Parse("|A|\n|-|\n|**b** [l](https://a.example)|")[0].Table!.Rows[1][0] is [{ Bold: true }, _, { Link: "https://a.example/" }]);
+
+        Same(string.Join(" ", TableWidths.Fit([40, 90], [40, 300], 400)), "40 300");
+        Same(string.Join(" ", TableWidths.Fit([40, 90], [40, 300], 200)), "40 160");
+        Same(string.Join(" ", TableWidths.Fit([90, 90, 90], [200, 200, 200], 200)), "90 90 90");
+        Same(string.Join(" ", TableWidths.Fit([90], [5000], 300)), "300");
+        Same(TableWidths.Least(30, 30), 30.0);
+        Same(TableWidths.Least(900, 700), 160.0);
+
+        Same(Show("1. one\n\n   ```sh\n   ls\n     -l\n   ```\n   more\n   - sub\n2. two\n```\nx\n```\ntext"),
+            "Item:1.one Code1:ls\n  -l Item:more Item1:•sub Item:2.two Code:x Paragraph:text");
+        Same(Show("- a\n  ```\n  x\n  ```\ntext"), "Item:•a Code1:x Paragraph:text");
+        Same(Show("- a\n  - b\n\n  ```\n  x\n  ```"), "Item:•a Item1:•b Code1:x");
+        Same(Show("````md\n```\nx\n```\n````"), "Code:```\nx\n```");
+        Same(Show("a\n\n- - -\n* * *"), "Paragraph:a Rule: Rule:");
+        Same(Show("- a\n\n  still a\n\nnot a"), "Item:•a\nstill a Paragraph:not a");
+        Same(string.Join(" ", Markdown.Parse("> one\n>\n> - two\n> > three")[0].Children!.Select(b => b.Kind)), "Paragraph Item Quote");
+        Check(Markdown.Parse(new string('>', 5000) + " x").Count == 1);
+
+        // The Mac app's tests read the same text; it is also for looking at both apps.
+        var sample = Markdown.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(Here(), "..", "..", "shared", "markdown-sample.md")));
+        var kinds = string.Concat(sample.Select(b => b.Kind == BlockKind.Paragraph ? 'p' : b.Kind.ToString().ToLowerInvariant()[0]));
+        Same(kinds, "hphiiiiciiihqhchththththtrprp");
+        Same(sample.First(b => b.Kind == BlockKind.Quote).Children!.Count, 6);
     }
 
     static void Icons()

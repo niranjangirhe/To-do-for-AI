@@ -15,7 +15,7 @@ The approved look is in `docs/UI-DESIGN.md`. In short:
 
 **Menu bar** (always there): an icon with the number of to-dos that need you. A click opens a drawn panel: what needs you, what is running, Open To-do for AI, Quick Add, Agents and Server, Settings, Quit. "Agents and Server", or a right-click on the icon, opens a normal menu with everything else: status, agents on/off, where the list is, start/stop the server, updates.
 
-**Window:** a native three-column window: a sidebar (Overview, the four groups, projects), the list, and the chosen to-do with its question and reply box, progress and notes for the agent. Double-click opens a to-do in its own window; swiping a row shows Copy and Done. The Dock icon and the main menu show only while a window is open.
+**Window:** a native three-column window: a sidebar (Overview, the four groups, projects), the list, and the chosen to-do with its question and reply box, progress and context. Double-click opens a to-do in its own window; swiping a row shows Copy and Done. The Dock icon and the main menu show only while a window is open.
 
 **Quick Add** (⌃⌥Space from any app, changeable or off in Settings) and **notifications** (only when an agent asks something; you can reply in the notification; off switch in Settings).
 

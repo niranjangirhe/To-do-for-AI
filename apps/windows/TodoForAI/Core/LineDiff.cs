@@ -6,7 +6,7 @@ namespace TodoForAI.Core;
 
 public enum LineChange { Same, Added, Removed }
 
-/// <summary>One line of a version of the notes for the agent. ReadAs is for
+/// <summary>One line of a version of the context. ReadAs is for
 /// a screen reader, which doesn't see the colour.</summary>
 public sealed record DiffLine(LineChange Change, string Text)
 {

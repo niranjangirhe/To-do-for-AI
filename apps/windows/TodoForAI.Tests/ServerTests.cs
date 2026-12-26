@@ -108,9 +108,9 @@ static class ServerTests
             await Until(() => m.Detail?.Id == id && m.Detail.Loaded);
             var chosen = m.Selected;
             await Agent("PUT", $"/items/{id}/context", new { context = "First notes", mode = "replace" });
-            await Until(() => First().What == "Changed the notes for the agent by Claude Code");
+            await Until(() => First().What == "Changed the context by Claude Code");
             Check(m.Selected == chosen && m.Entries[1] == chosen);
-            await Until(() => m.Detail.Steps[0].What == "Changed the notes for the agent");
+            await Until(() => m.Detail.Steps[0].What == "Changed the context");
             // The next pages, until there are no more; every entry once.
             for (var i = 0; i < 130; i++) await Agent("POST", $"/items/{id}/progress", new { step = "Step " + i, note = "" });
             await store.Refresh();
@@ -400,9 +400,9 @@ static class ServerTests
             Same((saved.Title, saved.Summary, saved.Notes, saved.Priority, saved.For, saved.Context), ("Edited", "The agent's words.", "Line 1\nLine 2", "high", store.Me, "My notes"));
             Same(string.Join(",", saved.Tags!), "one,two");
             await Until(() => m.Detail.Title == "Edited" && m.Detail.HasContext);
-            // The changes to the notes for the agent are in the progress, and
+            // The changes to the context are in the progress, and
             // the versions can be read.
-            await Until(() => m.Detail.Item!.ContextVersion == 2 && m.Detail.Steps.Count(x => x.What == "Changed the notes for the agent") == 2);
+            await Until(() => m.Detail.Item!.ContextVersion == 2 && m.Detail.Steps.Count(x => x.What == "Changed the context") == 2);
             Check(m.Detail.Changed.StartsWith("Last changed by you, "), m.Detail.Changed);
             Same(m.Detail.Facts, "High priority · Tags: one, two");
             m.ShowHistory();

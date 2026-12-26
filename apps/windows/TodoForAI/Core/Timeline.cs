@@ -5,13 +5,13 @@ using System.Linq;
 namespace TodoForAI.Core;
 
 /// <summary>One line of a to-do's Progress section: a step, or with
-/// IsContext a change to the notes for the agent. Key stays the same when
+/// IsContext a change to the context. Key stays the same when
 /// newer entries come, so that an entry that was opened stays open.</summary>
 public sealed record TimelineEntry(ProgressEntry Entry, bool IsContext, string Key)
 {
     /// <summary>
     /// Everything recorded about an item, newest first: its steps, and the
-    /// changes to the notes for the agent. Notes that came with the item are
+    /// changes to the context. Notes that came with the item are
     /// part of creating it. As in the server's activity feed, a step comes
     /// before a change of the same moment.
     /// </summary>

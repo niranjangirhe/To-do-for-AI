@@ -235,7 +235,7 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         i.contextVersions = [.init(version: 1, author: claude, createdAt: t0), .init(version: 2, author: me, createdAt: at(15)),
                              .init(version: 3, author: claude, createdAt: at(30))]
         #expect(i.timeline.map { Wording.progress($0).text }
-            == ["Marked as done", "Changed the notes for the agent", "Built", "Built", "Changed the notes for the agent", "Started", "Created this to-do"])
+            == ["Marked as done", "Changed the context", "Built", "Built", "Changed the context", "Started", "Created this to-do"])
         #expect(Set(i.timeline.map(\.id)).count == 7)
         // An entry keeps its id when newer ones come, also a repeated one.
         let before = i.timeline.map(\.id)
@@ -263,7 +263,7 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         func a(_ type: String, _ step: String?) -> Activity {
             Activity(at: t0, author: claude, itemId: "td_1", itemTitle: "T", itemKind: "handoff", type: type, step: step)
         }
-        #expect(Wording.activity(a("context", nil), me: "") == "Changed the notes for the agent by Claude Code")
+        #expect(Wording.activity(a("context", nil), me: "") == "Changed the context by Claude Code")
         #expect(Wording.activity(a("progress", "created"), me: "") == "Created this handoff by Claude Code")
     }
 
@@ -382,8 +382,54 @@ private func asked(_ id: String, _ text: String, _ status: String = "open", answ
         #expect(b[3] == .code("todo # not a heading"))
         #expect(b[4] == .quote([.paragraph("quoted")]))
         #expect(b[5] == .rule)
-        #expect(b[6] == .table(header: ["A", "B"], rows: [["1", "x | y"]]))
+        #expect(b[6] == .table(header: ["A", "B"], rows: [["1", "x | y"]], align: [.leading, .center]))
         #expect(b.count == 7)
+    }
+
+    @Test func tables() {
+        // No outer pipes, a short and a long row, a line break, `<br>` as code.
+        let b = Markdown.parse("Name | Count | Note\n:-- | --: | :-:\na | 1\nb<br/>c | 2 | `<br>` | extra\n\nafter | that")
+        #expect(b == [.table(header: ["Name", "Count", "Note"], rows: [["a", "1", ""], ["b\nc", "2", "`<br>`"]], align: [.leading, .trailing, .center]),
+                      .paragraph("after | that")])
+        #expect(Markdown.parse("a | b\n- | x") == [.paragraph("a | b"), .list([.init(marker: .bullet, level: 0, text: "| x")])])
+    }
+
+    @Test func columnWidths() {
+        // Room for all: as wide as the text. Too little: the long one wraps.
+        #expect(TableWidths.fit(least: [40, 90], ideal: [40, 300], available: 400) == [40, 300])
+        #expect(TableWidths.fit(least: [40, 90], ideal: [40, 300], available: 200) == [40, 160])
+        // Not even that: wider than the room, so it scrolls.
+        #expect(TableWidths.fit(least: [90, 90, 90], ideal: [200, 200, 200], available: 200) == [90, 90, 90])
+        #expect(TableWidths.fit(least: [90], ideal: [5000], available: 300) == [300])
+        #expect(TableWidths.least(ideal: 30, longestWord: 30) == 30)
+        #expect(TableWidths.least(ideal: 900, longestWord: 700) == 160)
+    }
+
+    @Test func codeInLists() {
+        let b = Markdown.parse("1. one\n\n   ```sh\n   ls\n     -l\n   ```\n   more\n   - sub\n2. two\n```\nx\n```\ntext")
+        #expect(b == [.list([.init(marker: .number(1), level: 0, text: "one"), .init(marker: .none, level: 0, text: "ls\n  -l", isCode: true),
+                             .init(marker: .none, level: 0, text: "more"), .init(marker: .bullet, level: 1, text: "sub"),
+                             .init(marker: .number(2), level: 0, text: "two")]),
+                      .code("x"), .paragraph("text")])
+        #expect(Markdown.parse("- a\n  ```\n  x\n  ```\ntext").last == .paragraph("text"))
+        #expect(Markdown.parse("- a\n  - b\n\n  ```\n  x\n  ```") == [.list([.init(marker: .bullet, level: 0, text: "a"), .init(marker: .bullet, level: 1, text: "b"),
+                                                                              .init(marker: .none, level: 0, text: "x", isCode: true)])])
+        #expect(Markdown.parse("````md\n```\nx\n```\n````") == [.code("```\nx\n```")])
+    }
+
+    /// The same text is parsed by the Windows app's tests, and is for looking
+    /// at both apps.
+    @Test func sample() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../shared/markdown-sample.md")
+        let b = Markdown.parse(try String(contentsOf: file, encoding: .utf8))
+        let kinds = b.map { block in
+            switch block {
+            case .heading: "h"; case .paragraph: "p"; case .code: "c"; case .quote: "q"; case .list: "l"; case .table: "t"; case .rule: "r"
+            }
+        }
+        #expect(kinds.joined() == "hphlhqhchththththtrprp")
+        guard case .quote(let inner) = b[5] else { Issue.record("no quote"); return }
+        #expect(inner.count == 5)
     }
 
     @Test func untrustedText() {

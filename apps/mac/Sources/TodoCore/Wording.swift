@@ -126,13 +126,12 @@ public enum Wording {
         }
     }
 
-    /// One line of the Progress section: a step, or a change to the notes
-    /// for the agent.
+    /// One line of the Progress section: a step, or a change to the context.
     public static func progress(_ e: TimelineEntry, kind: String = "todo") -> (text: String, note: String?) {
         e.isContext ? (contextChanged, nil) : progress(e.entry, kind: kind)
     }
 
-    public static let contextChanged = "Changed the notes for the agent"
+    public static let contextChanged = "Changed the context"
 
     /// One line of the activity of all to-dos: "Started by Claude Code".
     public static func activity(_ a: Activity, me: String) -> String {

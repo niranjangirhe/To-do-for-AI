@@ -60,7 +60,7 @@ public sealed record Project(string Id, string Name);
 
 public sealed record ProgressEntry(DateTimeOffset At, Author Author, string Step, string? Note = null);
 
-/// <summary>Who changed the notes for the agent, and when. The text of a
+/// <summary>Who changed the context, and when. The text of a
 /// version is asked for by itself.</summary>
 public sealed record ContextVersion(int Version, Author Author, DateTimeOffset CreatedAt);
 

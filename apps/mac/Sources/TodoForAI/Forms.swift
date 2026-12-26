@@ -219,7 +219,7 @@ struct EditView: View {
             }
             Divider()
             if newerNotes {
-                FieldProblem("Someone saved newer notes for the agent while you were editing. Replace them with yours, or cancel to keep them. Replaced notes stay in the earlier versions.")
+                FieldProblem("Someone saved a newer context while you were editing. Replace it with yours, or cancel to keep it. A replaced context stays in the earlier versions.")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(EdgeInsets(top: 12, leading: 22, bottom: 0, trailing: 22))
             }
@@ -285,7 +285,7 @@ struct EditView: View {
                 TextField("Separate tags with commas", text: d.tags).textFieldStyle(.roundedBorder)
             }
             Labeled(label: "Notes", field: "notes", problem: problem("notes")) { editor(d.notes, height: 90) }
-            Labeled(label: "Notes for the agent", field: "context", problem: problem("context")) {
+            Labeled(label: "Context", field: "context", problem: problem("context")) {
                 editor(d.context, height: 170, monospaced: true)
             }
         }
@@ -341,7 +341,7 @@ struct EditView: View {
     }
 }
 
-// MARK: Earlier versions of the notes for the agent
+// MARK: Earlier versions of the context
 
 struct HistoryView: View {
     let id: String

@@ -260,7 +260,7 @@ const itemPath = (id: string) => `/items/${encodeURIComponent(id)}`
 
 export const getItem = (id: string) => api<Item>(itemPath(id))
 
-/** Without the notes for the agent, which can be long. For rows in a list. */
+/** Without the context, which can be long. For rows in a list. */
 export const getItemProgress = (id: string) => api<Item>(itemPath(id) + '?include=progress')
 
 export interface NewItem {

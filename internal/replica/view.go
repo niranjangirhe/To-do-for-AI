@@ -232,7 +232,7 @@ func (c *Copy) needsYou(ctx context.Context) ([]NeedsYou, error) {
 			n.Message = "This to-do was deleted on another device while you changed it here."
 		case ReasonTooLong:
 			n.CanTryAgain = true
-			n.Message = "Together with what another device added, the notes for the agent got too long. Shorten them, then try again."
+			n.Message = "Together with what another device added, the context got too long. Shorten it, then try again."
 		default:
 			n.CanTryAgain = true
 			n.Message = strings.ToUpper(message[:min(1, len(message))]) + message[min(1, len(message)):]

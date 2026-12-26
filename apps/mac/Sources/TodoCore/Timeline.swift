@@ -3,7 +3,7 @@ import Foundation
 /// One line of a to-do's Progress section.
 public struct TimelineEntry: Sendable, Hashable, Identifiable {
     public var entry: ProgressEntry
-    /// A change to the notes for the agent, rather than a step.
+    /// A change to the context, rather than a step.
     public var isContext: Bool
     /// Stays the same when newer entries come, so that an entry that was
     /// opened stays open.
@@ -12,7 +12,7 @@ public struct TimelineEntry: Sendable, Hashable, Identifiable {
 
 extension Item {
     /// Everything recorded about the item, newest first: its steps, and the
-    /// changes to the notes for the agent. Notes that came with the item are
+    /// changes to the context. Notes that came with the item are
     /// part of creating it. As in the server's activity feed, a step comes
     /// before a change of the same moment.
     public var timeline: [TimelineEntry] {

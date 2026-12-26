@@ -61,9 +61,9 @@ In this order:
 6. Earlier questions with their answers. Without one: "Closed without an answer, Yesterday"
 7. Linked to-dos: how they belong together, status, title and "Added by Claude Code, Yesterday". A sibling has no "Added by", because nobody links siblings.
 8. Progress
-9. Notes for the agent, folded, with "Earlier versions (2)" when there are any
+9. Context, folded, with "Earlier versions (2)" when there are any
 
-**Progress** is newest first: what happened, the note, who and when, and "Chat: …" when the chat is known. Changes to the notes for the agent are part of it. It shows 10 entries, then "Show more".
+**Progress** is newest first: what happened, the note, who and when, and "Chat: …" when the chat is known. Changes to the context are part of it. It shows 10 entries, then "Show more".
 
 **Long text** is cut to five lines with "Show more" and "Show less": over 400 characters or more than 6 line breaks. This goes for the user's notes, progress notes, and earlier questions and answers. An open question is always shown in full. What was unfolded stays unfolded when the to-do refreshes.
 

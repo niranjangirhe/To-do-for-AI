@@ -83,7 +83,7 @@ public struct APIClient: Sendable {
     }
 
     /// The item with everything its page shows. `known` are the versions of
-    /// the notes for the agent loaded before: they never change, so they are
+    /// the context loaded before: they never change, so they are
     /// only fetched again when there is a newer one. The first time both are
     /// fetched at once, so that opening a to-do takes no longer.
     public func itemWithHistory(_ id: String, known: [ContextVersion]? = nil) async throws -> Item {

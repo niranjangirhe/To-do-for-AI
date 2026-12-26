@@ -594,7 +594,7 @@ function Activity() {
             <span className="activity-what">
               <strong>{authorName(a.author, me)}</strong>{' '}
               {a.type === 'context'
-                ? 'changed the notes for the agent'
+                ? 'changed the context'
                 : lower(describeStep({ at: a.at, author: a.author, step: a.step ?? '', note: a.note }).what)}
               {', '}
               <time className="muted" dateTime={a.at} title={fullTime(a.at)}>

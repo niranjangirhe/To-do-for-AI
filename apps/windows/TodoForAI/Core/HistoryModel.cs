@@ -13,7 +13,7 @@ public sealed record VersionRow(int Version, string By)
     public override string ToString() => ReadAs;
 }
 
-/// <summary>Earlier versions of the notes for the agent, over the window:
+/// <summary>Earlier versions of the context, over the window:
 /// choose one to read it, or what changed in it.</summary>
 public sealed class HistoryModel : Observable
 {
@@ -24,7 +24,7 @@ public sealed class HistoryModel : Observable
 
     /// <summary>Newest first; the newest is chosen.</summary>
     public IReadOnlyList<VersionRow> Versions { get; }
-    public string Heading => "Notes for the agent";
+    public string Heading => "Context";
 
     public HistoryModel(ApiClient client, string id, IEnumerable<ContextVersion> versions, string me, DateTimeOffset now)
     {

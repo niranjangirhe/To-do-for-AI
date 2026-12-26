@@ -10,19 +10,29 @@ public indirect enum MarkdownBlock: Sendable, Equatable {
     case code(String)
     case quote([MarkdownBlock])
     case list([ListItem])
-    case table(header: [String], rows: [[String]])
+    /// Every row has as many cells as the header; `align` has one per column.
+    case table(header: [String], rows: [[String]], align: [ColumnAlignment])
     case rule
 
+    public enum ColumnAlignment: Sendable, Equatable { case leading, center, trailing }
+
     public struct ListItem: Sendable, Equatable {
-        public enum Marker: Sendable, Equatable { case bullet, number(Int), task(Bool) }
+        public enum Marker: Sendable, Equatable {
+            case bullet, number(Int), task(Bool)
+            /// More of the item before it, after a code block.
+            case none
+        }
         public var marker: Marker
         public var level: Int
         public var text: String
+        /// A code block that belongs to the item before it.
+        public var isCode: Bool
 
-        public init(marker: Marker, level: Int, text: String) {
+        public init(marker: Marker, level: Int, text: String, isCode: Bool = false) {
             self.marker = marker
             self.level = level
             self.text = text
+            self.isCode = isCode
         }
     }
 }
@@ -62,8 +72,15 @@ public enum Markdown {
                     i += 1
                 }
                 i += 1
-                flush()
-                out.append(.code(body.joined(separator: "\n")))
+                let code = body.joined(separator: "\n")
+                if !items.isEmpty, indent >= 2 {
+                    // It belongs to the item it is indented under.
+                    let level = max(0, indents.filter { $0 < indent }.count - 1)
+                    items.append(.init(marker: .none, level: level, text: code, isCode: true))
+                } else {
+                    flush()
+                    out.append(.code(code))
+                }
                 continue
             }
             if trimmed.isEmpty {
@@ -111,9 +128,10 @@ public enum Markdown {
                 i += 1
                 continue
             }
-            if trimmed.contains("|"), i + 1 < lines.count, isTableDivider(lines[i + 1]) {
+            if trimmed.contains("|"), i + 1 < lines.count, var align = tableDivider(lines[i + 1]) {
                 flush()
                 let header = cells(trimmed)
+                align = Array(align.prefix(header.count)) + Array(repeating: .leading, count: max(0, header.count - align.count))
                 var rows: [[String]] = []
                 i += 2
                 while i < lines.count, lines[i].contains("|"), !lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
@@ -122,11 +140,16 @@ public enum Markdown {
                     rows.append(row)
                     i += 1
                 }
-                out.append(.table(header: header, rows: rows))
+                out.append(.table(header: header, rows: rows, align: align))
                 continue
             }
-            if !items.isEmpty {  // a wrapped line of the last list item
-                items[items.count - 1].text += "\n" + trimmed
+            if items.last?.isCode == true, indent < 2 { flushList() }
+            if let last = items.last {  // a wrapped line of the last list item
+                if last.isCode {
+                    items.append(.init(marker: .none, level: last.level, text: trimmed))
+                } else {
+                    items[items.count - 1].text += "\n" + trimmed
+                }
             } else {
                 para.append(trimmed)
             }
@@ -209,9 +232,15 @@ public enum Markdown {
         return nil
     }
 
-    private static func isTableDivider(_ line: String) -> Bool {
-        let t = line.trimmingCharacters(in: .whitespaces)
-        return t.contains("-") && t.contains("|") && t.allSatisfy { "|-: ".contains($0) }
+    /// The alignments if this is the line under a table's header.
+    private static func tableDivider(_ line: String) -> [MarkdownBlock.ColumnAlignment]? {
+        guard line.contains("|"), line.contains("-") else { return nil }
+        var out: [MarkdownBlock.ColumnAlignment] = []
+        for cell in cells(line) {
+            guard cell.range(of: "^:?-+:?$", options: .regularExpression) != nil else { return nil }
+            out.append(!cell.hasSuffix(":") ? .leading : cell.hasPrefix(":") ? .center : .trailing)
+        }
+        return out
     }
 
     private static func cells(_ line: String) -> [String] {
@@ -219,6 +248,37 @@ public enum Markdown {
         if t.hasPrefix("|") { t.removeFirst() }
         if t.hasSuffix("|"), !t.hasSuffix("\\|") { t.removeLast() }
         return t.replacingOccurrences(of: "\\|", with: "\u{1}").components(separatedBy: "|")
-            .map { $0.replacingOccurrences(of: "\u{1}", with: "|").trimmingCharacters(in: .whitespaces) }
+            .map { lineBreaks($0.replacingOccurrences(of: "\u{1}", with: "|").trimmingCharacters(in: .whitespaces)) }
+    }
+
+    /// `<br>` is the only way to write a line break in a cell. It stays as
+    /// written inside `code`.
+    private static func lineBreaks(_ cell: String) -> String {
+        guard cell.contains("<") else { return cell }
+        return cell.components(separatedBy: "`").enumerated().map { i, part in
+            i.isMultiple(of: 2) ? part.replacingOccurrences(of: #"\s*<[bB][rR]\s*/?>\s*"#, with: "\n", options: .regularExpression) : part
+        }.joined(separator: "`")
+    }
+}
+
+/// How wide the columns of a table are. The same as `TableWidths` in the
+/// Windows app.
+public enum TableWidths {
+    /// `ideal` is a column's width with every cell on one line, `least` the
+    /// narrowest it is still easy to read at. With too little room for that,
+    /// the result is wider than `available` and the table scrolls sideways.
+    public static func fit(least: [Double], ideal: [Double], available: Double) -> [Double] {
+        if ideal.reduce(0, +) <= available { return ideal }
+        let spare = available - least.reduce(0, +)
+        if spare <= 0 { return least }
+        // Every column gets its least; the rest goes where text would wrap.
+        let wants = zip(least, ideal).map { min($1, available) - $0 }
+        let total = wants.reduce(0, +)
+        return zip(least, wants).map { $0 + spare * $1 / total }
+    }
+
+    /// Long words, such as addresses, may break; short text isn't squeezed.
+    public static func least(ideal: Double, longestWord: Double) -> Double {
+        min(ideal, max(90, min(longestWord, 160)))
     }
 }

@@ -178,7 +178,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
       <Progress it={it} />
       <div className="folds">
         {(it.context_version > 0 || !!it.context?.trim()) && (
-          <Fold label="Notes for the agent">
+          <Fold label="Context">
             <AgentNotes it={it} />
           </Fold>
         )}
@@ -454,11 +454,11 @@ function AgentNotes({ it }: { it: Item }) {
       ) : it.context?.trim() ? (
         <Markdown text={it.context} />
       ) : (
-        <p className="muted">These notes were cleared.</p>
+        <p className="muted">The context was cleared.</p>
       )}
       {it.context_version > 1 && (
         <button type="button" className="link" onClick={() => setHistory(!history)}>
-          {history ? 'Back to the notes' : `See all ${it.context_version} versions`}
+          {history ? 'Back to the context' : `See all ${it.context_version} versions`}
         </button>
       )}
     </>

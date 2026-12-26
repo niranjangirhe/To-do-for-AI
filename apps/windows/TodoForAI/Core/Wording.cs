@@ -196,7 +196,7 @@ public static class Wording
     public static bool IsAnswered(Item item) =>
         GroupOf(item.Status) == Group.Ready && LastStep(item.Progress) is { } e && IsAnswer(e);
 
-    public const string ContextChanged = "Changed the notes for the agent";
+    public const string ContextChanged = "Changed the context";
 
     /// <summary>One line of the activity of all to-dos: "Started".</summary>
     public static string ActivityText(ActivityEntry a) =>

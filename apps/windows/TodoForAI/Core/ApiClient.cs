@@ -103,7 +103,7 @@ public sealed class ApiClient : IDisposable
     public Task<Item> GetItem(string id, CancellationToken stop = default) => Get<Item>(Path(id), stop);
 
     /// <summary>The item with everything its page shows. `known` are the
-    /// versions of the notes for the agent loaded before: they never change,
+    /// versions of the context loaded before: they never change,
     /// so they are only fetched again when there is a newer one. The first
     /// time both are fetched at once, so that opening a to-do takes no
     /// longer.</summary>
@@ -119,7 +119,7 @@ public sealed class ApiClient : IDisposable
         return item with { ContextVersions = known };
     }
 
-    /// <summary>Every version of the notes for the agent, oldest first.</summary>
+    /// <summary>Every version of the context, oldest first.</summary>
     public async Task<List<ContextVersion>> ContextVersions(string id, CancellationToken stop = default) =>
         (await Get<VersionList>(Path(id) + "/context/versions", stop)).Versions ?? [];
 

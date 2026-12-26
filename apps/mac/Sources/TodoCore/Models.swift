@@ -163,7 +163,7 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public var progress: [ProgressEntry]?
     public var questions: [ItemQuestion]?
     public var links: [LinkedItem]?
-    /// Who changed the notes for the agent, and when. From a request of its
+    /// Who changed the context, and when. From a request of its
     /// own (APIClient.itemWithHistory); nil until then.
     public var contextVersions: [ContextVersion]?
 
