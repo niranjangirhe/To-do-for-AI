@@ -16,3 +16,6 @@
 
 # Bundled Postgres (make postgres)
 /build/
+
+# macOS Finder
+.DS_Store

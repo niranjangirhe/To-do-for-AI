@@ -22,7 +22,7 @@ import TodoCore
 ///     rowactions <row>             what swiping that row offers
 ///     size <window> <w> <h>        look <light|dark>
 ///     filter group <needs|running|ready|done|->   filter project <id|none|->
-///     ax <window>                  its controls with their names for VoiceOver
+///     ax <window>                  its controls with their names and values for VoiceOver
 ///     reopen                       as when the app is opened again from the Finder
 ///     panel | quickadd | reply <to-do> <question|-> <text>
 @MainActor
@@ -204,7 +204,8 @@ final class DebugDriver {
                 if ["AXCheckBox", "AXButton", "AXTextField", "AXTextArea", "AXPopUpButton", "AXRadioButton"].contains(role) {
                     let name = [get(e, "accessibilityLabel"), get(e, "accessibilityTitle"), (get(e, "accessibilityTitleUIElement") as? NSObject).flatMap { get($0, "accessibilityValue") }]
                         .compactMap { $0 as? String }.first { !$0.isEmpty }
-                    found.append("\(role) \(name ?? "NO NAME") (\(type(of: e)))")
+                    let value = get(e, "accessibilityValue") as? String ?? ""
+                    found.append("\(role) \(name ?? "NO NAME")\(value.isEmpty ? "" : " = \(value)") (\(type(of: e)))")
                 }
                 for c in get(e, "accessibilityChildren") as? [NSObject] ?? [] { walk(c, depth + 1) }
             }

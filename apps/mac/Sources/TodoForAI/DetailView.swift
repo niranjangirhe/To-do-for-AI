@@ -159,7 +159,7 @@ struct DetailView: View {
                         SectionTitle("Context")
                         Spacer()
                     }
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -5))
                 }
                 .accessibilityLabel("Context")
                 .accessibilityValue(showContext ? "Shown" : "Hidden")
@@ -168,10 +168,11 @@ struct DetailView: View {
                 }
                 .accessibilityLabel("Copy the context")
                 .help("Copy the whole context as Markdown")
-                // The same as a click on the title, which VoiceOver uses.
+                // The same as a click on the title, which VoiceOver and Tab use.
                 Button { showContext.toggle() } label: {
                     Text(showContext ? "Hide" : "Show").fontWeight(.semibold).foregroundStyle(Theme.link).contentShape(Rectangle().inset(by: -5))
                 }
+                .focusable(false)
                 .accessibilityHidden(true)
             }
             .buttonStyle(.plain)
