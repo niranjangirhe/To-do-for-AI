@@ -153,7 +153,11 @@ public static class Ui
                     // A hanging indent: the marker, a tab's width, the text.
                     p.Margin = new Thickness(22 + 20 * b.Level, 0, 0, 4);
                     p.TextIndent = -20;
-                    p.Inlines.Add(new InlineUIContainer(new TextBlock { Text = b.Marker, Width = 20 }) { BaselineAlignment = BaselineAlignment.TextBottom });
+                    var marker = new TextBlock { Text = b.Marker, Width = 20 };
+                    // Windows would take the ticked box from the emoji font,
+                    // larger than the empty one and filled.
+                    if (b.Marker is "☐" or "☑") marker.FontFamily = new FontFamily("Segoe UI Symbol");
+                    p.Inlines.Add(new InlineUIContainer(marker) { BaselineAlignment = BaselineAlignment.TextBottom });
                     break;
                 case BlockKind.Code:
                     // Under a list item it starts where the item's text does.
@@ -257,7 +261,9 @@ public static class Ui
                 {
                     Content = inner,
                     Focusable = false,
-                    Padding = new Thickness(0, 0, 0, 4),
+                    // The scroll bar lies over the content: room for it
+                    // below the last row.
+                    Padding = new Thickness(0, 0, 0, 12),
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                     PanningMode = PanningMode.Both,
@@ -284,12 +290,22 @@ public static class Ui
                 new Typeface(s.Code ? CodeFont : font, s.Italic ? FontStyles.Italic : FontStyles.Normal,
                     header || s.Bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal),
                 s.Code ? 13 : FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
+            // Alone in a cell, code would stand higher than the words beside
+            // it: its font puts less above the line.
+            double Baseline(FontFamily f, double size) => new FormattedText("x", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface(f, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), size, Brushes.Black, dpi).Baseline;
+            var lower = Math.Clamp(Baseline(font, FontSize) - Baseline(CodeFont, 13), 0, 6);
             ideal = new double[source.Align.Count];
             least = new double[source.Align.Count];
             for (var r = 0; r < source.Rows.Count; r++)
             {
                 for (var c = 0; c < ideal.Length; c++)
                 {
+                    if (source.Rows[r][c].Count > 0 && source.Rows[r][c].All(s => s.Code))
+                    {
+                        var cell = table.RowGroups[0].Rows[r].Cells[c];
+                        cell.Padding = new Thickness(0, 6 + lower, cell.Padding.Right, 6 - lower);
+                    }
                     double line = 0, word = 0;
                     foreach (var s in source.Rows[r][c])
                     {
