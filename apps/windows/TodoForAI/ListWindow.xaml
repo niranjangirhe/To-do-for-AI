@@ -445,6 +445,7 @@
                         </Grid.ColumnDefinitions>
                         <ListBox Style="{StaticResource PlainList}" Padding="12,0,8,12" ItemsSource="{Binding Versions}"
                                  SelectedItem="{Binding Selected, Mode=TwoWay}" ItemTemplate="{StaticResource VersionTemplate}"
+                                 ItemContainerStyle="{StaticResource ListRow}"
                                  AutomationProperties.Name="Versions" />
                         <Border Grid.Column="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,1,0,0">
                             <DockPanel>

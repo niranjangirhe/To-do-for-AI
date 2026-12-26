@@ -9,7 +9,8 @@ namespace TodoForAI.Core;
 public sealed record VersionRow(int Version, string By)
 {
     public string Title => "Version " + Version;
-    public override string ToString() => $"{Title}, {By}";
+    public string ReadAs => $"{Title}, {By}";
+    public override string ToString() => ReadAs;
 }
 
 /// <summary>Earlier versions of the notes for the agent, over the window:

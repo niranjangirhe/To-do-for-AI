@@ -54,6 +54,9 @@ static partial class XamlTests
                 Check(template.Descendants().Any(n => (string?)n.Attribute(X + "Name") == (string?)setter.Attribute("TargetName")),
                     At(name, setter) + (string?)setter.Attribute("TargetName"), "TargetName is in its template");
             }
+            // Without it a chosen row gets the Windows accent colour, not ours.
+            foreach (var list in doc.Descendants().Where(e => e.Name.LocalName == "ListBox"))
+                Check(list.Attribute("ItemContainerStyle") != null, At(name, list), "a list has the app's row style");
         }
 
         // At 200% a 1080p screen is only 540 units high; a taller window would

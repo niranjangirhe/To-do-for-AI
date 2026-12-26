@@ -249,7 +249,7 @@ Added later (`td_n3a0yg`), the same as on the Mac: Activity in the navigation pa
 
 ### Checks without Windows
 
-`dotnet run --project apps/windows/TodoForAI.Tests` runs on any computer in about a second. It tests the logic, and reads every XAML file for what the compiler doesn't see: resource keys that don't exist or come too late, binding paths that don't exist, two-way bindings to read-only properties, setters for names not in their template, and text with too little contrast. With `-- -server <data folder>` it also tests against a running server: list, create, edit, done, Undo, answer, delete, live events, wrong token, server gone. It creates and deletes items, so give it a test server; it refuses port 47821.
+`dotnet run --project apps/windows/TodoForAI.Tests` runs on any computer in about a second. It tests the logic, and reads every XAML file for what the compiler doesn't see: resource keys that don't exist or come too late, binding paths that don't exist, two-way bindings to read-only properties, setters for names not in their template, and text with too little contrast. With `-- -server <data folder>` it also tests against a running server: list, create, edit, done, Undo, answer, delete, live events, wrong token, server gone. It creates and deletes items, so give it a test server; it refuses port 47821. That list needs, in one project, a to-do that asks something, one that runs, one that is ready, one that is done and one that is cancelled, and more than 100 older steps.
 
 ### To check on Windows
 
