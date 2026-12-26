@@ -20,6 +20,28 @@
 
 Setup connects Claude Code, Codex, Antigravity and Antigravity IDE, installs the `todo` command, and asks where to keep your list. Both apps update themselves.
 
+### Without the app (Mac or Linux, from source)
+
+You can also run Fetchup without the desktop app and use the list in your browser. There is no ready-made download for this yet, so you build it yourself. You need Git, `make`, [Go](https://go.dev/dl/) 1.27 or later and [Node](https://nodejs.org) 22.12 or later.
+
+```sh
+git clone https://github.com/niranjangirhe/To-do-for-AI.git
+cd To-do-for-AI
+make install      # puts todo in ~/.local/bin, with its own Postgres in ~/.local/lib/todo-for-ai
+todo setup all    # connects the agents you have installed
+todo open         # opens your list in the browser
+```
+
+If `todo` isn't found, add `~/.local/bin` to your `PATH`.
+
+- **It runs on your computer only.** This isn't a website you can sign in to from elsewhere. To use one list on several computers, see [Where your list is kept](#where-your-list-is-kept).
+- **The server doesn't start at login.** It starts when you run `todo open` or when an agent needs it. `todo server stop` stops it.
+- **It doesn't update itself.** Run `git pull` and `make install` again, then `todo open`.
+- **What only the apps have:** the menu bar or tray panel, Quick Add from anywhere, and desktop notifications.
+- **To remove it:** run `todo uninstall`, then `rm -rf ~/.local/bin/todo ~/.local/lib/todo-for-ai`. Your to-dos are kept unless you add `--delete-data`.
+
+Don't install this next to the Mac app: they would share one list and one server.
+
 ---
 
 ## The idea
