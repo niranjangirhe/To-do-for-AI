@@ -5,13 +5,13 @@
     <title>Fetchup</title>
     <link>https://github.com/niranjangirhe/To-do-for-AI</link>
     <item>
-      <title>Fetchup 0.6.0</title>
-      <pubDate>Sat, 26 Dec 2026 20:59:51 +0000</pubDate>
-      <sparkle:version>148</sparkle:version>
-      <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+      <title>Fetchup 0.6.1</title>
+      <pubDate>Sat, 26 Dec 2026 21:33:03 +0000</pubDate>
+      <sparkle:version>151</sparkle:version>
+      <sparkle:shortVersionString>0.6.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/niranjangirhe/To-do-for-AI/releases/tag/v0.6.0</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/niranjangirhe/To-do-for-AI/releases/download/v0.6.0/Fetchup-0.6.0-mac.zip" type="application/octet-stream" sparkle:edSignature="1K8jvGEhYQqBuwBete0r/jabZrxDfhXTVx1jLcKSQ2SRB9ZGcV3wUSPfy4VkX2b16zIinRhZ+vdY7TvTLNj4Dg==" length="66084515"/>
+      <sparkle:releaseNotesLink>https://github.com/niranjangirhe/To-do-for-AI/releases/tag/v0.6.1</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/niranjangirhe/To-do-for-AI/releases/download/v0.6.1/Fetchup-0.6.1-mac.zip" type="application/octet-stream" sparkle:edSignature="q6ElCnjOs+/jnFPCtkgQFY+nTossElStSrG0ML6L+fzFlr6glXokzfjs/PLpdyzCMtdJ35jvFXjXh8rLTxcWCw==" length="66101010"/>
     </item>
   </channel>
 </rss>
