@@ -152,12 +152,7 @@ func (c *Copy) write(ctx context.Context, fn func(tx store.Querier) error) error
 		return err
 	}
 	defer c.unlock()
-	err := c.local.Write(ctx, fn)
-	var here *applyError
-	if store.IsFull(err) && !errors.As(err, &here) {
-		err = &applyError{err} // it is this computer that is full
-	}
-	return err
+	return here(c.local.Write(ctx, fn))
 }
 
 // Save implements core.Copy.
@@ -347,7 +342,7 @@ func (w watched) QueryRowContext(ctx context.Context, query string, args ...any)
 func (c *Copy) wasSent(ctx context.Context, op *queued) error {
 	delete(c.tries, op.ID)
 	if _, err := c.local.Reader().ExecContext(ctx, `UPDATE todo_replica.outbox SET sent = true WHERE id = ?`, op.ID); err != nil {
-		return err
+		return here(err)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -130,7 +130,7 @@ func (c *Copy) fetch(ctx context.Context, whole bool) (got fetched, err error) {
 		return got, store.ErrNewerSchema // the question didn't fit its tables
 	}
 	var bad *applyError
-	if errors.As(err, &bad) && !store.IsUnavailable(err) && ctx.Err() == nil {
+	if errors.As(err, &bad) && !store.IsUnavailable(err) && !store.IsFull(err) && ctx.Err() == nil {
 		c.log.Warn("the copy of the online list doesn't fit any more; fetching the list again", "err", err)
 		return c.fetchOnce(ctx, true)
 	}
@@ -149,11 +149,21 @@ type applyError struct{ err error }
 func (e *applyError) Error() string { return "store the changes: " + e.err.Error() }
 func (e *applyError) Unwrap() error { return e.err }
 
+// here marks an error of the copy's own database that says that there is no
+// room: it is this computer that is full, not the online list.
+func here(err error) error {
+	var marked *applyError
+	if store.IsFull(err) && !errors.As(err, &marked) {
+		return &applyError{err}
+	}
+	return err
+}
+
 // explain is store.Explain, also for what went wrong on this computer.
 func (c *Copy) explain(err error) *store.Problem {
 	p := store.Explain(err, c.address) // nil without an error
-	var here *applyError
-	if store.IsFull(err) && errors.As(err, &here) {
+	var local *applyError
+	if store.IsFull(err) && errors.As(err, &local) {
 		p.Message = "The disk of this computer is full. Make some room, and syncing goes on by itself."
 	}
 	return p
@@ -204,7 +214,7 @@ func (c *Copy) fetchOnce(ctx context.Context, whole bool) (got fetched, err erro
 			// Changed and changed back, such as a link to a deleted item.
 			_, err = c.local.Reader().ExecContext(ctx, `UPDATE todo_replica.state SET last_change = ?`, ans.Last)
 		}
-		return got, err
+		return got, here(err)
 	}
 
 	if err := c.lock(ctx); err != nil {
@@ -217,7 +227,7 @@ func (c *Copy) fetchOnce(ctx context.Context, whole bool) (got fetched, err erro
 		return a.run(ctx, q)
 	})
 	if err != nil {
-		return fetched{}, err
+		return fetched{}, here(err)
 	}
 	got.changed = a.differs
 	return got, nil

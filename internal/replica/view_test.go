@@ -68,6 +68,41 @@ func TestStateInWords(t *testing.T) {
 	a.line.SetSilent(false)
 }
 
+// The disk of this computer can run out of room at any statement that stores
+// something. The app then says so, and doesn't blame the online database.
+func TestThisComputerIsFull(t *testing.T) {
+	a := newApart(t)
+	id := a.item("One")
+	a.settled()
+	local := a.copy.Local()
+	exec(t, local, `CREATE FUNCTION public.no_room() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'could not extend file' USING ERRCODE = '53100'; END $$`)
+	for _, at := range []struct {
+		when, trigger, table string
+		change               func()
+	}{
+		{"a change was sent", `CREATE TRIGGER no_room BEFORE UPDATE OF sent ON todo_replica.outbox FOR EACH ROW EXECUTE FUNCTION public.no_room()`, "todo_replica.outbox",
+			func() { retitle(t, a.svc, id, "Mine") }},
+		{"the answer is stored", `CREATE CONSTRAINT TRIGGER no_room AFTER UPDATE ON todo_for_ai.items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.no_room()`, "todo_for_ai.items",
+			func() { retitle(t, a.there, id, "Theirs") }},
+	} {
+		exec(t, local, at.trigger)
+		at.change()
+		eventually(t, at.when+": a problem", func() bool {
+			_, _ = a.copy.CatchUp(ctx)
+			return a.view().Problem != ""
+		})
+		if v := a.view(); v.State != replica.StateProblem || !strings.Contains(v.Problem, "this computer is full") {
+			t.Errorf("%s: %+v", at.when, v)
+		}
+		exec(t, local, `DROP TRIGGER no_room ON `+at.table)
+		a.settled()
+		if v := a.view(); v.Problem != "" {
+			t.Errorf("%s, with room again: %+v", at.when, v)
+		}
+	}
+}
+
 // Whoever listens hears of every state, but not of each change.
 func TestStatusIsTold(t *testing.T) {
 	a := newApart(t)
