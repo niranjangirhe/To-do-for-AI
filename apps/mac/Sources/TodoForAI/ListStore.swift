@@ -823,6 +823,9 @@ final class ListStore {
 
     func copyPrompt(_ id: String) { copy(Wording.prompt(for: id)) }
     func copyID(_ id: String) { copy(id) }
+    /// All of the context as it was written, in Markdown. It can be too long
+    /// to show in a message.
+    func copyContext(_ context: String) { copy(context, orSay: "Couldn't copy the context. Try again.") }
 
     /// A driven test copy must not replace what the person has copied.
     #if DEBUG
@@ -831,11 +834,11 @@ final class ListStore {
     static let pasteboard = NSPasteboard.general
     #endif
 
-    private func copy(_ text: String) {
+    private func copy(_ text: String, orSay problem: String? = nil) {
         let pasteboard = Self.pasteboard
         pasteboard.clearContents()
         if pasteboard.setString(text, forType: .string) { show(Toast("Copied")) }
-        else { show(Toast("Couldn't copy. The text is: \(text)")) }
+        else { show(Toast(problem ?? "Couldn't copy. The text is: \(text)")) }
     }
 
     // MARK: Other reads, for their own views

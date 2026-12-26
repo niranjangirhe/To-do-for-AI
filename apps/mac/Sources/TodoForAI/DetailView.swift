@@ -153,17 +153,28 @@ struct DetailView: View {
     private func contextSection(_ item: Item, _ context: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
-            Button { showContext.toggle() } label: {
-                HStack {
-                    SectionTitle("Context")
-                    Spacer()
-                    Text(showContext ? "Hide" : "Show").fontWeight(.semibold).foregroundStyle(Theme.link)
+            HStack(spacing: 16) {
+                Button { showContext.toggle() } label: {
+                    HStack {
+                        SectionTitle("Context")
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .accessibilityLabel("Context")
+                .accessibilityValue(showContext ? "Shown" : "Hidden")
+                Button { store.copyContext(context) } label: {
+                    Text("Copy").fontWeight(.semibold).foregroundStyle(Theme.link).contentShape(Rectangle().inset(by: -5))
+                }
+                .accessibilityLabel("Copy the context")
+                .help("Copy the whole context as Markdown")
+                // The same as a click on the title, which VoiceOver uses.
+                Button { showContext.toggle() } label: {
+                    Text(showContext ? "Hide" : "Show").fontWeight(.semibold).foregroundStyle(Theme.link).contentShape(Rectangle().inset(by: -5))
+                }
+                .accessibilityHidden(true)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Context")
-            .accessibilityValue(showContext ? "Shown" : "Hidden")
             if showContext {
                 MarkdownView(text: context)
                 if item.contextVersion > 1 {

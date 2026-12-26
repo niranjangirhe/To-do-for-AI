@@ -488,6 +488,7 @@
                                    AutomationProperties.HeadingLevel="Level1" />
                         <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,0,0,12" />
                         <TextBox Style="{StaticResource Field}" Text="{Binding Text, Mode=OneWay}" IsReadOnly="True"
+                                 MaxHeight="280" VerticalScrollBarVisibility="Auto"
                                  AutomationProperties.Name="Text to copy" Loaded="CopyText_Loaded" />
                     </StackPanel>
                 </DockPanel>
@@ -861,8 +862,12 @@
                                                 Visibility="{Binding HasContext, Converter={StaticResource Show}}">
                                             <StackPanel>
                                                 <DockPanel Height="46">
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ContextLabel}"
-                                                            Click="ContextToggle_Click" ToolTip="Show or hide the context" />
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                        <Button Style="{StaticResource LinkButton}" Content="Copy" Click="CopyContext_Click"
+                                                                AutomationProperties.Name="Copy the context" ToolTip="Copy the whole context as Markdown" />
+                                                        <Button Style="{StaticResource LinkButton}" Content="{Binding ContextLabel}"
+                                                                Click="ContextToggle_Click" ToolTip="Show or hide the context" />
+                                                    </StackPanel>
                                                     <TextBlock Text="Context" FontWeight="SemiBold" VerticalAlignment="Center"
                                                                AutomationProperties.HeadingLevel="Level3" />
                                                 </DockPanel>

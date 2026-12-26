@@ -775,6 +775,8 @@ public sealed class MainModel : Observable
     public void CopyPrompt(string id) => Copy(Wording.Prompt(id), "Copied");
     public void CopyPrompt() { if (detail != null) CopyPrompt(detail.Id); }
     public void CopyId() { if (detail != null) Copy(detail.Id, "Copied"); }
+    /// <summary>All of the context as it was written, in Markdown.</summary>
+    public void CopyContext() { if (detail is { HasContext: true }) Copy(detail.Context, "Copied"); }
 
     /// <summary>What Undo takes back: the last item ticked off and its
     /// status before.</summary>

@@ -406,6 +406,7 @@ public partial class ListWindow : Window
     void New_Click(object sender, RoutedEventArgs e) => main.NewItem();
     void CopyPrompt_Click(object sender, RoutedEventArgs e) => main.CopyPrompt();
     void CopyId_Click(object sender, RoutedEventArgs e) => main.CopyId();
+    void CopyContext_Click(object sender, RoutedEventArgs e) => main.CopyContext();
     void Done_Click(object sender, RoutedEventArgs e) => Run(main.ToggleDone);
     void Edit_Click(object sender, RoutedEventArgs e) => main.EditItem();
     void Delete_Click(object sender, RoutedEventArgs e) => main.DeleteItem();

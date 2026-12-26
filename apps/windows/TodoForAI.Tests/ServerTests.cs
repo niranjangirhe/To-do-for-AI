@@ -452,6 +452,10 @@ static class ServerTests
             Same((m.Dialog as CopyDialog)?.Text, editId);
             m.CloseDialog();
             shell.ClipboardWorks = true;
+            await Until(() => m.Detail?.Id == editId && m.Detail.Loaded);
+            m.CopyContext();
+            Same((shell.Clipboard, m.Toast?.Text), (m.Detail!.Item!.Context, "Copied"));
+            Check(m.Detail.HasContext && !m.Detail.ContextOpen, "copied without opening it");
 
             // Narrow: the to-do replaces the list.
             m.IsNarrow = true;
