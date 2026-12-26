@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import {
   GUIDES,
   GUIDES_DESCRIPTION,
+  GUIDES_TITLE,
   HOME_DESCRIPTION,
   HOME_TITLE,
   SITE_URL,
@@ -57,10 +58,9 @@ function pages(): Plugin {
         writeFileSync(file, html)
       }
 
-      write('guides/', `Guides · Fetchup`, GUIDES_DESCRIPTION)
+      write('guides/', `${GUIDES_TITLE} · Fetchup`, GUIDES_DESCRIPTION)
       for (const guide of GUIDES) {
-        const title = guide.title[0].toUpperCase() + guide.title.slice(1)
-        write(guidePath(guide.slug), `${title} · Fetchup`, guide.description)
+        write(guidePath(guide.slug), `${guide.searchTitle} · Fetchup`, guide.searchDescription)
       }
       write('404.html', 'Page not found · Fetchup', HOME_DESCRIPTION)
       const lost = resolve(outDir, '404.html')

@@ -5,7 +5,7 @@ import { Home } from './Home'
 import { Mark } from './Icons'
 import { Link } from './Link'
 import { usePath, useScrollOnNavigate } from './router'
-import { GUIDES, HOME_TITLE, findGuide, guidePath } from './routes'
+import { GUIDES, GUIDES_TITLE, HOME_TITLE, findGuide, guidePath } from './routes'
 import { LICENSE_URL, REPO_URL } from './release'
 import { ThemeSwitch } from './Theme'
 
@@ -22,9 +22,9 @@ export default function App() {
       page === 'home'
         ? HOME_TITLE
         : page === 'guides'
-          ? 'Guides · Fetchup'
+          ? `${GUIDES_TITLE} · Fetchup`
           : guide
-            ? `${guide.title[0].toUpperCase()}${guide.title.slice(1)} · Fetchup`
+            ? `${guide.searchTitle} · Fetchup`
             : 'Page not found · Fetchup'
     document.title = title
   }, [page, guide])
