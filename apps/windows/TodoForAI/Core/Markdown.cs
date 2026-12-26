@@ -84,10 +84,11 @@ public static partial class Markdown
             if (paragraph.Length == 0 && blocks.Count > 0 && blocks[^1].Kind == BlockKind.Item && line[0] is ' ' or '\t'
                 && i > 0 && lines[i - 1].Trim().Length > 0)
             {
-                blocks[^1] = blocks[^1] with { Spans = [.. blocks[^1].Spans, new MdSpan(" "), .. Spans(t)] };
+                blocks[^1] = blocks[^1] with { Spans = [.. blocks[^1].Spans, new MdSpan("\n"), .. Spans(t)] };
                 continue;
             }
-            if (paragraph.Length > 0) paragraph.Append(' ');
+            // Line breaks stay, as on the Mac: people write their notes with them.
+            if (paragraph.Length > 0) paragraph.Append('\n');
             paragraph.Append(t);
         }
         Flush();
@@ -122,8 +123,8 @@ public static partial class Markdown
         return null;
     }
 
-    [GeneratedRegex(@"`([^`\n]+)`|\*\*(?=\S)([^\n]+?)(?<=\S)\*\*|__(?=\S)([^\n]+?)(?<=\S)__|(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?!\w)|(?<!\w)_(?=[^\s_])([^_\n]+?)(?<=\S)_(?!\w)|!?\[([^\]\n]*)\]\(([^\s()]+)(?:\s+""[^""\n]*"")?\)|(https?://[^\s<>()\[\]""'`]+)",
-        RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 300)]
+    [GeneratedRegex(@"`([^`]+)`|\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__|(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=\S)\*(?!\w)|(?<!\w)_(?=[^\s_])([^_]+?)(?<=\S)_(?!\w)|!?\[([^\]]*)\]\(([^\s()]+)(?:\s+""[^""]*"")?\)|(https?://[^\s<>()\[\]""'`]+)",
+        RegexOptions.CultureInvariant | RegexOptions.Singleline, matchTimeoutMilliseconds: 300)]
     private static partial Regex Inline();
 
     public static List<MdSpan> Spans(string text)

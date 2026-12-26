@@ -60,9 +60,16 @@ public static class Ui
         {
             // Text from an agent must never take the window down.
             Updater.Log("notes: " + ex.Message);
-            box.Document = new FlowDocument(new Paragraph(new Run(text))) { PagePadding = new Thickness(0) };
+            box.Document = new FlowDocument(new Paragraph(new Run(text)));
         }
+        NoPadding(box, null);
+        box.Loaded -= NoPadding;
+        box.Loaded += NoPadding;
     }
+
+    /// <summary>A RichTextBox gives its document 5 pixels left and right when
+    /// it first shows it, whatever the document says.</summary>
+    static void NoPadding(object sender, RoutedEventArgs? e) => ((RichTextBox)sender).Document.PagePadding = new Thickness(0);
 
     /// <summary>Bound to a TextBlock's own text: screen readers read the
     /// text when it comes. WPF doesn't tell them by itself.</summary>
@@ -79,7 +86,7 @@ public static class Ui
     static FlowDocument Document(string text)
     {
         // Said here, not left to inherit: a document has a font of its own.
-        var doc = new FlowDocument { PagePadding = new Thickness(0), TextAlignment = TextAlignment.Left, FontSize = 14 };
+        var doc = new FlowDocument { TextAlignment = TextAlignment.Left, FontSize = 14 };
         doc.SetResourceReference(FlowDocument.FontFamilyProperty, "AppFont");
         doc.SetResourceReference(FlowDocument.ForegroundProperty, "TextBrush");
         foreach (var b in Markdown.Parse(text))

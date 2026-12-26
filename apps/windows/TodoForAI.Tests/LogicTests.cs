@@ -455,13 +455,17 @@ static class LogicTests
     {
         var b = Markdown.Parse("# Goal\r\n\r\nSome **bold** and\r\nmore `code`.\r\n\r\n- one\r\n  - two\r\n3. three\r\n- [x] did\r\n\r\n```sh\r\ntodo # not a heading\r\n```\r\n<script>alert(1)</script>\r\n---\r\n> said");
         Same(string.Join(" ", b.Select(x => x.Kind)), "Heading Paragraph Item Item Item Item Code Paragraph Rule Quote");
-        Same(string.Concat(b[1].Spans.Select(s => s.Text)), "Some bold and more code.");
+        Same(string.Concat(b[1].Spans.Select(s => s.Text)), "Some bold and\nmore code.");
         Check(b[1].Spans.Single(s => s.Bold).Text == "bold" && b[1].Spans.Single(s => s.Code).Text == "code");
         Same(b[3].Level, 1);
         Same(b[4].Marker, "3.");
         Same(b[5].Marker, "☑");
         Same(b[6].Spans[0].Text, "todo # not a heading");
         Same(b[7].Spans[0].Text, "<script>alert(1)</script>");
+        // Bold can go on in the next line; so can a list item.
+        b = Markdown.Parse("a **bold\ntext** b\n- item\n  more");
+        Check(b[0].Spans.Single(s => s.Bold).Text == "bold\ntext" && b[1].Kind == BlockKind.Item);
+        Same(string.Concat(b[1].Spans.Select(s => s.Text)), "item\nmore");
         var s = Markdown.Spans("see [docs](https://a.example/x) or [bad](javascript:alert(1)) at https://b.example/y. End");
         Same(string.Join("|", s.Where(x => x.Link != null).Select(x => x.Link)), "https://a.example/x|https://b.example/y");
         Same(string.Concat(s.Select(x => x.Text)), "see docs or [bad](javascript:alert(1)) at https://b.example/y. End");
