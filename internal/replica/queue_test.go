@@ -400,6 +400,7 @@ func TestLateAnswer(t *testing.T) {
 	if err != nil || len(it.NewAnswers) != 0 {
 		t.Fatalf("%+v, %v", it, err)
 	}
+	a.settled() // or the step arrives while the second one is compared
 	second.line.SetOff(false)
 	second.settled()
 	a.settled()
