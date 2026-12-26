@@ -443,6 +443,13 @@ func copyList(ctx context.Context, home string, cfg *config.Config, other string
 		return nil, address, err
 	}
 	defer closeDst()
-	res, err = core.CopyList(ctx, src, dst, dryRun)
-	return res, address, err
+	if res, err = core.CopyList(ctx, src, dst, dryRun); err != nil {
+		return nil, address, err
+	}
+	if !dryRun && !out && inUse == dbOnline && cfg.UsesCopy() {
+		// The app and the agents read the copy on this computer. The server
+		// hears of the new to-dos by itself, but maybe only later.
+		sendNow(ctx, cfg)
+	}
+	return res, address, nil
 }

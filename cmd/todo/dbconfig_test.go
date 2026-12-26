@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/niranjangirhe/To-do-for-AI/internal/config"
 	"github.com/niranjangirhe/To-do-for-AI/internal/localpg"
 	"github.com/niranjangirhe/To-do-for-AI/internal/pgtest"
+	"github.com/niranjangirhe/To-do-for-AI/internal/store"
 )
 
 // program is the real todo with a data folder and port of its own.
@@ -200,6 +204,64 @@ func TestSwitchAndCopy(t *testing.T) {
 	// The saved address works without typing it again.
 	a = p.json("", "config", "set", "database", "online")
 	p.must(a.OK && a.Items == 4, "online again", a)
+}
+
+// To-dos copied into the online list are in the copy on this computer when
+// `todo copy` is done, also if the server isn't told of them.
+func TestCopiedIsThereAtOnce(t *testing.T) {
+	p := newProgram(t)
+	if _, ok := p.run("", "add", "one", "--summary", "s"); !ok {
+		t.Fatal("add failed")
+	}
+	online := pgtest.NewDatabase(t)
+	a := p.json(online, "config", "set", "database", "online", "--stdin")
+	p.must(a.OK, "switch online", a)
+	out, ok := p.run("", "sync")
+	p.must(ok, "sync", out)
+
+	db, err := store.Open(context.Background(), online)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	var cutting sync.WaitGroup
+	defer cutting.Wait()
+	defer cancel()
+	cut := func() (n int) {
+		// The connection on which the server hears of changes.
+		_ = db.Reader().QueryRowContext(ctx, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+			WHERE datname = current_database() AND query LIKE 'LISTEN %'`).Scan(&n)
+		return n
+	}
+	for end := time.Now().Add(time.Minute); cut() == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the server doesn't listen")
+		}
+	}
+	cutting.Go(func() {
+		for ctx.Err() == nil {
+			cut()
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+
+	a = p.json("", "copy", "--from", "local")
+	p.must(a.OK && a.Items == 1, "copy", a)
+	cfg, err := config.Load(p.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := http.NewRequest("GET", cfg.LocalURL()+"/api/v1/items", nil)
+	q.Header.Set("Authorization", "Bearer "+cfg.Token)
+	res, err := http.DefaultClient.Do(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if b, _ := io.ReadAll(res.Body); !strings.Contains(string(b), `"one"`) {
+		t.Errorf("the copied to-do isn't in the list: %s", b)
+	}
 }
 
 // The new setting passes the test but the server can't open the list: the
