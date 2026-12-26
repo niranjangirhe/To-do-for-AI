@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import {
   getActivity,
+  getAgents,
   getItemProgress,
   listAllItems,
   listItems,
   listProjects,
+  searchItems,
   type ActivityEntry,
   type Item,
   type ItemSummary,
   type ListFilter,
   type Project,
+  type SearchInfo,
   type Status,
 } from './api'
 import { useActions } from './actions'
@@ -18,20 +21,43 @@ import { Inline, Loading, Menu, Notice, type MenuEntry } from './bits'
 import { ago, fullTime } from './format'
 import { Icon } from './icons'
 import { useClock, useLive, useQuery } from './live'
-import { SyncWords } from './Sync'
+import { SyncWords, useSync } from './Sync'
 import { setTheme, themes, useTheme } from './theme'
 import { focusWhenOpen } from './focus'
-import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views, type Filters } from './urls'
+import {
+  fromList,
+  isNarrowed,
+  itemUrl,
+  listUrl,
+  mainViews,
+  NO_PROJECT,
+  placeLabel,
+  usePlace,
+  views,
+  widened,
+  withoutSearch,
+  type Filters,
+} from './urls'
 import {
   authorName,
+  count,
   describeStep,
+  firstPrompt,
   friendlyName,
   groupLabel,
   groupOf,
+  idIn,
   lastStep,
+  matchHelp,
+  matchLabel,
+  moreFound,
+  nothingFound,
+  offered,
   openQuestions,
   questionOf,
   questionsLine,
+  tryItOut,
+  tryItOutHint,
   type Group,
 } from './words'
 
@@ -45,7 +71,6 @@ function serverFilter(f: Filters): ListFilter {
   return {
     project_id: f.project && f.project !== NO_PROJECT ? f.project : undefined,
     kind: f.kind,
-    q: f.q,
     session: f.session,
   }
 }
@@ -53,9 +78,9 @@ function serverFilter(f: Filters): ListFilter {
 export function List() {
   const { place } = usePlace()
   return (
-    <section className="list" aria-label={views[place.view].label}>
+    <section className="list" aria-label={placeLabel(place)}>
       <ListHead />
-      {place.view === 'activity' ? <Activity /> : <Items />}
+      {place.q !== undefined ? <Results q={place.q} /> : place.view === 'activity' ? <Activity /> : <Items />}
     </section>
   )
 }
@@ -91,10 +116,14 @@ function useCurrentInView(view: string, counted: boolean) {
 }
 
 function ListHead() {
-  const { place, navigate } = usePlace()
+  const { place: here, navigate } = usePlace()
+  const searching = here.q !== undefined
+  // The views and what they count are the list's, also while searching it.
+  const place = withoutSearch(here)
   const { show, me } = useActions()
   const { live, problem } = useLive()
   const theme = useTheme()
+  const [sync] = useSync()
   const projects = useProjects()
   const rows = useOpenRows(place)
   const tabs = useCurrentInView(place.view, !!rows.data)
@@ -132,6 +161,7 @@ function ListHead() {
       run: () => go({ view: place.view === 'all' ? 'overview' : 'all' }),
     },
     { label: 'Activity', run: () => go({ view: 'activity' }) },
+    ...(sync ? [{ label: 'Sync', run: () => show({ kind: 'sync' }) }] : []),
   ]
   const footer = (
     <>
@@ -145,9 +175,10 @@ function ListHead() {
   return (
     <header className="list-head">
       <div className="title-row">
-        <h1 tabIndex={-1}>{views[place.view].label}</h1>
+        <h1 tabIndex={-1}>{placeLabel(here)}</h1>
         <div className="title-tools">
-          <span className="wide-only">
+          {/* A search looks through everything, and has badges of its own. */}
+          <span className="wide-only" hidden={searching}>
             <Menu
               label={`Project: ${current ?? (place.project ? 'Project' : 'All projects')}`}
               className={place.project ? 'quiet on' : 'quiet'}
@@ -208,7 +239,7 @@ function ListHead() {
           const g = views[v].group
           const count = g && g !== 'done' ? rows.data?.filter((r) => groupOf(r) === g).length : undefined
           return (
-            <Link key={v} href={listUrl({ ...place, view: v })} aria-current={place.view === v ? 'page' : undefined}>
+            <Link key={v} href={listUrl({ ...place, view: v })} aria-current={place.view === v && !searching ? 'page' : undefined}>
               <span className="view-label" data-label={views[v].label}>
                 {views[v].label}
               </span>
@@ -222,11 +253,11 @@ function ListHead() {
         chips={[
           place.project && { label: current ?? 'Project', without: { project: undefined }, phoneOnly: true },
           place.kind === 'handoff' && { label: 'Handoffs', without: { kind: undefined } },
-          place.q && { label: `Matching “${place.q}”`, without: { q: undefined } },
           place.session && { label: 'From one chat', title: place.session, without: { session: undefined } },
         ]}
-        filters={place}
+        filters={searching ? here : place}
       />
+      {searching && <SearchField />}
     </header>
   )
 }
@@ -337,6 +368,227 @@ function Items() {
   )
 }
 
+// ---------- search ----------
+
+/** Goes to a search like this one; the open to-do stays. */
+function useSearchFor() {
+  const { place, navigate } = usePlace()
+  return (f: Filters) => navigate(place.item ? itemUrl(place.item, f, place.full) : listUrl(f), { replace: true })
+}
+
+function SearchField() {
+  const { place, navigate } = usePlace()
+  const go = useSearchFor()
+  const [text, setText] = useState(place.q ?? '')
+  const sent = useRef(place.q)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Another search came from elsewhere: the palette, or Back.
+  useEffect(() => {
+    if (place.q === sent.current) return
+    window.clearTimeout(timer.current)
+    sent.current = place.q
+    setText(place.q ?? '')
+  }, [place.q])
+
+  const search = (value: string) => {
+    const q = value.trim()
+    if (q === sent.current) return
+    // An empty field, or going from words to an ID, starts the badges over.
+    const over = !q || !!idIn(q) !== !!idIn(sent.current ?? '')
+    sent.current = q
+    go(over ? { view: place.view, q } : { ...place, q })
+  }
+  const type = (value: string) => {
+    setText(value)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => search(value), 200)
+  }
+  const close = () => navigate(listUrl(withoutSearch(place)))
+
+  return (
+    <div className="search-field" role="search">
+      <Icon name="search" />
+      <input
+        type="text"
+        aria-label="Search all to-dos"
+        placeholder="Words, or the ID of a to-do"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        value={text}
+        onChange={(e) => type(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key === 'Escape') close()
+          else if (e.key === 'Enter') {
+            window.clearTimeout(timer.current)
+            search(text)
+          }
+        }}
+      />
+      <button type="button" className="icon-button" aria-label="Close the search" title="Close the search" onClick={close}>
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  )
+}
+
+/** Everything a search found, best match first, whatever its status. */
+function Results({ q }: { q: string }) {
+  useClock()
+  const { place } = usePlace()
+  const { problem } = useLive()
+  const { statusOf } = useActions()
+  const go = useSearchFor()
+  const f = {
+    ...serverFilter(place),
+    project_id: place.project,
+    include_done: !place.notDone,
+    phrase: place.phrase,
+    match: place.match ?? ('best' as const),
+    q,
+  }
+  const res = useQuery(q ? 'search' + JSON.stringify(f) : null, () => searchItems(f))
+  // While typing, what was found before stays until the new results are there.
+  const last = useRef(res.data)
+  if (res.data || !q) last.current = res.data
+  const data = res.data ?? (res.error ? undefined : last.current)
+  const rows = (data?.items ?? []).flatMap((it): Row[] => {
+    const status = statusOf(it)
+    return status === 'deleted' ? [] : [{ ...it, status }]
+  })
+  const details = useDetails(rows)
+
+  if (!q) return <p className="nothing">Finds every to-do, finished ones too.</p>
+  if (!data) {
+    if (problem || (res.error && !isBadFilter(res.error))) return <Down error={res.error} />
+    if (!res.error) return <Loading>{null}</Loading>
+  }
+  const info = data?.search
+  // The badges that leave something out don't count for an ID.
+  const narrowed = isNarrowed(place) && !info?.id
+  const more = info && moreFound(info)
+  return (
+    <>
+      {info && <Badges info={info} />}
+      <p className="offscreen" role="status">
+        {count(rows.length)}
+      </p>
+      {rows.length ? (
+        <ul className="cards found">
+          {rows.map((r) => (
+            <Card key={r.id} it={r} detail={details.get(r.id)} anyStatus />
+          ))}
+        </ul>
+      ) : (
+        <div className="nothing found">
+          <p>{nothingFound(q, info, narrowed)}</p>
+          {narrowed && (
+            <button type="button" className="link" onClick={() => go(widened(place))}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+      {more && (
+        <p className="more-found">
+          {more.text}{' '}
+          <button
+            type="button"
+            className="link"
+            aria-label={`Show: ${more.text}`}
+            onClick={() => go({ ...place, match: more.match })}
+          >
+            Show
+          </button>
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Which of the to-dos that were found are listed. */
+function Badges({ info }: { info: SearchInfo }) {
+  const { place } = usePlace()
+  const go = useSearchFor()
+  const projects = useProjects()
+  const chosen =
+    place.project === NO_PROJECT
+      ? 'No project'
+      : place.project
+        ? (projects?.find((p) => p.id === place.project)?.name ?? 'Project')
+        : 'All'
+  const project = (id?: string) => go({ ...place, project: id })
+  return (
+    <div className="badges" role="group" aria-label="Which to-dos to show">
+      {offered(info).map((m) => (
+        <button
+          key={m}
+          type="button"
+          className="badge"
+          aria-pressed={m === info.match}
+          aria-label={`${matchLabel[m]}, ${count(info.counts[m] ?? 0)}`}
+          title={matchHelp[m]}
+          onClick={() => go({ ...place, match: m })}
+        >
+          {matchLabel[m]} {info.counts[m] ?? 0}
+        </button>
+      ))}
+      {/* An ID is one to-do: nothing to leave out. */}
+      {!info.id && (
+        <>
+          <button
+            type="button"
+            className="badge"
+            aria-pressed={!!place.phrase}
+            title="Only the words next to each other, in this order"
+            onClick={() => go({ ...place, phrase: !place.phrase })}
+          >
+            Exact phrase
+          </button>
+          <button
+            type="button"
+            className="badge"
+            aria-pressed={!!place.notDone}
+            title="Leave out done and cancelled to-dos"
+            onClick={() => go({ ...place, notDone: !place.notDone })}
+          >
+            Not done
+          </button>
+          {!!projects?.length && (
+            <Menu
+              label={`Project: ${chosen}`}
+              className={place.project ? 'badge on' : 'badge'}
+              entries={[
+                { label: 'All projects', kind: 'radio', checked: !place.project, run: () => project() },
+                ...projects.map(
+                  (p): MenuEntry => ({
+                    label: p.name,
+                    kind: 'radio',
+                    checked: place.project === p.id,
+                    run: () => project(p.id),
+                  }),
+                ),
+                {
+                  label: 'No project',
+                  kind: 'radio',
+                  checked: place.project === NO_PROJECT,
+                  run: () => project(NO_PROJECT),
+                },
+              ]}
+            >
+              <span className="clip">Project: {chosen}</span>
+              <Icon name="down" size={14} weight={2.2} />
+            </Menu>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 /** The server refused the filter itself, such as a project that's gone. */
 const isBadFilter = (e: Error) => 'status' in e && (e.status as number) < 500
 
@@ -344,23 +596,15 @@ const isBadFilter = (e: Error) => 'status' in e && (e.status as number) < 500
 function Nothing() {
   const { place } = usePlace()
   const { show } = useActions()
-  const filtered = !!(place.project || place.kind || place.q || place.session)
+  const filtered = !!(place.project || place.kind || place.session)
   const overview = place.view === 'overview' || place.view === 'all'
   // Is the list new, or is everything done?
-  const done = useQuery(overview && !filtered ? 'any-done' : null, () => listItems({ status: ['done'], limit: 1 }))
+  const done = useQuery(overview && !filtered ? 'any-done' : null, () => listItems({ status: ['done', 'cancelled'], limit: 1 }))
 
   if (filtered)
     return (
       <Notice icon="search" title="Nothing matches">
-        <p>
-          {place.q ? `No to-dos here mention “${place.q}”.` : 'No to-dos here fit this filter.'}
-          {place.q && place.view !== 'all' && (
-            <>
-              {' '}
-              <Link href={listUrl({ ...place, view: 'all' })}>Look in finished ones too</Link>
-            </>
-          )}
-        </p>
+        <p>No to-dos here fit this filter.</p>
         <Link className="button" href={listUrl({ view: place.view })}>
           Show everything
         </Link>
@@ -368,14 +612,50 @@ function Nothing() {
     )
   if (!overview) return <p className="nothing">Nothing here right now.</p>
   if (!done.data && !done.error) return null
+  if (done.data && !done.data.items.length) return <TryItOut />
   return (
-    <Notice icon="list" title={done.data?.items.length ? 'All done' : 'No to-dos yet'}>
+    <Notice icon="list" title="All done">
       <p>
         Add one yourself, or tell an agent:
         <br />
         “save this as a to-do for later.”
       </p>
       <button type="button" className="button primary" onClick={() => show({ kind: 'new' })}>
+        New to-do
+      </button>
+    </Notice>
+  )
+}
+
+/** A list that never had a to-do: a prompt that makes the first one. */
+function TryItOut() {
+  const { copy, show } = useActions()
+  // Wrapped: undefined is an answer here (the server can't know).
+  const { data, error } = useQuery('agents', async () => ({ names: await getAgents() }))
+  if (!data && !error) return null
+  const none = data?.names?.length === 0
+  return (
+    <Notice icon="list" title="Try it out">
+      <p>
+        {tryItOut(data?.names)}
+        {none && (
+          <>
+            {' '}
+            You can do that in the To-do for AI app, or with <code>todo setup all</code> in a terminal.
+          </>
+        )}
+      </p>
+      {!none && (
+        <>
+          <p className="first-prompt">{firstPrompt}</p>
+          <button type="button" className="button primary" onClick={() => copy(firstPrompt)}>
+            <Icon name="copy" />
+            Copy prompt
+          </button>
+          <p className="small">{tryItOutHint}</p>
+        </>
+      )}
+      <button type="button" className={none ? 'button' : 'link'} onClick={() => show({ kind: 'new' })}>
         New to-do
       </button>
     </Notice>
@@ -457,7 +737,8 @@ function useDetails(rows: Row[]) {
 }
 const details = new Map<string, { for: string; item: Item }>()
 
-function Card({ it, detail }: { it: Row; detail?: Item }) {
+/** `anyStatus`: the row isn't under a heading that says it. */
+function Card({ it, detail, anyStatus }: { it: Row; detail?: Item; anyStatus?: boolean }) {
   const { tick, copyPrompt } = useActions()
   const { fresh } = useLive()
   const { place } = usePlace()
@@ -497,12 +778,11 @@ function Card({ it, detail }: { it: Row; detail?: Item }) {
             <span className="tag">{detail?.for ? `Handoff for ${friendlyName(detail.for)}` : 'Handoff'}</span>
           )}
         </div>
-        {it.summary && (
-          <div className="card-summary">
-            <Inline text={it.summary} />
-          </div>
-        )}
-        <StatusLine it={it} detail={detail} />
+        <div className="card-summary">
+          <span className="card-id">{it.id}</span>
+          {it.summary && <Inline text={it.summary} />}
+        </div>
+        <StatusLine it={it} detail={detail} any={anyStatus} />
       </div>
       <button
         type="button"
@@ -517,7 +797,7 @@ function Card({ it, detail }: { it: Row; detail?: Item }) {
   )
 }
 
-function StatusLine({ it, detail }: { it: Row; detail?: Item }) {
+function StatusLine({ it, detail, any }: { it: Row; detail?: Item; any?: boolean }) {
   const g = groupOf(it)
   let text: React.ReactNode
   if (g === 'needs') {
@@ -536,7 +816,8 @@ function StatusLine({ it, detail }: { it: Row; detail?: Item }) {
     const p = detail && lastStep(detail)
     text = p ? `${describeStep(p).what}, ${ago(p.at)}` : `Started, ${ago(it.updated_at)}`
   } else if (it.status === 'cancelled') text = `Cancelled, ${ago(it.updated_at)}`
-  else return null
+  else if (!any) return null
+  else text = g === 'done' ? `Done, ${ago(it.updated_at)}` : it.steps ? 'Ready to continue' : 'Not started'
   return (
     <div className={`card-status tint-${g}`}>
       <Icon name={g} size={14} weight={2} />
@@ -595,7 +876,7 @@ function Activity() {
               <strong>{authorName(a.author, me)}</strong>{' '}
               {a.type === 'context'
                 ? 'changed the context'
-                : lower(describeStep({ at: a.at, author: a.author, step: a.step ?? '', note: a.note }).what)}
+                : lower(describeStep({ at: a.at, author: a.author, step: a.step ?? '', note: a.note }, a.item_kind).what)}
               {', '}
               <time className="muted" dateTime={a.at} title={fullTime(a.at)}>
                 {ago(a.at)}

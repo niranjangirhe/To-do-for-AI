@@ -14,7 +14,7 @@ import { cached, LiveProvider, useLive } from './live'
 import { Palette } from './Palette'
 import { SyncBanner, SyncDialog } from './Sync'
 import { setTheme, themes, useTheme } from './theme'
-import { usePlace, views } from './urls'
+import { placeLabel, usePlace } from './urls'
 import { useWide } from './wide'
 import type { Item, ItemSummary, Status } from './api'
 
@@ -79,13 +79,14 @@ function Page() {
   const { show, tick, copyPrompt, toast, statusOf } = useActions()
   const wide = useWide()
   const { item } = place
+  const label = placeLabel(place)
   const alone = !!item && (!wide || place.full)
   useScroll(list, alone)
   useSteadyList(wide && !place.full ? item : undefined)
 
   useEffect(() => {
-    if (!item) document.title = `${views[place.view].label} · To-do for AI`
-  }, [item, place.view])
+    if (!item) document.title = `${label} · To-do for AI`
+  }, [item, label])
 
   /** The open to-do, or the one the keyboard is on. */
   const subject = () => {

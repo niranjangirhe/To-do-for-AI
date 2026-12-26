@@ -29,6 +29,9 @@ type Options struct {
 	Shutdown func() // stops the server (used to replace an outdated one)
 	Logger   *slog.Logger
 	Sync     Sync
+	// Agents names the agents on this computer that are connected to the
+	// list. Nil when the server can't know.
+	Agents func() []string
 }
 
 type api struct {
@@ -72,6 +75,7 @@ func Handler(svc *core.Service, opt Options) http.Handler {
 	both("GET /api/v1/activity", a.activity)
 	both("GET /api/v1/events", a.events)
 	both("GET /api/v1/me", a.me)
+	both("GET /api/v1/agents", a.agents)
 	both("GET /api/v1/sync", a.syncState)
 	both("POST /api/v1/sync", a.syncNow)
 	both("POST /api/v1/sync/download", a.syncDownload)
@@ -508,6 +512,16 @@ func (a *api) activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"activity": acts})
+}
+
+// agents says who can be given the prompt for a first to-do. "agents" is left
+// out when the server can't know, which isn't the same as nobody.
+func (a *api) agents(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{}
+	if a.opt.Agents != nil {
+		out["agents"] = append([]string{}, a.opt.Agents()...)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *api) me(w http.ResponseWriter, r *http.Request) {

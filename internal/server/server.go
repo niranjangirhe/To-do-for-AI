@@ -48,6 +48,8 @@ type Options struct {
 	Problem func() (problem, detail string)
 
 	Sync api.Sync // the exchange with the online list, if there is one
+
+	Agents func() []string // names of the connected agents; may be nil
 }
 
 // Handler builds the HTTP handler.
@@ -83,7 +85,7 @@ func Handler(svc *core.Service, opt Options) (http.Handler, error) {
 	authm := auth.New(opt.Token)
 	mux.Handle("/mcp", authm.Require(false, mcpHandler))
 	apiHandler := api.Handler(svc, api.Options{
-		Auth: authm, UserName: opt.UserName, BaseURL: opt.BaseURL, Shutdown: opt.Shutdown, Logger: log, Sync: opt.Sync,
+		Auth: authm, UserName: opt.UserName, BaseURL: opt.BaseURL, Shutdown: opt.Shutdown, Logger: log, Sync: opt.Sync, Agents: opt.Agents,
 	})
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("GET /auth", apiHandler)

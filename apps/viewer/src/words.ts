@@ -1,7 +1,7 @@
 // The words people see for what the server stores: groups, names, steps.
 // The Mac and Windows apps use the same ones (docs/UI-DESIGN.md).
 
-import type { Author, Item, ProgressEntry, Question, Relation, Status } from './api'
+import type { Author, ContextVersionInfo, Item, Kind, Match, ProgressEntry, Question, Relation, SearchInfo, Status } from './api'
 
 export type Group = 'needs' | 'running' | 'ready' | 'done'
 
@@ -38,6 +38,23 @@ export const isClosed = (s: Status) => groupOfStatus(s) === 'done'
 
 export const promptFor = (id: string) => `Start the to-do ${id}`
 
+/** For a first to-do, in any agent and folder: it works in an empty chat. */
+export const firstPrompt =
+  'Add a to-do to my To-do for AI list: plan a weekend trip. Include a short summary and three things to decide.'
+
+/** "Claude Code, Codex or Antigravity" */
+const anyOf = (names: string[]) =>
+  names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' or ' + names.at(-1)
+
+/** Above firstPrompt; without agents, why it isn't there. Undefined: not known. */
+export function tryItOut(agents?: string[]): string {
+  if (agents && !agents.length)
+    return 'Connect an agent such as Claude Code or Codex. Then it can save to-dos here for you.'
+  const where = agents ? anyOf(agents) : 'an agent such as Claude Code or Codex'
+  return `Paste this prompt into a new chat in ${where}. Your first to-do then appears here by itself.`
+}
+export const tryItOutHint = 'If the agent was open before you connected it, restart it first.'
+
 /** What the server needs as the final note when a person ticks an item off. */
 export const DONE_NOTE = 'Marked as done by the user.'
 
@@ -47,7 +64,7 @@ const friendly: Record<string, string> = {
   'claude-desktop': 'Claude',
   codex: 'Codex',
   antigravity: 'Antigravity',
-  'antigravity-ide': 'Antigravity',
+  'antigravity-ide': 'Antigravity IDE',
   cursor: 'Cursor',
   'gemini-cli': 'Gemini CLI',
   opencode: 'OpenCode',
@@ -59,6 +76,12 @@ export const friendlyName = (name: string) => friendly[name.toLowerCase()] ?? na
 
 export const authorName = (a: Author, me: string) =>
   a.type === 'human' && a.name === me ? 'You' : friendlyName(a.name)
+
+/** "by Claude Code", "by you" */
+export const by = (a: Author, me: string) => 'by ' + authorName(a, me).replace(/^You$/, 'you')
+
+/** The chat something was done in, if it's known. */
+export const chatOf = (a: Author) => a.session_name?.trim() && `Chat: ${a.session_name.trim()}`
 
 export const isMe = (name: string, me: string) => name.trim().toLowerCase() === me.toLowerCase()
 
@@ -132,10 +155,10 @@ export function whoHas(it: Item, me: string): string {
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 /** One timeline entry in plain words. */
-export function describeStep(p: ProgressEntry): { what: string; note?: string } {
+export function describeStep(p: ProgressEntry, kind: Kind = 'todo'): { what: string; note?: string } {
   switch (p.step) {
     case 'created':
-      return { what: 'Created this to-do', note: p.note }
+      return { what: kind === 'handoff' ? 'Created this handoff' : 'Created this to-do' }
     case 'pulled':
       return { what: 'Started' } // its note only repeats the status
     case 'synced':
@@ -160,10 +183,11 @@ export function describeStep(p: ProgressEntry): { what: string; note?: string } 
 }
 
 function statusSentence(change: string): string {
-  const [from, to] = change.split(' → ')
-  switch (to) {
+  switch (change.split(' → ')[1]) {
     case 'open':
-      return from === 'done' || from === 'cancelled' ? 'Moved back to the list' : 'Moved to ready to start'
+      return 'Moved to ready to start'
+    case 'done':
+      return 'Marked as done'
     case 'in_progress':
       return 'Started'
     case 'picked_up':
@@ -175,4 +199,103 @@ function statusSentence(change: string): string {
     default:
       return 'Changed the status'
   }
+}
+
+export const count = (n: number) => (n === 1 ? '1 to-do' : `${n} to-dos`)
+
+// ---------- one to-do's progress ----------
+
+/** One line of it: a step, or a change to the context. */
+export interface TimelineEntry extends ProgressEntry {
+  /** Stays the same when newer ones come, so an opened one stays open. */
+  key: string
+  isContext: boolean
+}
+
+/**
+ * Everything recorded about a to-do, newest first. A context that came with
+ * the to-do is part of creating it.
+ */
+export function timeline(it: Item, versions: ContextVersionInfo[]): TimelineEntry[] {
+  const changes = versions
+    .filter((v) => v.version > 1 || v.created_at !== it.created_at)
+    .sort((a, b) => a.version - b.version)
+    .map((v) => ({ at: v.created_at, author: v.author, step: '', isContext: true }))
+  const steps = (it.progress ?? []).map((p) => ({ ...p, isContext: false }))
+  const seen = new Map<string, number>()
+  // Oldest first; the sort keeps the order of equal ones.
+  return [...changes, ...steps]
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((e) => {
+      const key = `${e.at}|${e.isContext}|${e.step}`
+      const n = (seen.get(key) ?? 0) + 1
+      seen.set(key, n)
+      return { ...e, key: `${key}|${n}` }
+    })
+    .reverse()
+}
+
+export const contextChanged = 'Changed the context'
+
+/** Progress shows this many entries until asked for more. */
+export const PROGRESS_SHOWN = 10
+
+/** Too long to show in full unasked: it is cut to five lines. */
+export const isLong = (s: string) => [...s].length > 400 || s.split('\n').length > 7
+
+// ---------- search ----------
+
+export const matchLabel: Record<Match, string> = {
+  best: 'Best matches',
+  context: 'Context',
+  all: 'All',
+  id: 'This to-do',
+  linked: 'Linked',
+  mentions: 'Mentions',
+}
+
+export const matchHelp: Record<Match, string> = {
+  best: 'Every word is in the title, summary or notes',
+  context: 'Some of the words are only in the context',
+  all: 'Best matches first, then those found in the context',
+  id: 'The to-do with this ID',
+  linked: 'To-dos linked to it',
+  mentions: 'To-dos with this ID in their text',
+}
+
+/**
+ * The ID a search asks for, also inside a pasted start prompt or link, or
+ * while it is being typed (mirrors idIn in internal/core/find.go).
+ */
+export function idIn(q: string): string | undefined {
+  const s = q.trim().toLowerCase()
+  return /^td_[a-z0-9]*$/.test(s) ? s : /\btd_[0-9a-hjkmnp-tv-z]{6}\b/.exec(s)?.[0]
+}
+
+/** The badges to choose from: those with to-dos, and the chosen one. */
+export function offered(info: SearchInfo): Match[] {
+  const all: Match[] = info.id ? ['id', 'linked', 'mentions'] : ['best', 'context', 'all']
+  return all.filter((m) => m === info.match || (info.counts[m] ?? 0) > 0)
+}
+
+/** Below the results: what else there is, and the badge that shows it. */
+export function moreFound(info: SearchInfo): { text: string; match: Match } | undefined {
+  if (!info.id) {
+    const n = info.counts.context ?? 0
+    return info.match === 'best' && n > 0 ? { text: `${n} more in the context`, match: 'context' } : undefined
+  }
+  const n = info.counts.mentions ?? 0
+  if (info.match !== 'id' || !n) return
+  const other = info.counts.id ? 'other ' : ''
+  return { text: `Mentioned in ${n} ${other}${n === 1 ? 'to-do' : 'to-dos'}`, match: 'mentions' }
+}
+
+export function nothingFound(q: string, info: SearchInfo | undefined, narrowed: boolean): string {
+  if (info?.id)
+    return info.match === 'linked'
+      ? 'No to-do is linked to it.'
+      : info.match === 'mentions'
+        ? 'No to-do mentions this ID.'
+        : 'No to-do has this ID.'
+  return `Nothing found for “${q}”${narrowed ? ' with these filters.' : '.'}`
 }

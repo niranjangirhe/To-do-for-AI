@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { getItem, isDown, listItems, type Item, type ItemSummary } from './api'
+import { listItems, type Item, type ItemSummary, type SearchInfo } from './api'
 import { useActions, type Target } from './actions'
 import { Dialog } from './bits'
 import { focusWhenOpen } from './focus'
@@ -9,8 +9,8 @@ import { useProjects } from './List'
 import { isMac } from './keys'
 import { cached } from './live'
 import { setTheme, themes } from './theme'
-import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views } from './urls'
-import { groupOf, isClosed, itemStatusLabel } from './words'
+import { fromList, itemUrl, listUrl, mainViews, NO_PROJECT, usePlace, views, withoutSearch } from './urls'
+import { groupOf, isClosed, itemStatusLabel, nothingFound } from './words'
 
 interface Entry {
   key: string
@@ -23,38 +23,13 @@ interface Entry {
 
 const MAX_RESULTS = 8
 
-/** "td_8f2k3x", also inside a pasted start prompt or link. */
-const idIn = (q: string) => /\btd_[a-z0-9]+\b/i.exec(q)?.[0].toLowerCase()
-
-async function find(q: string): Promise<ItemSummary[]> {
-  const id = idIn(q)
-  if (id) {
-    const it = await getItem(id).catch((e) => {
-      if (isDown(e)) throw e
-      return undefined
-    })
-    if (it) return [{ ...it, project: it.project?.name }]
-  }
-  const { items } = await listItems({ q, include_done: true, limit: 40 })
-  // Matches in the title first, then what's still to do.
-  const words = q.toLowerCase().split(/\s+/)
-  const score = (r: ItemSummary) => {
-    const title = r.title.toLowerCase()
-    return (
-      (title.startsWith(words[0]) ? 1 : 0) +
-      (words.every((w) => title.includes(w)) ? 2 : 0) +
-      (isClosed(r.status) ? 0 : 2)
-    )
-  }
-  return items.sort((a, b) => score(b) - score(a)).slice(0, MAX_RESULTS)
-}
-
 export function Palette() {
   const { show, tick, copyPrompt, statusOf } = useActions()
-  const { place, navigate } = usePlace()
+  const { place: here, navigate } = usePlace()
+  const place = { ...here, ...withoutSearch(here) }
   const projects = useProjects()
   const [text, setText] = useState('')
-  const [found, setFound] = useState<{ q: string; items: ItemSummary[]; failed?: boolean }>()
+  const [found, setFound] = useState<{ q: string; items: ItemSummary[]; info?: SearchInfo; failed?: boolean }>()
   const [at, setAt] = useState(0)
   const [target, setTarget] = useState<string>()
   const listId = useId()
@@ -65,8 +40,9 @@ export function Palette() {
     if (!q) return
     let stale = false
     const t = window.setTimeout(() => {
-      find(q).then(
-        (items) => !stale && setFound({ q, items }),
+      // Best match first; for an ID, only that to-do. The rest is in the list.
+      listItems({ q, match: 'best', include_done: true, limit: MAX_RESULTS }).then(
+        ({ items, search }) => !stale && setFound({ q, items, info: search }),
         () => !stale && setFound({ q, items: [], failed: true }),
       )
     }, 120)
@@ -131,7 +107,7 @@ export function Palette() {
     hint: itemStatusLabel(r),
     item: r,
     run: ({ newTab }) => {
-      const href = itemUrl(r.id, { ...place, q: undefined })
+      const href = itemUrl(r.id, place)
       if (newTab) window.open(href, '_blank', 'noopener')
       else {
         focusWhenOpen()
@@ -165,12 +141,12 @@ export function Palette() {
     hint: 'N',
     run: () => show({ kind: 'new', title: q || undefined }),
   })
-  if (q && results.length)
+  if (q && (results.length || Object.values(found?.info?.counts ?? {}).some((n) => n > 0)))
     second.push({
       key: 'filter',
       icon: 'search',
       label: `Show every match for “${q}” in the list`,
-      run: go(listUrl({ ...place, view: 'all', q })),
+      run: go(listUrl({ view: here.view, q })),
     })
   // A command typed by name comes before to-dos that happen to mention it.
   const groups = (q ? [first, second, matching] : [second, matching]).filter((g) => g.length)
@@ -236,7 +212,7 @@ export function Palette() {
       <div className="palette-list" role="listbox" id={listId} aria-label="Results" ref={box}>
         {q && found?.q === q && !results.length && (
           <p className="palette-none" role="status">
-            {found.failed ? 'Can’t search right now.' : 'No to-dos match.'}
+            {found.failed ? 'Can’t search right now.' : nothingFound(q, found.info, false)}
           </p>
         )}
         {groups.map((g, gi) => (

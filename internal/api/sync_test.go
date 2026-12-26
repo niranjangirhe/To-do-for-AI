@@ -3,6 +3,7 @@ package api_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -187,5 +188,32 @@ func TestSyncOverHTTP(t *testing.T) {
 	}
 	if _, err := there.Get(ctx, ids[1], core.GetOptions{}); err == nil {
 		t.Error("the discarded one is back")
+	}
+}
+
+// The page names the connected agents, and must be able to tell "none" from
+// "not known".
+func TestAgents(t *testing.T) {
+	get := func(agents func() []string) string {
+		h, err := server.Handler(nil, server.Options{Token: testutil.Token, Version: "test", Agents: agents})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hs := httptest.NewServer(h)
+		defer hs.Close()
+		var out json.RawMessage
+		if code := newClient(t, hs.URL).do("GET", "/api/v1/agents", nil, &out); code != 200 {
+			t.Fatalf("status %d", code)
+		}
+		return string(out)
+	}
+	for want, agents := range map[string]func() []string{
+		`{}`:                                 nil,
+		`{"agents":[]}`:                      func() []string { return nil },
+		`{"agents":["Claude Code","Codex"]}`: func() []string { return []string{"Claude Code", "Codex"} },
+	} {
+		if got := get(agents); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
 	}
 }

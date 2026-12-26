@@ -35,6 +35,18 @@ export interface ItemSummary {
   open_questions?: number
 }
 
+/** Which of the to-dos a search found: the first three for words, the others for an ID. */
+export type Match = 'best' | 'context' | 'all' | 'id' | 'linked' | 'mentions'
+
+/** What the server says about a search, beside the to-dos (core.SearchInfo). */
+export interface SearchInfo {
+  /** The ID that was searched for; missing for words. */
+  id?: string
+  /** What the list holds, which can differ from what was asked for. */
+  match: Match
+  counts: Partial<Record<Match, number>>
+}
+
 export interface ProgressEntry {
   at: string
   author: Author
@@ -54,6 +66,7 @@ export interface Question {
   answer?: string
   answered_by?: Author
   answered_at?: string
+  closed_at?: string
   /** An agent gave the answer because the user told it to. */
   on_behalf?: boolean
 }
@@ -68,6 +81,9 @@ export interface LinkedItem {
   kind: Kind
   status: Status
   open_questions?: number
+  /** Who linked them. Missing for siblings: nobody links those. */
+  created_by?: Author
+  created_at?: string
 }
 
 export interface Item {
@@ -97,6 +113,8 @@ export interface ListResult {
   items: ItemSummary[]
   next_cursor?: string
   project?: Project
+  /** Only for a search with `match`. */
+  search?: SearchInfo
 }
 
 export interface ActivityEntry {
@@ -226,21 +244,34 @@ export interface ListFilter {
   q?: string
   /** Chat ID, or part of a chat name: items that chat created or changed. */
   session?: string
+  /** Which of the found ones to list. The answer then has `search`. */
+  match?: Match
+  /** Only the words of `q` next to each other, in that order. */
+  phrase?: boolean
   limit?: number
   cursor?: string
 }
 
 /** Every item that matches, however many pages that takes. */
 export async function listAllItems(f: ListFilter, onPart?: (items: ItemSummary[]) => void): Promise<ItemSummary[]> {
+  return (await listAll(f, onPart)).items
+}
+
+/** The same for a search, best match first, with what else it found. */
+export const searchItems = (f: ListFilter & { q: string; match: Match }) => listAll(f)
+
+async function listAll(f: ListFilter, onPart?: (items: ItemSummary[]) => void) {
+  let search: SearchInfo | undefined
   const seen = new Map<string, ItemSummary>() // pages shift when something changes in between
   let cursor: string | undefined
   do {
     const page = await listItems({ ...f, limit: 100, cursor })
     for (const it of page.items) if (!seen.has(it.id)) seen.set(it.id, it)
+    search ??= page.search
     cursor = page.next_cursor
     if (cursor) onPart?.([...seen.values()])
   } while (cursor)
-  return [...seen.values()]
+  return { items: [...seen.values()], search }
 }
 
 export function listItems(f: ListFilter): Promise<ListResult> {
@@ -251,6 +282,8 @@ export function listItems(f: ListFilter): Promise<ListResult> {
   if (f.include_done) p.set('include_done', 'true')
   if (f.q) p.set('q', f.q)
   if (f.session) p.set('session', f.session)
+  if (f.match) p.set('match', f.match)
+  if (f.phrase) p.set('phrase', 'true')
   if (f.limit) p.set('limit', String(f.limit))
   if (f.cursor) p.set('cursor', f.cursor)
   return api<ListResult>('/items?' + p.toString())
@@ -296,11 +329,16 @@ export const replaceContext = (id: string, context: string) =>
 const changePath = (id: string, act: string) => `/sync/changes/${encodeURIComponent(id)}/${act}`
 export const getSync = () => api<SyncState>('/sync')
 export const syncNow = () => api<SyncState>('/sync', 'POST')
+/** Gets the whole list anew. Refused while changes wait to be sent. */
+export const downloadAgain = () => api<SyncState>('/sync/download', 'POST')
 export const retryChange = (id: string) => api<SyncState>(changePath(id, 'retry'), 'POST')
 export const discardChange = (id: string) => api<SyncState>(changePath(id, 'discard'), 'POST')
 export const restoreChange = (id: string) => api<Item>(changePath(id, 'restore'), 'POST').then(getSync)
 
 export const getMe = () => api<{ author: { name: string } }>('/me').then((r) => r.author.name)
+
+/** Names of the agents connected on the server's computer; undefined if it can't know. */
+export const getAgents = () => api<{ agents?: string[] }>('/agents').then((r) => r.agents)
 
 export const listProjects = () => api<{ projects: Project[] }>('/projects').then((r) => r.projects)
 

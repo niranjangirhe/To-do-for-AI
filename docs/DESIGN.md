@@ -310,7 +310,7 @@ The server writes the sentences, so the Mac, Windows and web apps say the same. 
 | the local database can't be used | "Working without the copy on this computer." |
 | something was put aside | "1 change needs you" |
 
-- **Where:** under the sidebar on the Mac and Windows, a click opens Settings › Your List; a bar with a dialog on the web, where "Syncing" is only in the menu.
+- **Where:** under the sidebar on the Mac and Windows, a click opens Settings › Your List; a bar with a dialog on the web, where "Syncing" is only in the menu, which also has Sync to open the dialog when all is well.
 - **Buttons:** Sync now (`POST /sync`), Download again (`POST /sync/download`, refused while something waits), and for each change put aside Restore, Try again or Discard (`POST /sync/changes/{id}/restore|retry|discard`). Restore makes the to-do again with its history, the change included, and works without a connection.
 - **Sync now** also works during the first download and doesn't count as a save. A save makes the download look once more, so counting it kept the download from ever finishing.
 

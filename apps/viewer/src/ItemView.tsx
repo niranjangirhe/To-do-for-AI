@@ -8,9 +8,10 @@ import {
   errorText,
   getItem,
   type Author,
+  type ContextVersionInfo,
   type Item,
+  type Kind,
   type LinkedItem,
-  type ProgressEntry,
   type Question,
 } from './api'
 import { useActions } from './actions'
@@ -21,20 +22,27 @@ import { ago, chars, fullTime, renderMarkdown } from './format'
 import { Icon } from './icons'
 import { Down } from './List'
 import { useClock, useLive, useQuery } from './live'
-import { itemUrl, listUrl, usePlace, views } from './urls'
+import { itemUrl, listUrl, placeLabel, usePlace } from './urls'
 import {
   answeredBy,
   authorName,
+  by,
+  chatOf,
+  contextChanged,
   describeStep,
   friendlyName,
   isAnswered,
   isClosed,
+  isLong,
   itemStatusLabel,
   openQuestions,
+  PROGRESS_SHOWN,
   questionOf,
   relationLabel,
   statusWords,
+  timeline,
   whoHas,
+  type TimelineEntry,
 } from './words'
 
 export const itemKey = (id: string) => 'item' + id
@@ -43,9 +51,11 @@ export const itemKey = (id: string) => 'item' + id
 export function ItemView({ id, beside }: { id: string; beside: boolean }) {
   useClock()
   const { place, leave, list } = usePlace()
-  const { statusOf, me, tick, copyPrompt, show, copy } = useActions()
+  const { statusOf, me, tick, copyPrompt, show } = useActions()
   const { problem } = useLive()
   const res = useQuery(itemKey(id), () => getItem(id))
+  // Asked for together with the to-do, so Progress is complete at once.
+  const versions = useVersions(id)
   const it = res.data
   const status = it && statusOf(it)
   const H = beside ? 'h2' : 'h1'
@@ -70,7 +80,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
           }}
         >
           <Icon name="back" weight={2} />
-          {views[place.view].label}
+          {placeLabel(place)}
         </Link>
       )}
       {beside && (
@@ -126,13 +136,9 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
         {it.title}
       </H>
       <p className="muted">
-        {statusWords(shown)}, {whoHas(shown, me)}, {it.project?.name ?? 'No project'}
+        {statusWords(shown)}, {whoOrHandoff(shown, me)}, {it.project?.name ?? 'No project'}
       </p>
-      {it.kind === 'handoff' && (
-        <p>
-          <span className="tag">Handoff{it.for && ` for ${friendlyName(it.for)}`}</span>
-        </p>
-      )}
+      <Facts it={it} />
       {it.summary && (
         <p className="summary">
           <Inline text={it.summary} />
@@ -160,7 +166,7 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
       {it.notes?.trim() && (
         <section>
           <h3>Notes</h3>
-          <p className="pre">{it.notes.trim()}</p>
+          <LongNotes text={it.notes.trim()} />
         </section>
       )}
       {earlier.length > 0 && (
@@ -175,10 +181,10 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
       )}
       {!!it.links?.length && <Links links={it.links} />}
 
-      <Progress it={it} />
+      {(versions.data || versions.error) && <Progress it={it} versions={versions.data ?? []} />}
       <div className="folds">
         {(it.context_version > 0 || !!it.context?.trim()) && (
-          <Fold label="Context">
+          <Fold label="Context" copy={it.context?.trim() ? it.context : undefined}>
             <AgentNotes it={it} />
           </Fold>
         )}
@@ -186,10 +192,87 @@ export function ItemView({ id, beside }: { id: string; beside: boolean }) {
           <Details it={it} />
         </Fold>
       </div>
-      <button type="button" className="id" title="Copy the ID" aria-label={`Copy the ID ${id}`} onClick={() => copy(id)}>
-        {id} <Icon name="copy" size={14} />
-      </button>
     </>,
+  )
+}
+
+const useVersions = (id: string) => useQuery(`versions${id}`, () => contextVersions(id))
+
+function whoOrHandoff(it: Item, me: string) {
+  const who = whoHas(it, me)
+  return it.kind === 'handoff' ? `Handoff for ${who === 'Me' || who === 'Any agent' ? who.toLowerCase() : who}` : who
+}
+
+/** What is looked up most: the ID to copy, priority and tags, the last change. */
+function Facts({ it }: { it: Item }) {
+  const { copy } = useActions()
+  return (
+    <div className="facts">
+      <div>
+        <button type="button" className="id" title="Copy the ID" aria-label={`Copy the ID ${it.id}`} onClick={() => copy(it.id)}>
+          {it.id} <Icon name="copy" size={14} />
+        </button>{' '}
+        <span>
+          {priorities[it.priority]} priority{!!it.tags?.length && ` · Tags: ${it.tags.join(', ')}`}
+        </span>
+      </div>
+      <Did what="Last changed" who={it.updated_by} at={it.updated_at} />
+    </div>
+  )
+}
+
+/** "Last changed by Claude Code, 5 min ago" */
+function Did({ what, who, at }: { what: string; who: Author; at: string }) {
+  const { me } = useActions()
+  return (
+    <div className="did">
+      {what} {by(who, me)}, <When at={at} />
+    </div>
+  )
+}
+
+const When = ({ at }: { at: string }) => (
+  <time dateTime={at} title={fullTime(at)}>
+    {ago(at, true)}
+  </time>
+)
+
+// ---------- long text ----------
+
+function More({ open, set }: { open: boolean; set: (open: boolean) => void }) {
+  return (
+    <button type="button" className="link small more" aria-expanded={open} onClick={() => set(!open)}>
+      {open ? 'Show less' : 'Show more'}
+    </button>
+  )
+}
+
+/** Plain text; five lines of it when it is long. */
+function LongText({ text, className = '' }: { text: string; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const long = isLong(text)
+  return (
+    <>
+      <div className={`pre ${long && !open ? 'cut' : ''} ${className}`}>
+        <Inline text={text} />
+      </div>
+      {long && <More open={open} set={setOpen} />}
+    </>
+  )
+}
+
+/** The person's notes: the height of five lines when they are long. */
+function LongNotes({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  const long = isLong(text)
+  return (
+    <>
+      {/* Links in the part that is cut off can't be reached with Tab. */}
+      <div className={long && !open ? 'cut-notes' : undefined} onFocus={() => long && setOpen(true)}>
+        <Markdown text={text} breaks />
+      </div>
+      {long && <More open={open} set={setOpen} />}
+    </>
   )
 }
 
@@ -254,7 +337,7 @@ function Ask({ it, q, change }: { it: Item; q?: Question; change?: { done: () =>
     >
       <div className="question-who">
         <Icon name="needs" weight={2} />
-        {change ? `${who} asked` : asked ? `${who} is asking` : `${who} needs you`}
+        {change ? `${who} asked` : asked ? `${who} is asking` : 'Waiting for you'}
       </div>
       {asked && (
         <p className="question-text">
@@ -319,22 +402,15 @@ function Asked({ it, q, canChange }: { it: Item; q: Question; canChange: boolean
     )
   return (
     <li>
-      <p className="asked-question">
-        <Inline text={q.question} />
-      </p>
+      <LongText text={q.question} className="asked-question" />
       {q.status === 'answered' ? (
         <>
-          <p className="asked-answer pre">
-            <Inline text={q.answer ?? ''} />
-          </p>
+          <LongText text={q.answer ?? ''} className="asked-answer" />
           <span className="step-who">
             {answeredBy(q, me)}
             {q.answered_at && (
               <>
-                ,{' '}
-                <time dateTime={q.answered_at} title={fullTime(q.answered_at)}>
-                  {ago(q.answered_at, true)}
-                </time>
+                , <When at={q.answered_at} />
               </>
             )}
             {canChange && (
@@ -348,7 +424,14 @@ function Asked({ it, q, canChange }: { it: Item; q: Question; canChange: boolean
           </span>
         </>
       ) : (
-        <span className="step-who">Closed without an answer</span>
+        <span className="step-who">
+          Closed without an answer
+          {q.closed_at && (
+            <>
+              , <When at={q.closed_at} />
+            </>
+          )}
+        </span>
       )}
     </li>
   )
@@ -365,7 +448,10 @@ function Links({ links }: { links: LinkedItem[] }) {
         {links.map((l) => (
           <li key={l.relation + l.id}>
             <span className="links-how">{relationLabel[l.relation]}</span>
-            <Link href={itemUrl(l.id, place, place.full)}>{l.title}</Link>
+            <div>
+              <Link href={itemUrl(l.id, place, place.full)}>{l.title}</Link>
+              {l.created_by && l.created_at && <Did what="Added" who={l.created_by} at={l.created_at} />}
+            </div>
             <span className="links-status">{itemStatusLabel(l)}</span>
           </li>
         ))}
@@ -376,73 +462,80 @@ function Links({ links }: { links: LinkedItem[] }) {
 
 // ---------- progress ----------
 
-const FIRST_STEPS = 6
-
-function Progress({ it }: { it: Item }) {
-  const { me } = useActions()
+function Progress({ it, versions }: { it: Item; versions: ContextVersionInfo[] }) {
   const [all, setAll] = useState(false)
-  const steps = [...(it.progress ?? [])].reverse()
-  // Hiding a single one would save no room.
-  const cut = !all && steps.length > FIRST_STEPS + 1
+  const entries = timeline(it, versions)
+  if (!entries.length) return null
   return (
     <section>
       <h3>Progress</h3>
       <ol className="steps">
-        {(cut ? steps.slice(0, FIRST_STEPS) : steps).map((p) => (
-          <Step key={p.at + p.step} p={p} me={me} />
+        {(all ? entries : entries.slice(0, PROGRESS_SHOWN)).map((e) => (
+          <Step key={e.key} e={e} kind={it.kind} />
         ))}
       </ol>
-      {cut && (
-        <button type="button" className="link" onClick={() => setAll(true)}>
-          Show all {steps.length} steps
-        </button>
-      )}
+      {entries.length > PROGRESS_SHOWN && <More open={all} set={setAll} />}
     </section>
   )
 }
 
-function Step({ p, me }: { p: ProgressEntry; me: string }) {
-  const d = describeStep(p)
+/** "Started by Claude Code", the chat it came from, and what was noted. */
+function Step({ e, kind }: { e: TimelineEntry; kind: Kind }) {
+  const { me } = useActions()
+  const d = e.isContext ? { what: contextChanged } : describeStep(e, kind)
+  const chat = chatOf(e.author)
   return (
     <li>
       <div>
-        <Inline text={d.what} />
-        {d.note && (
-          <span className="step-note pre">
-            <Inline text={d.note} />
-          </span>
-        )}
-        <span className="step-who" title={p.author.session_name && `Chat: ${p.author.session_name}`}>
-          {authorName(p.author, me)},{' '}
-          <time dateTime={p.at} title={fullTime(p.at)}>
-            {ago(p.at, true)}
-          </time>
-        </span>
+        <Inline text={d.what} /> <span className="muted">{by(e.author, me)}</span>
+        {chat && <span className="step-who">{chat}</span>}
+        {d.note && <LongText text={d.note} className="step-note" />}
       </div>
+      <span className="step-when">
+        <When at={e.at} />
+      </span>
     </li>
   )
 }
 
 // ---------- further down ----------
 
-function Fold({ label, children }: { label: string; children: ReactNode }) {
+/** `copy` is all of its text, to be copied without opening it. */
+function Fold({ label, copy, children }: { label: string; copy?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const { copy: toClipboard } = useActions()
   return (
     <section className="fold">
-      <h3>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {label}
-          <span className="fold-word">{open ? 'Hide' : 'Show'}</span>
+      <div className="fold-head">
+        <h3>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {label}
+          </button>
+        </h3>
+        {copy !== undefined && (
+          <button
+            type="button"
+            className="link"
+            aria-label={`Copy the ${label.toLowerCase()}`}
+            title={`Copy the whole ${label.toLowerCase()} as Markdown`}
+            onClick={() => toClipboard(copy)}
+          >
+            Copy
+          </button>
+        )}
+        {/* The same as the title, which the keyboard and screen readers use. */}
+        <button type="button" className="link" tabIndex={-1} aria-hidden="true" onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
         </button>
-      </h3>
+      </div>
       {open && <div className="fold-body">{children}</div>}
     </section>
   )
 }
 
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, breaks }: { text: string; breaks?: boolean }) {
   // Sanitized in renderMarkdown: agents write this.
-  return <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+  return <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(text, breaks) }} />
 }
 
 function AgentNotes({ it }: { it: Item }) {
@@ -458,7 +551,7 @@ function AgentNotes({ it }: { it: Item }) {
       )}
       {it.context_version > 1 && (
         <button type="button" className="link" onClick={() => setHistory(!history)}>
-          {history ? 'Back to the context' : `See all ${it.context_version} versions`}
+          {history ? 'Back to the context' : `Earlier versions (${it.context_version - 1})`}
         </button>
       )}
     </>
@@ -467,7 +560,7 @@ function AgentNotes({ it }: { it: Item }) {
 
 function NotesHistory({ id, latest }: { id: string; latest: number }) {
   const { me } = useActions()
-  const versions = useQuery(`versions${id}`, () => contextVersions(id))
+  const versions = useVersions(id)
   const [picked, setPicked] = useState<number>()
   const [mode, setMode] = useState<'changes' | 'full'>('changes')
   const v = picked ?? latest
@@ -529,7 +622,6 @@ const priorities = { high: 'High', normal: 'Normal', low: 'Low' }
 
 function Details({ it }: { it: Item }) {
   const { me, copy } = useActions()
-  const by = (a: Author) => authorName(a, me).replace(/^You$/, 'you')
   // Every chat that worked on this, newest first.
   const chats = new Map<string, { name?: string; agent: string }>()
   for (const a of [...(it.progress ?? []).map((p) => p.author).reverse(), it.created_by])
@@ -537,8 +629,6 @@ function Details({ it }: { it: Item }) {
 
   return (
     <dl className="details">
-      <dt>Priority</dt>
-      <dd>{priorities[it.priority]}</dd>
       <dt>Project</dt>
       <dd>
         {it.project ? (
@@ -556,25 +646,9 @@ function Details({ it }: { it: Item }) {
           <dd>{friendlyName(it.for)}</dd>
         </>
       )}
-      {!!it.tags?.length && (
-        <>
-          <dt>Tags</dt>
-          <dd className="tags">
-            {it.tags.map((t) => (
-              <span key={t} className="tag">
-                {t}
-              </span>
-            ))}
-          </dd>
-        </>
-      )}
       <dt>Created</dt>
       <dd title={fullTime(it.created_at)}>
-        {ago(it.created_at)} by {by(it.created_by)}
-      </dd>
-      <dt>Updated</dt>
-      <dd title={fullTime(it.updated_at)}>
-        {ago(it.updated_at)} by {by(it.updated_by)}
+        {ago(it.created_at)} {by(it.created_by, me)}
       </dd>
       {chats.size > 0 && (
         <>

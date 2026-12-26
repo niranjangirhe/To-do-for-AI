@@ -173,7 +173,7 @@ func serve(ctx context.Context, home string, args []string) (err error) {
 	defer shutdown()
 	opt := server.Options{
 		Token: cfg.Token, Version: version, UserName: cfg.UserName,
-		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log,
+		BaseURL: "http://" + *addr, Shutdown: shutdown, Logger: log, Agents: connectedAgents,
 	}
 	gate := server.NewGate(opt)
 	closeDatabase := serveDatabase(ctx, home, cfg, gate, opt, log)
@@ -181,6 +181,21 @@ func serve(ctx context.Context, home string, args []string) (err error) {
 	shutdown()
 	closeDatabase()
 	return err
+}
+
+// connectedAgents names the agents that have the bridge in their config.
+func connectedAgents() []string {
+	env, err := agents.Default()
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, st := range env.StatusAll() {
+		if st.Configured {
+			names = append(names, st.Name)
+		}
+	}
+	return names
 }
 
 func runBridge(ctx context.Context, home string, args []string) error {

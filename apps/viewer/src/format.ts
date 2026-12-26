@@ -33,8 +33,9 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   node.setAttribute('rel', 'noopener noreferrer')
 })
 
-export function renderMarkdown(src: string): string {
-  const html = md.parse(src, { async: false })
+/** With `breaks`, a line break in the text is one on the page, as people type them. */
+export function renderMarkdown(src: string, breaks = false): string {
+  const html = md.parse(src, { async: false, breaks })
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'img', 'video', 'audio', 'dialog'],
@@ -45,20 +46,24 @@ export function renderMarkdown(src: string): string {
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
 /**
- * "5 min ago", "Yesterday", "3 days ago", then a date. With `clock`, times
- * earlier the same day are clock times (10:58), as in a timeline.
+ * "Just now", "5 min ago", "1 h ago", "Yesterday", "2 days ago", "3 Dec", as
+ * in the Mac and Windows apps. With `clock`, times earlier the same day are
+ * clock times (10:58), as in a timeline.
  */
 export function ago(iso: string, clock = false, now = new Date()): string {
   const at = new Date(iso)
-  const s = Math.max(0, (now.getTime() - at.getTime()) / 1000)
-  if (s < 45) return 'Just now'
-  if (s < 59.5 * 60) return `${Math.max(1, Math.round(s / 60))} min ago`
-  if (sameDay(at, now)) return clock ? clockTime(at) : `${Math.round(s / 3600)} h ago`
+  const s = (now.getTime() - at.getTime()) / 1000
+  if (s < 60) return 'Just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  const today = sameDay(at, now)
+  if (clock && today) return clockTime(at)
+  if (today || (!clock && s < 6 * 3600)) return `${Math.floor(s / 3600)} h ago`
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000)
-  if (days <= 1) return 'Yesterday'
-  if (days < 30) return `${days} days ago`
-  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return `${days} days ago`
+  const year = at.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year })
 }
 
 export const clockTime = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
