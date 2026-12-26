@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -172,6 +173,29 @@ public partial class ListWindow : Window
         else DialogHost.MoveFocus(new TraversalRequest(main.Dialog is ConfirmDialog ? FocusNavigationDirection.Last : FocusNavigationDirection.First));
     });
 
+    bool telling;
+
+    /// <summary>Another theme makes the search badges anew, sometimes more
+    /// than once. For screen readers the list of badges and each entry in it
+    /// remember what they held, and would have no badges.</summary>
+    void Badge_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (telling) return;
+        telling = true;
+        Later(() =>
+        {
+            telling = false;
+            // Null when nothing has asked for it.
+            if (UIElementAutomationPeer.FromElement(BadgeList) is { } list) Refresh(list);
+        });
+
+        static void Refresh(AutomationPeer peer)
+        {
+            peer.ResetChildrenCache();
+            foreach (var child in peer.GetChildren() ?? []) Refresh(child);
+        }
+    }
+
     bool keeping;
 
     /// <summary>The rows may have been made anew, by an agent's change or
@@ -300,6 +324,20 @@ public partial class ListWindow : Window
         if (e.Key is not (Key.Down or Key.Enter) || Keyboard.Modifiers != ModifierKeys.None) return;
         e.Handled = true;
         FocusList();
+    }
+
+    /// <summary>Tab goes from the search in the title bar to its badges, not
+    /// through the commands between them, and Shift+Tab back.</summary>
+    void ClearSearch_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None) e.Handled = Ui.Below<ToggleButton>(BadgeList)?.Focus() == true;
+    }
+
+    void Badges_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Tab || Keyboard.Modifiers != ModifierKeys.Shift || Keyboard.FocusedElement != Ui.Below<ToggleButton>(BadgeList)) return;
+        // Hidden in a narrow window, where the search box is just above.
+        e.Handled = ClearSearchButton.IsVisible && ClearSearchButton.Focus();
     }
 
     void Rows_KeyDown(object sender, KeyEventArgs e)

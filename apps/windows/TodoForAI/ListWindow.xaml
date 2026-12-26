@@ -527,8 +527,8 @@
                          ToolTip="Search to-dos (Ctrl F)" PreviewKeyDown="Search_PreviewKeyDown" />
                 <local:Glyph Kind="Search" IconSize="14" HorizontalAlignment="Left" Margin="13,0,0,0"
                              Foreground="{DynamicResource SecondaryTextBrush}" />
-                <Button Style="{StaticResource BaseButton}" Width="28" Height="26" Padding="0" Margin="0,0,3,0" HorizontalAlignment="Right"
-                        Visibility="{Binding IsSearching, Converter={StaticResource Show}}" Click="ClearSearch_Click"
+                <Button x:Name="ClearSearchButton" Style="{StaticResource BaseButton}" Width="28" Height="26" Padding="0" Margin="0,0,3,0" HorizontalAlignment="Right"
+                        Visibility="{Binding IsSearching, Converter={StaticResource Show}}" Click="ClearSearch_Click" PreviewKeyDown="ClearSearch_PreviewKeyDown"
                         AutomationProperties.Name="Clear the search" ToolTip="Clear the search (Esc)">
                     <local:Glyph Kind="Close" IconSize="13" />
                 </Button>
@@ -742,7 +742,7 @@
                                     </Button>
                                 </DockPanel>
                                 <!-- Which of the to-dos a search found are listed -->
-                                <ItemsControl ItemsSource="{Binding Badges}" Margin="20,10,10,0" Focusable="False"
+                                <ItemsControl x:Name="BadgeList" ItemsSource="{Binding Badges}" Margin="20,10,10,0" Focusable="False" PreviewKeyDown="Badges_PreviewKeyDown"
                                               Visibility="{Binding ShowsBadges, Converter={StaticResource Show}}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -751,7 +751,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type core:SearchBadge}">
-                                            <ToggleButton Style="{StaticResource Badge}" IsChecked="{Binding IsOn, Mode=OneWay}" Click="Badge_Click"
+                                            <ToggleButton Style="{StaticResource Badge}" IsChecked="{Binding IsOn, Mode=OneWay}" Click="Badge_Click" Loaded="Badge_Loaded"
                                                           AutomationProperties.Name="{Binding ReadAs}" ToolTip="{Binding Help}">
                                                 <DockPanel>
                                                     <local:Glyph DockPanel.Dock="Right" Kind="Down" IconSize="12" Margin="7,1,0,0"
