@@ -60,7 +60,7 @@ public sealed class Glyph : FrameworkElement
 }
 
 /// <summary>The app's own picture, drawn, so it is sharp at any size: the dog
-/// with a to-do, as in apps/mac/Icon/icon-small.svg.</summary>
+/// peeking over a to-do, as in apps/mac/Icon/icon-small.svg.</summary>
 public sealed class Logo : FrameworkElement
 {
     static readonly Brush Fur = Frozen("#E3B178"), Ears = Frozen("#8A5A34"), Ink = Frozen("#26231F"), Green = Frozen("#3F9D6C");
@@ -68,10 +68,10 @@ public sealed class Logo : FrameworkElement
     static readonly Pen Outline = Round(Ink, 4), Check = Round(Green, 6);
 
     static readonly Geometry
-        Head = Shape("M32 5C45 5 52 12 52 23 52 36 44 43 32 43 20 43 12 36 12 23 12 12 19 5 32 5Z"),
-        LeftEar = Shape("M20 7C9 4 3 13 3 24 3 32 6 37 10 37 16 37 16 28 17 21 18 16 22 13 20 7Z"),
-        RightEar = Shape("M44 7C55 4 61 13 61 24 61 32 58 37 54 37 48 37 48 28 47 21 46 16 42 13 44 7Z"),
-        Tick = Shape("M23 48.5L29.5 54.5 41 42");
+        Head = Shape("M32 4C45 4 52 11 52 22 52 35 44 42 32 42 20 42 12 35 12 22 12 11 19 4 32 4Z"),
+        LeftEar = Shape("M20 6C9 3 3 12 3 23 3 31 6 36 10 36 16 36 16 27 17 20 18 15 22 12 20 6Z"),
+        RightEar = Shape("M44 6C55 3 61 12 61 23 61 31 58 36 54 36 48 36 48 27 47 20 46 15 42 12 44 6Z"),
+        Tick = Shape("M23.5 49.5L29.5 55.5 41 43.5");
 
     static Brush Frozen(string color)
     {
@@ -110,10 +110,12 @@ public sealed class Logo : FrameworkElement
         dc.DrawGeometry(Fur, Outline, Head);
         dc.DrawGeometry(Ears, Outline, LeftEar);
         dc.DrawGeometry(Ears, Outline, RightEar);
-        dc.DrawEllipse(Ink, null, new Point(25.5, 20), 3.2, 3.2);
-        dc.DrawEllipse(Ink, null, new Point(38.5, 20), 3.2, 3.2);
-        dc.DrawEllipse(Ink, null, new Point(32, 28.5), 5, 3.8);
-        dc.DrawRoundedRectangle(Brushes.White, Outline, new Rect(13, 35, 38, 26), 5, 5);
+        dc.DrawEllipse(Ink, null, new Point(25.5, 19), 3.2, 3.2);
+        dc.DrawEllipse(Ink, null, new Point(38.5, 19), 3.2, 3.2);
+        dc.DrawEllipse(Ink, null, new Point(32, 27.5), 5, 3.8);
+        dc.DrawRoundedRectangle(Brushes.White, Outline, new Rect(6, 36, 52, 26), 5, 5);
+        dc.DrawRoundedRectangle(Fur, Outline, new Rect(6, 31, 12, 14), 6, 6);
+        dc.DrawRoundedRectangle(Fur, Outline, new Rect(46, 31, 12, 14), 6, 6);
         dc.DrawGeometry(null, Check, Tick);
         dc.Pop();
     }
