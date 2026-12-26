@@ -132,8 +132,8 @@ export const sections: Section[] = [
     body: (
       <>
         <p>
-          It takes half a minute. Open the to-do in the app and read the summary and the notes for
-          the agent. You are looking for one thing: is anything in your head that isn't on the
+          It takes half a minute. Open the to-do in the app and read the summary and the context.
+          You are looking for one thing: is anything in your head that isn't on the
           page?
         </p>
         <p>If so, say it while the agent still remembers the conversation.</p>
@@ -142,7 +142,7 @@ export const sections: Section[] = [
           <Say who="agent">Added to td_4m9x, under “done when”.</Say>
         </Chat>
         <p>
-          Nothing is overwritten. Every version of the notes is kept, and the app shows the
+          Nothing is overwritten. Every version of the context is kept, and the app shows the
           earlier ones.
         </p>
       </>

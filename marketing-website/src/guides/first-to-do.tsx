@@ -68,8 +68,8 @@ export const sections: Section[] = [
       <>
         <p>
           Open To-do for AI. Your new to-do is under <strong>Ready to start</strong>. Click it and
-          read what the agent wrote. The top is for you: a title and a short note. Below it are
-          the <strong>notes for the agent</strong>, with the whole plan.
+          read what the agent wrote. The top is for you: a title and a short note. Below it is
+          the <strong>context</strong>, with the whole plan.
         </p>
         <Shot
           file="mac-main.webp"
